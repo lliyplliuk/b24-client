@@ -31,8 +31,14 @@ void MainWindow::buildSections(QWidget *parent)
     m_projectsPanel = qobject_cast<ProjectsPanel *>(sectionWidget(area::projects));
     m_events = qobject_cast<NotificationsPanel *>(sectionWidget(area::notifications));
     // Any of the four may be absent from the registry; each tie below exists only with both ends.
-    if (m_chatPanel)
+    if (m_chatPanel) {
         connect(m_chatPanel, &ChatPanel::historyClosed, this, &MainWindow::historyClosed);
+        // The calendar claims the target (CalendarSection::open); without the section nothing opens.
+        connect(m_chatPanel, &ChatPanel::meetingRequested, this, [this](const QString &dialogId) {
+            openNavTarget(NavTarget{QString(area::calendar), QStringLiteral("meeting"), dialogId, {}},
+                          ui::Navigator::Context{m_chatPanel, {}});
+        });
+    }
     if (m_chatPanel && m_projectsPanel) {
         connect(m_chatPanel, &ChatPanel::dialogChanged, this, [this] { m_projectsPanel->cancelPendingMessageProject(); });
         connect(m_chatPanel, &ChatPanel::directoryEmpty, this, [this] { m_projectsPanel->closeTools(); });

@@ -32,6 +32,11 @@ public:
     QString deleteCalendar(const QString &calendarId) override;
     void requestInvitationCount() override;
     int invitationCount() const override { return m_invitations; }
+    // Busy time from the demo events (each person's meetings and own calendar, the room's bookings) and,
+    // for a colleague, one hour of focus time a working day; the portal's default working day 9–19.
+    QString requestBusy(const CalendarBusyQuery &query) override;
+    // Every demo person is in every demo chat; the chat is linked by its id.
+    QString prepareChatMeeting(const QString &dialogId) override;
 
     // Test hook: someone else's change arrives (a pull event of the portal): the event gets a new title,
     // eventsChanged follows without any action of the user. An unknown id changes nothing.
@@ -49,6 +54,8 @@ private:
     QString applyUpdate(const CalendarEvent &occurrence, const CalendarEvent &changed, RecurrenceScope scope);
     // A meeting room holds one event at a time: whether another series has it at an overlapping time.
     bool roomBusy(const CalendarEvent &event, const QString &ownSeries) const;
+    BusyRow personBusy(const QString &userId, const CalendarBusyQuery &query, const QString &ownSeries) const;
+    BusyRow roomBusyRow(const QString &roomId, const CalendarBusyQuery &query, const QString &ownSeries) const;
     QString finish(CalendarAction action, const std::function<QString()> &apply);
     // withEvents: the action also changed events (a deleted calendar takes its events along).
     QString finishCalendars(CalendarAction action, const std::function<QString()> &apply, bool withEvents = false);

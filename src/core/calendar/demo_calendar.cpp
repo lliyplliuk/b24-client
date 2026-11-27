@@ -37,6 +37,40 @@ void setMyStatus(CalendarEvent &event, const QString &me, AttendeeStatus status)
             person.status = status;
 }
 
+// The occurrence as moments: an all-day event covers its days, from midnight to the midnight after the last.
+std::pair<QDateTime, QDateTime> momentsOf(const CalendarEvent &event, const QTimeZone &zone)
+{
+    if (!event.allDay)
+        return {event.start, event.end};
+    const auto day = [&zone](const QDate &date) {
+        return zone.isValid() ? QDateTime(date, QTime(0, 0), zone) : QDateTime(date, QTime(0, 0));
+    };
+    return {day(event.start.date()), day(event.lastDay().addDays(1))};
+}
+
+BusyKind busyKindOf(const CalendarEvent &event, const QString &userId)
+{
+    if (event.accessibility == EventAccessibility::Absent)
+        return event.allDay ? BusyKind::Absence : BusyKind::Away;
+    if (event.accessibility == EventAccessibility::Tentative)
+        return BusyKind::Tentative;
+    // An invitation not answered yet is "under question" for that person.
+    const auto person = std::find_if(event.attendees.begin(), event.attendees.end(),
+                                     [&](const CalendarAttendee &a) { return a.userId == userId; });
+    if (person != event.attendees.end() && person->status == AttendeeStatus::Pending)
+        return BusyKind::Tentative;
+    return BusyKind::Busy;
+}
+
+// A stable number of a person's id (qHash is seeded per process): where the focus hour of the day goes.
+int focusHourOf(const QString &userId)
+{
+    int sum = 0;
+    for (const auto ch : userId)
+        sum += ch.unicode();
+    return 9 + sum % 8; // demo data: an hour between 9:00 and 17:00
+}
+
 } // namespace
 
 DemoCalendar::DemoCalendar(const QDate &today, const QVector<Person> &people, QObject *parent)
@@ -570,6 +604,109 @@ void DemoCalendar::simulateIncomingInvitation(const QString &title, const QDateT
     m_events.append(event);
     emit eventsChanged();
     publishInvitations();
+}
+
+QString DemoCalendar::requestBusy(const CalendarBusyQuery &query)
+{
+    if (!query.isValid())
+        return failReadLater(QStringLiteral("Неверный диапазон дат"));
+    const auto request = nextRequestId();
+    QString ownSeries;
+    if (!query.eventId.isEmpty()) {
+        const auto own = std::find_if(m_events.begin(), m_events.end(),
+                                      [&](const CalendarEvent &e) { return e.id == query.eventId; });
+        ownSeries = own != m_events.end() ? own->seriesId() : query.eventId;
+    }
+    CalendarBusy busy;
+    // The portal's default working day (calendar.settings.get without own settings: 9 and 19).
+    busy.workDayStart = QTime(9, 0);
+    busy.workDayEnd = QTime(19, 0);
+    for (const auto &userId : query.userIds)
+        busy.rows.append(personBusy(userId, query, ownSeries));
+    if (!query.roomId.isEmpty())
+        busy.rows.append(roomBusyRow(query.roomId, query, ownSeries));
+    QTimer::singleShot(0, this, [this, request, busy] { emit busyLoaded(request, busy); });
+    return request;
+}
+
+BusyRow DemoCalendar::personBusy(const QString &userId, const CalendarBusyQuery &query, const QString &ownSeries) const
+{
+    BusyRow row;
+    row.owner = BusyOwner::Person;
+    row.id = userId;
+    const auto person = std::find_if(m_people.begin(), m_people.end(), [&](const Person &p) { return p.id == userId; });
+    if (person != m_people.end())
+        row.name = person->name;
+    const QTimeZone zone(query.zone.toUtf8());
+    QSet<QString> seen;
+    for (const auto &event : m_events) {
+        if (event.accessibility == EventAccessibility::Free || (!ownSeries.isEmpty() && event.seriesId() == ownSeries))
+            continue;
+        const auto section = std::find_if(m_calendars.begin(), m_calendars.end(),
+                                          [&](const CalendarSection &s) { return s.id == event.sectionId; });
+        const bool ownCalendar = section != m_calendars.end() && section->calendarType == QLatin1String("user")
+                                 && section->ownerId == userId;
+        const auto attendee = std::find_if(event.attendees.begin(), event.attendees.end(),
+                                           [&](const CalendarAttendee &a) { return a.userId == userId; });
+        const bool attends = attendee != event.attendees.end() && attendee->status != AttendeeStatus::Declined;
+        if (!attends && !ownCalendar && event.organizerId != userId)
+            continue;
+        const auto [start, end] = momentsOf(event, zone);
+        if (!(start < query.to && query.from < end) || seen.contains(event.instanceKey()))
+            continue;
+        seen.insert(event.instanceKey());
+        // A colleague's private event shows as time only, as on the portal.
+        const QString title = event.isPrivate && userId != m_me ? QString() : event.name;
+        row.intervals.append({start, end, busyKindOf(event, userId), title});
+    }
+    // A colleague also keeps one focus hour a working day, so the planner has something to step around.
+    if (userId != m_me) {
+        const auto local = [&zone](const QDateTime &moment) { return zone.isValid() ? moment.toTimeZone(zone) : moment; };
+        for (auto day = local(query.from).date(); day <= local(query.to).date(); day = day.addDays(1)) {
+            if (day.dayOfWeek() > 5)
+                continue;
+            const QTime hour(focusHourOf(userId), 0);
+            const auto start = zone.isValid() ? QDateTime(day, hour, zone) : QDateTime(day, hour);
+            const auto end = start.addSecs(3600);
+            if (start < query.to && query.from < end)
+                row.intervals.append({start, end, BusyKind::Busy, QStringLiteral("Фокус-время")});
+        }
+    }
+    std::sort(row.intervals.begin(), row.intervals.end(),
+              [](const BusyInterval &a, const BusyInterval &b) { return a.start < b.start; });
+    return row;
+}
+
+BusyRow DemoCalendar::roomBusyRow(const QString &roomId, const CalendarBusyQuery &query, const QString &ownSeries) const
+{
+    BusyRow row;
+    row.owner = BusyOwner::Room;
+    row.id = roomId;
+    for (const auto &calendar : m_calendars)
+        if (calendar.ownership == CalendarOwnership::Room && roomLocationId(calendar.id) == roomId)
+            row.name = calendar.name;
+    for (const auto &event : m_events) {
+        if (event.locationId != roomId || event.allDay || (!ownSeries.isEmpty() && event.seriesId() == ownSeries))
+            continue;
+        if (event.start < query.to && query.from < event.end)
+            row.intervals.append({event.start, event.end, BusyKind::Busy, event.name});
+    }
+    std::sort(row.intervals.begin(), row.intervals.end(),
+              [](const BusyInterval &a, const BusyInterval &b) { return a.start < b.start; });
+    return row;
+}
+
+QString DemoCalendar::prepareChatMeeting(const QString &dialogId)
+{
+    if (dialogId.trimmed().isEmpty())
+        return failReadLater(QStringLiteral("Чат не выбран"));
+    const auto request = nextRequestId();
+    ChatMeetingDraft meeting;
+    meeting.chatId = dialogId;
+    for (const auto &person : std::as_const(m_people))
+        meeting.attendees.append(attendee(person, person.id == m_me ? AttendeeStatus::Host : AttendeeStatus::Pending));
+    QTimer::singleShot(0, this, [this, request, meeting] { emit chatMeetingPrepared(request, meeting); });
+    return request;
 }
 
 QString DemoCalendar::nextEventId()

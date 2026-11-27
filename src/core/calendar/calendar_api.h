@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/calendar/calendar_busy.h"
 #include "core/calendar/calendar_models.h"
 #include "core/domain_api.h"
 
@@ -71,6 +72,15 @@ public:
     // and the events are read again. The answer itself is the notification's business, not repeated here.
     virtual void invitationAnsweredElsewhere();
 
+    // Free and busy time of people and a meeting room (the planner of the event form, updatePlanner).
+    // The answer is busyLoaded or loadFailed with the returned id. The base class answers loadFailed
+    // («не поддерживается»), so a domain without a planner still compiles.
+    virtual QString requestBusy(const CalendarBusyQuery &query);
+    // A meeting from a chat: the chat's people and the chat to link (im.chat.calendar.prepare).
+    // dialogId is the chats section's id: "chat<N>" for a group chat, a user id for a private dialog.
+    // The answer is chatMeetingPrepared or loadFailed with the returned id; the base class fails.
+    virtual QString prepareChatMeeting(const QString &dialogId);
+
 signals:
     // The count of invitations without an answer changed (also to 0 when the account changes).
     void invitationCountChanged(int count);
@@ -78,6 +88,8 @@ signals:
     void eventsLoaded(const QString &requestId, const bx::CalendarRange &range, const QVector<bx::CalendarEvent> &events);
     // A read failed; detail is for the user.
     void loadFailed(const QString &requestId, const QString &detail);
+    void busyLoaded(const QString &requestId, const bx::CalendarBusy &busy);
+    void chatMeetingPrepared(const QString &requestId, const bx::ChatMeetingDraft &meeting);
     // Calendars changed (visibility, tracking, someone else's edit): read them again.
     void calendarsChanged();
     // Events changed (an own action or someone else's): the visible range must be read again.
@@ -94,6 +106,8 @@ protected:
     QString nextRequestId();
     // Answers actionFailed(request, action, detail) on the next turn of the event loop; returns the request id.
     QString failLater(CalendarAction action, const QString &detail);
+    // Answers loadFailed(request, detail) on the next turn of the event loop; returns the request id.
+    QString failReadLater(const QString &detail);
 
 private:
     quint64 m_lastRequest = 0;

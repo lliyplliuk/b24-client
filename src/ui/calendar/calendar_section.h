@@ -11,6 +11,7 @@
 namespace bx {
 class CalendarApi;
 struct CalendarEvent;
+struct ChatMeetingDraft;
 }
 
 namespace bx::ui {
@@ -25,6 +26,9 @@ class SectionRegistry;
 // over the calendar domain. It opens an event's card (one per event: opening it again raises the card)
 // and remembers the view per portal. «Создать» and a double click in a grid open the event form for a
 // new event at that time; «Изменить» in a card or in an event's menu opens it for that event.
+// «Создать встречу» of a chat comes as the Navigator target {calendar, meeting, <dialog id>}: the domain
+// prepares the chat's people (CalendarApi::prepareChatMeeting), the same event form opens with them and
+// the chat link, and after the save the calendar shows the meeting's day.
 class CalendarSection final : public Section {
     Q_OBJECT
 public:
@@ -39,6 +43,8 @@ public:
     void windowStateChanged() override;
     SectionRailState railState() const override;
     void started() override;
+    // {calendar, meeting, <chats section dialog id>}: a meeting from that chat.
+    bool open(const NavTarget &target) override;
 
     CalendarPanel *panel() const { return m_panel; }
     CalendarSidebar *sidebar() const { return m_sidebar; }
@@ -48,7 +54,10 @@ public:
 private:
     void openEvent(const CalendarEvent &event);
     void createEvent(const QDateTime &start, bool allDay);
-    void openForm(const CalendarEvent &event, bool editing);
+    EventForm *openForm(const CalendarEvent &event, bool editing);
+    void openMeetingForm(const ChatMeetingDraft &meeting);
+    // The user's zone: the one the views show.
+    QString userZone() const;
     void restoreView();
     void saveView();
 
@@ -63,6 +72,7 @@ private:
     CalendarCulture m_culture;
     bool m_restoring = false;
     int m_invitations = 0; // invitations without an answer: the badge on the rail entry
+    QString m_meetingRequest; // prepareChatMeeting in flight
 };
 
 // Offered only by a backend with the calendar domain (CalendarApi registered).

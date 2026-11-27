@@ -21,6 +21,7 @@ class QVBoxLayout;
 
 namespace bx::ui {
 
+class BusyPlanner;
 class EntityPicker;
 class RecurrenceEditor;
 class RecurrenceScopeChoice;
@@ -35,10 +36,16 @@ class TaskDescriptionEditor;
 // series with days changed on their own warns that "все" resets them. A refusal of the
 // portal (busy attendee, busy room…) is shown in the form, which stays open for another try; success
 // closes it. The window goes into the shared dialog frame (DialogChrome), like the task card.
+// The planner under the attendees (BusyPlanner) shows the busy times of the attendees and the chosen
+// meeting room on the event's day with the meeting over them, warns «Участник занят» / «Переговорная
+// занята» before the save, and «Первое свободное время» moves the event to the earliest time of its
+// length when all are free (in the portal's working day when the portal names it). All-day events have
+// no planner.
 class EventForm final : public QDialog {
     Q_OBJECT
 public:
     using PeopleSearch = std::function<void(const QString &requestId, const QString &query)>;
+    using Clock = std::function<QDateTime()>;
 
     // The length of a new event when only its start is known (the grid's slot, «Создать»).
     static constexpr int kNewEventSeconds = 3600;
@@ -53,6 +60,10 @@ public:
     // user's zone); in the first own calendar the user may write to.
     static CalendarEvent newDraft(const QDateTime &start, bool allDay, const QVector<bx::CalendarSection> &calendars,
                                   const QString &zone);
+    // A new meeting from a chat (CalendarApi::prepareChatMeeting): newDraft at start with the chat's people
+    // as attendees, its description and the chat to link (chatId).
+    static CalendarEvent chatMeetingDraft(const ChatMeetingDraft &meeting, const QDateTime &start,
+                                          const QVector<bx::CalendarSection> &calendars, const QString &zone);
     // Calendars an event can be put into: writable, not meeting rooms.
     static QVector<bx::CalendarSection> writableCalendars(const QVector<bx::CalendarSection> &calendars);
 
@@ -73,6 +84,19 @@ public:
     QString scopeWarning() const;
     RecurrenceEditor *recurrenceEditor() const { return m_ruleEditor; }
     bool isSaving() const { return !m_request.isEmpty(); }
+    BusyPlanner *planner() const { return m_planner; }
+    // The planner's read as last asked (invalid — no planner: all-day, or nobody and no room).
+    const CalendarBusyQuery &busyQuery() const { return m_busyQuery; }
+    bool isBusyLoaded() const { return m_busyReady; }
+    // «Участник занят…» / «Переговорная занята…» for the fields' time; empty — none.
+    QString busyWarningText() const;
+    // The planner's notes: loading, failure, not every attendee shown, working day unknown, no free time.
+    QString busyNoteText() const;
+    // «Первое свободное время»: moves the start (the end follows) to firstFreeSlot from the start of the
+    // shown day, or from now on today; nothing free — a note.
+    void findFirstFree();
+    // "Now" for «Первое свободное время» (tests fix it); default — the system clock.
+    void setClock(Clock clock);
     // «Сохранить»: checks the fields, then creates, changes, or asks the scope of a recurring change.
     void save();
 
@@ -88,6 +112,12 @@ private:
     QWidget *placeBlock();
     QWidget *reminderBlock();
     QWidget *optionsBlock();
+    QWidget *plannerBlock();
+    CalendarBusyQuery currentBusyQuery() const;
+    // Asks the planner again when the people, the room or the day changed; redraws it otherwise.
+    void refreshBusy();
+    void showBusy();
+    void fillNamesFromBusy();
     void fill();
     void updateAllDay();
     void updateRoom();
@@ -111,6 +141,13 @@ private:
     QString m_request;
     QDateTime m_lastStart; // wall time of the start fields, for moving the end along with the start
     bool m_hasExceptions = false; // the edited series has days changed on their own
+    Clock m_clock;
+    QString m_busyRequest;
+    CalendarBusyQuery m_busyQuery;
+    CalendarBusy m_busy;
+    bool m_busyReady = false;
+    QString m_busyFailure;  // why the planner did not load
+    QString m_freeSlotNote; // «Первое свободное время» found nothing
 
     QLineEdit *m_name = nullptr;
     QCheckBox *m_allDay = nullptr;
@@ -128,6 +165,11 @@ private:
     EntityPicker *m_attendees = nullptr;
     QLineEdit *m_location = nullptr;
     QComboBox *m_room = nullptr;
+    QWidget *m_plannerBlock = nullptr;
+    BusyPlanner *m_planner = nullptr;
+    QLabel *m_busyWarning = nullptr;
+    QLabel *m_busyNote = nullptr;
+    QPushButton *m_firstFree = nullptr;
     QWidget *m_reminderList = nullptr;
     QVBoxLayout *m_reminderRows = nullptr;
     QSpinBox *m_reminderCount = nullptr;

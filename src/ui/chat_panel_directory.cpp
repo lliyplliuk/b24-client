@@ -1,4 +1,5 @@
 #include "ui/chat_panel.h"
+#include "core/calendar/calendar_api.h"
 #include "ui/task_dialog_controls.h"
 #include "ui/chat_widgets.h"
 #include "ui/workspace_presentation.h"
@@ -503,6 +504,12 @@ void ChatPanel::showChatPinMenu(QListWidget *list, const QPoint &point)
     if (!m_backend->isDemo()) {
         connect(menu->addAction(QStringLiteral("Медиа, файлы и ссылки")), &QAction::triggered,
                 this, [this, id] { showChatAssets(id, window()); });
+    }
+    // A meeting with the chat's people, in the calendar's own event form (CalendarSection, Navigator).
+    if (m_chatScope == 0 && m_backend->domains().get<CalendarApi>()) {
+        auto *meeting = menu->addAction(QStringLiteral("Создать встречу"));
+        meeting->setEnabled(writable());
+        connect(meeting, &QAction::triggered, this, [this, id] { emit meetingRequested(id); });
     }
     if (m_chatScope == 0 && id.startsWith(QLatin1String("chat")) && !m_backend->isDemo()) {
         menu->addSeparator();

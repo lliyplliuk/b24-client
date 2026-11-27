@@ -1,4 +1,5 @@
 #include "core/calendar/calendar_refusal.h"
+#include "ui/calendar/busy_planner.h"
 #include "ui/calendar/event_form.h"
 #include "ui/calendar/event_text.h"
 #include "ui/calendar/recurrence_editor.h"
@@ -50,6 +51,11 @@ public:
     QString setCalendarVisible(const QString &, bool) override { return nextRequestId(); }
     QString trackUserCalendars(const QString &) override { return nextRequestId(); }
     QString untrackCalendar(const QString &) override { return nextRequestId(); }
+    QString requestBusy(const CalendarBusyQuery &query) override
+    {
+        busyQueries.append(query);
+        return lastBusyId = nextRequestId();
+    }
 
     struct Update {
         CalendarEvent occurrence;
@@ -59,7 +65,28 @@ public:
     QVector<CalendarEvent> created;
     QVector<Update> updates;
     QString lastId;
+    QVector<CalendarBusyQuery> busyQueries;
+    QString lastBusyId;
 };
+
+QDateTime moscowAt(int hour, int minute = 0, const QDate &day = kTuesday)
+{
+    return QDateTime(day, QTime(hour, minute), QTimeZone(kMoscow.toUtf8()));
+}
+
+// Ирина ("2") is busy from 9:00 to 10:15 on Tuesday; the room is booked 12–13; the working day is 9–19.
+CalendarBusy tuesdayBusy()
+{
+    CalendarBusy busy;
+    busy.rows = {{BusyOwner::Person, QStringLiteral("1"), QStringLiteral("Вы"), {}},
+                 {BusyOwner::Person, QStringLiteral("2"), QStringLiteral("Ирина"),
+                  {{moscowAt(9), moscowAt(10, 15), BusyKind::Busy, QStringLiteral("Звонок")}}},
+                 {BusyOwner::Room, roomLocationId(QStringLiteral("s-room")), QStringLiteral("Переговорная «Байкал»"),
+                  {{moscowAt(12), moscowAt(13), BusyKind::Busy, {}}}}};
+    busy.workDayStart = QTime(9, 0);
+    busy.workDayEnd = QTime(19, 0);
+    return busy;
+}
 
 QVector<bx::CalendarSection> calendars()
 {
@@ -568,6 +595,210 @@ private slots:
         button(form, "eventFormSave")->click();
         QCOMPARE(api.created.size(), 2);
         QVERIFY(form.errorText().isEmpty());
+    }
+
+    void plannerAsksTheDayOfThePeopleAndTheRoom()
+    {
+        StubCalendar api;
+        EventForm form(api, calendars(), existing(), true);
+        form.show();
+        QCOMPARE(api.busyQueries.size(), 1);
+        auto query = api.busyQueries.last();
+        QCOMPARE(query.userIds, (QStringList{QStringLiteral("1"), QStringLiteral("2")}));
+        QVERIFY(query.roomId.isEmpty());
+        QCOMPARE(query.from, moscowAt(0));
+        QCOMPARE(query.to, moscowAt(0, 0, kTuesday.addDays(1)));
+        QCOMPARE(query.zone, kMoscow);
+        QCOMPARE(query.eventId, QStringLiteral("17")); // its own time is not "busy"
+        QCOMPARE(form.busyQuery(), query);
+        QVERIFY(!child<QWidget>(form, "eventFormPlannerBlock")->isHidden());
+        QCOMPARE(form.busyNoteText(), QStringLiteral("Загружается занятость…"));
+
+        // Another time of the same day asks nothing; the room and another day do.
+        child<QTimeEdit>(form, "eventFormStartTime")->setTime(QTime(15, 0));
+        QCOMPARE(api.busyQueries.size(), 1);
+        choose(child<QComboBox>(form, "eventFormRoom"), roomLocationId(QStringLiteral("s-room")));
+        QCOMPARE(api.busyQueries.size(), 2);
+        QCOMPARE(api.busyQueries.last().roomId, roomLocationId(QStringLiteral("s-room")));
+        child<QDateEdit>(form, "eventFormStartDate")->setDate(kTuesday.addDays(1));
+        QCOMPARE(api.busyQueries.last().from, moscowAt(0, 0, kTuesday.addDays(1)));
+
+        // An all-day event has no planner.
+        const auto asked = api.busyQueries.size();
+        child<QCheckBox>(form, "eventFormAllDay")->setChecked(true);
+        QVERIFY(child<QWidget>(form, "eventFormPlannerBlock")->isHidden());
+        QCOMPARE(api.busyQueries.size(), asked);
+
+        // Nobody and no room: nothing to show either.
+        StubCalendar empty;
+        EventForm alone(empty, calendars(), EventForm::newDraft(moscowAt(14), false, calendars(), kMoscow), false);
+        alone.show();
+        QVERIFY(empty.busyQueries.isEmpty());
+        QVERIFY(child<QWidget>(alone, "eventFormPlannerBlock")->isHidden());
+    }
+
+    void plannerDrawsTheBandsAndTheMeeting()
+    {
+        StubCalendar api;
+        EventForm form(api, calendars(), existing(), true); // Tuesday 10:00–10:30
+        form.show();
+        emit api.busyLoaded(api.lastBusyId, tuesdayBusy());
+        QVERIFY(form.isBusyLoaded());
+        auto *planner = form.planner();
+        QCOMPARE(planner->rows().size(), 3);
+        // The working day 9–19 is the span: ten hours.
+        QCOMPARE(planner->spanStart(), moscowAt(9));
+        QCOMPARE(planner->spanEnd(), moscowAt(19));
+        const auto irina = planner->bandsOf(1);
+        QCOMPARE(irina.size(), 1);
+        QCOMPARE(irina.first().from, 0.0);
+        QCOMPARE(irina.first().to, 0.125);
+        QCOMPARE(planner->bandsOf(2).first().from, 0.3);
+        QVERIFY(planner->bandsOf(0).isEmpty());
+        QVERIFY(planner->bandsOf(7).isEmpty());
+        const auto meeting = planner->meetingBand();
+        QVERIFY(meeting);
+        QCOMPARE(meeting->from, 0.1);
+        QCOMPARE(meeting->to, 0.15);
+        QVERIFY(planner->accessibleDescription().contains(QStringLiteral("Ирина: занят 09:00–10:15")));
+
+        // A meeting before the working day widens the span to it.
+        child<QTimeEdit>(form, "eventFormStartTime")->setTime(QTime(8, 0));
+        QCOMPARE(planner->spanStart(), moscowAt(8));
+        QCOMPARE(planner->meetingBand()->from, 0.0);
+    }
+
+    void busyAttendeeOrRoomWarnsBeforeTheSave()
+    {
+        StubCalendar api;
+        EventForm form(api, calendars(), existing(), true); // Tuesday 10:00–10:30
+        form.show();
+        // An old answer is not this form's.
+        emit api.busyLoaded(QStringLiteral("other"), tuesdayBusy());
+        QVERIFY(!form.isBusyLoaded());
+        QVERIFY(form.busyWarningText().isEmpty());
+
+        emit api.busyLoaded(api.lastBusyId, tuesdayBusy());
+        QCOMPARE(form.busyWarningText(), QStringLiteral("Участник занят в это время: Ирина"));
+        auto *warning = child<QLabel>(form, "eventFormBusyWarning");
+        QVERIFY(!warning->isHidden());
+        QCOMPARE(warning->text(), form.busyWarningText());
+
+        // At 12:00 with the room: the room is taken, Ирина is free.
+        child<QTimeEdit>(form, "eventFormStartTime")->setTime(QTime(12, 0));
+        choose(child<QComboBox>(form, "eventFormRoom"), roomLocationId(QStringLiteral("s-room")));
+        emit api.busyLoaded(api.lastBusyId, tuesdayBusy());
+        QCOMPARE(form.busyWarningText(), QStringLiteral("Переговорная занята в это время"));
+
+        // A free time clears it; the save is not held back by a warning (the portal decides).
+        child<QTimeEdit>(form, "eventFormStartTime")->setTime(QTime(14, 0));
+        QVERIFY(form.busyWarningText().isEmpty());
+        QVERIFY(warning->isHidden());
+        child<QTimeEdit>(form, "eventFormStartTime")->setTime(QTime(12, 15));
+        QVERIFY(!form.busyWarningText().isEmpty());
+        button(form, "eventFormSave")->click();
+        QCOMPARE(api.updates.size(), 1);
+
+        // A failed read is a note, not a warning.
+        child<QDateEdit>(form, "eventFormStartDate")->setDate(kTuesday.addDays(1));
+        emit api.loadFailed(api.lastBusyId, QStringLiteral("нет сети"));
+        QVERIFY(form.busyWarningText().isEmpty());
+        QCOMPARE(form.busyNoteText(), QStringLiteral("Занятость не загрузилась: нет сети"));
+    }
+
+    void firstFreeTimeMovesTheMeeting()
+    {
+        StubCalendar api;
+        EventForm form(api, calendars(), existing(), true); // Tuesday 10:00–10:30, Ирина busy 9:00–10:15
+        form.setClock([] { return moscowAt(7); });
+        form.show();
+        QVERIFY(!button(form, "eventFormFirstFree")->isEnabled()); // nothing loaded yet
+        emit api.busyLoaded(api.lastBusyId, tuesdayBusy());
+        QVERIFY(button(form, "eventFormFirstFree")->isEnabled());
+        button(form, "eventFormFirstFree")->click();
+        QCOMPARE(child<QTimeEdit>(form, "eventFormStartTime")->time(), QTime(10, 15));
+        QCOMPARE(child<QTimeEdit>(form, "eventFormEndTime")->time(), QTime(10, 45)); // the length is kept
+        QCOMPARE(form.collect().start, moscowAt(10, 15));
+        QVERIFY(form.busyWarningText().isEmpty());
+        QCOMPARE(api.busyQueries.size(), 1); // the same day: nothing asked again
+
+        // Today it starts from now, rounded up to the minute.
+        form.setClock([] { return moscowAt(13, 20).addSecs(30); });
+        button(form, "eventFormFirstFree")->click();
+        QCOMPARE(form.collect().start, moscowAt(13, 21));
+
+        // A day taken through the working hours: a note, the time stays.
+        auto full = tuesdayBusy();
+        full.rows[1].intervals = {{moscowAt(9), moscowAt(19), BusyKind::Absence, {}}};
+        api.busyQueries.clear();
+        child<QDateEdit>(form, "eventFormStartDate")->setDate(kTuesday.addDays(1));
+        child<QDateEdit>(form, "eventFormStartDate")->setDate(kTuesday);
+        QCOMPARE(api.busyQueries.size(), 2);
+        emit api.busyLoaded(api.lastBusyId, full);
+        button(form, "eventFormFirstFree")->click();
+        QCOMPARE(form.collect().start, moscowAt(13, 21));
+        QVERIFY(form.busyNoteText().contains(QStringLiteral("нет свободного интервала")));
+
+        // Without the portal's working day the whole day is searched, and the form says so.
+        full.workDayStart = QTime();
+        full.workDayEnd = QTime();
+        child<QDateEdit>(form, "eventFormStartDate")->setDate(kTuesday.addDays(1));
+        child<QDateEdit>(form, "eventFormStartDate")->setDate(kTuesday);
+        emit api.busyLoaded(api.lastBusyId, full);
+        QVERIFY(form.busyNoteText().contains(QStringLiteral("Рабочие часы портала неизвестны")));
+        form.setClock([] { return moscowAt(7); });
+        button(form, "eventFormFirstFree")->click();
+        QCOMPARE(form.collect().start, moscowAt(7));
+    }
+
+    void portalPlannerLimitIsNamed()
+    {
+        StubCalendar api;
+        EventForm form(api, calendars(), existing(), true);
+        form.show();
+        auto busy = tuesdayBusy();
+        busy.limitExceeded = true;
+        busy.maxPlannerUsers = 2; // the portal's own number
+        emit api.busyLoaded(api.lastBusyId, busy);
+        QCOMPARE(form.busyNoteText(),
+                 QStringLiteral("Занятость показана не для всех участников: портал показывает не больше 2"));
+        QVERIFY(!child<QLabel>(form, "eventFormBusyNote")->isHidden());
+    }
+
+    void meetingFromAChatHasItsPeopleAndChat()
+    {
+        ChatMeetingDraft meeting;
+        meeting.chatId = QStringLiteral("91");
+        meeting.description = QStringLiteral("Из чата");
+        meeting.attendees = {{QStringLiteral("1"), {}, AttendeeStatus::Pending},
+                             {QStringLiteral("2"), {}, AttendeeStatus::Pending}};
+        const auto draft = EventForm::chatMeetingDraft(meeting, moscowAt(14), calendars(), kMoscow);
+        QCOMPARE(draft.chatId, QStringLiteral("91"));
+        QCOMPARE(draft.description, QStringLiteral("Из чата"));
+        QCOMPARE(draft.attendeeCodes, (QStringList{QStringLiteral("U1"), QStringLiteral("U2")}));
+        QVERIFY(draft.isMeeting);
+        QCOMPARE(draft.start, moscowAt(14));
+        QCOMPARE(draft.end, moscowAt(15));
+        QCOMPARE(draft.sectionId, QStringLiteral("s-my"));
+
+        StubCalendar api;
+        EventForm form(api, calendars(), draft, false);
+        form.show();
+        QCOMPARE(api.busyQueries.size(), 1);
+        QCOMPARE(api.busyQueries.first().userIds, (QStringList{QStringLiteral("1"), QStringLiteral("2")}));
+        QVERIFY(api.busyQueries.first().eventId.isEmpty());
+        // The portal names the people by id only; the planner gives their names to the picker.
+        emit api.busyLoaded(api.lastBusyId, tuesdayBusy());
+        const auto people = form.attendees()->people();
+        QCOMPARE(people.size(), 2);
+        QCOMPARE(people.at(1).name, QStringLiteral("Ирина"));
+        QCOMPARE(api.busyQueries.size(), 1); // names change nothing to ask
+
+        child<QLineEdit>(form, "eventFormName")->setText(QStringLiteral("Встреча по проекту"));
+        button(form, "eventFormSave")->click();
+        QCOMPARE(api.created.size(), 1);
+        QCOMPARE(api.created.first().chatId, QStringLiteral("91"));
+        QCOMPARE(api.created.first().attendeeCodes, (QStringList{QStringLiteral("U1"), QStringLiteral("U2")}));
     }
 };
 

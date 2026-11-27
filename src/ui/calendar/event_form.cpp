@@ -1,6 +1,7 @@
 #include "ui/calendar/event_form.h"
 
 #include "core/calendar/calendar_refusal.h"
+#include "ui/calendar/busy_planner.h"
 #include "ui/calendar/calendar_sidebar.h"
 #include "ui/calendar/event_text.h"
 #include "ui/calendar/recurrence_editor.h"
@@ -105,6 +106,7 @@ bool isUserCode(const QString &code)
 EventForm::EventForm(CalendarApi &api, const QVector<bx::CalendarSection> &calendars, const CalendarEvent &event,
                      bool editing, QWidget *parent)
     : QDialog(parent), m_api(api), m_calendars(calendars), m_original(event), m_editing(editing)
+    , m_clock([] { return QDateTime::currentDateTime(); })
 {
     // The shared dialog frame with its own title bar, as the task card (DialogChrome).
     setObjectName(u"calendarEventForm"_s);
@@ -130,6 +132,52 @@ EventForm::EventForm(CalendarApi &api, const QVector<bx::CalendarSection> &calen
                 setSaving(false);
                 showError(detail.trimmed().isEmpty() ? calendarRefusalText({}) : detail);
             });
+
+    // The planner follows the people, the room and the time; only its latest read counts.
+    connect(&m_api, &CalendarApi::busyLoaded, this, [this](const QString &id, const CalendarBusy &busy) {
+        if (id.isEmpty() || id != m_busyRequest)
+            return;
+        m_busyRequest.clear();
+        m_busy = busy;
+        m_busyReady = true;
+        m_busyFailure.clear();
+        fillNamesFromBusy();
+        showBusy();
+    });
+    connect(&m_api, &CalendarApi::loadFailed, this, [this](const QString &id, const QString &detail) {
+        if (id.isEmpty() || id != m_busyRequest)
+            return;
+        m_busyRequest.clear();
+        m_busyFailure = detail.trimmed().isEmpty() ? tr("Занятость не загрузилась")
+                                                   : tr("Занятость не загрузилась: %1").arg(detail.trimmed());
+        showBusy();
+    });
+    // After fill(): its own settings of the fields ask nothing. These run after shiftEnd (connected in
+    // timeBlock), so the end has already moved with the start.
+    for (auto *date : {m_startDate, m_endDate})
+        connect(date, &QDateEdit::dateChanged, this, &EventForm::refreshBusy);
+    for (auto *time : {m_startTime, m_endTime})
+        connect(time, &QTimeEdit::timeChanged, this, &EventForm::refreshBusy);
+    connect(m_allDay, &QCheckBox::toggled, this, &EventForm::refreshBusy);
+    connect(m_zone, &QComboBox::currentIndexChanged, this, &EventForm::refreshBusy);
+    connect(m_endZone, &QComboBox::currentIndexChanged, this, &EventForm::refreshBusy);
+    connect(m_splitZones, &QPushButton::toggled, this, &EventForm::refreshBusy);
+    connect(m_room, &QComboBox::currentIndexChanged, this, &EventForm::refreshBusy);
+    m_attendees->onChange = [this] { refreshBusy(); };
+    refreshBusy();
+}
+
+CalendarEvent EventForm::chatMeetingDraft(const ChatMeetingDraft &meeting, const QDateTime &start,
+                                          const QVector<bx::CalendarSection> &calendars, const QString &zone)
+{
+    auto draft = newDraft(start, false, calendars, zone);
+    draft.chatId = meeting.chatId;
+    draft.description = meeting.description;
+    draft.attendees = meeting.attendees;
+    for (const auto &person : std::as_const(draft.attendees))
+        draft.attendeeCodes.append(u"U"_s + person.userId);
+    draft.isMeeting = !draft.attendees.isEmpty();
+    return draft;
 }
 
 CalendarEvent EventForm::newDraft(const QDateTime &start, bool allDay, const QVector<bx::CalendarSection> &calendars,
@@ -272,6 +320,43 @@ QWidget *EventForm::placeBlock()
     return box;
 }
 
+QWidget *EventForm::plannerBlock()
+{
+    m_plannerBlock = new QWidget(this);
+    m_plannerBlock->setObjectName(u"eventFormPlannerBlock"_s);
+    auto *layout = new QVBoxLayout(m_plannerBlock);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(4);
+    auto *line = new QHBoxLayout;
+    line->setContentsMargins(0, 0, 0, 0);
+    auto *caption = new QLabel(tr("Занятость"), m_plannerBlock);
+    caption->setStyleSheet(theme::expand(u"color: @muted@; font-size: 13px;"_s));
+    m_firstFree = textButton(u"eventFormFirstFree"_s, tr("Первое свободное время"), m_plannerBlock);
+    connect(m_firstFree, &QPushButton::clicked, this, &EventForm::findFirstFree);
+    line->addWidget(caption, 1);
+    line->addWidget(m_firstFree);
+    layout->addLayout(line);
+    m_planner = new BusyPlanner(m_plannerBlock);
+    caption->setBuddy(m_planner);
+    layout->addWidget(m_planner);
+    m_busyWarning = new QLabel(m_plannerBlock);
+    m_busyWarning->setObjectName(u"eventFormBusyWarning"_s);
+    m_busyWarning->setTextFormat(Qt::PlainText);
+    m_busyWarning->setWordWrap(true);
+    m_busyWarning->setStyleSheet(theme::expand(u"color: @danger@;"_s));
+    m_busyWarning->hide();
+    layout->addWidget(m_busyWarning);
+    m_busyNote = new QLabel(m_plannerBlock);
+    m_busyNote->setObjectName(u"eventFormBusyNote"_s);
+    m_busyNote->setTextFormat(Qt::PlainText);
+    m_busyNote->setWordWrap(true);
+    m_busyNote->setStyleSheet(theme::expand(u"color: @muted@; font-size: 13px;"_s));
+    m_busyNote->hide();
+    layout->addWidget(m_busyNote);
+    m_plannerBlock->hide(); // shown once there is someone or a room to show
+    return m_plannerBlock;
+}
+
 QWidget *EventForm::reminderBlock()
 {
     auto *box = new QWidget(this);
@@ -399,6 +484,7 @@ void EventForm::buildUi()
     m_attendees->setObjectName(u"eventFormAttendees"_s);
     layout->addWidget(field(tr("Участники"), m_attendees));
     layout->addWidget(placeBlock());
+    layout->addWidget(plannerBlock());
     layout->addWidget(field(tr("Напоминания"), reminderBlock()));
     layout->addWidget(optionsBlock());
 
@@ -762,6 +848,173 @@ void EventForm::send(RecurrenceScope scope)
     const auto event = collect();
     setSaving(true);
     m_request = m_editing ? m_api.updateEvent(m_original, event, scope) : m_api.createEvent(event);
+}
+
+void EventForm::setClock(Clock clock)
+{
+    m_clock = clock ? std::move(clock) : Clock([] { return QDateTime::currentDateTime(); });
+}
+
+CalendarBusyQuery EventForm::currentBusyQuery() const
+{
+    CalendarBusyQuery query;
+    // An all-day event takes whole days: the planner of hours has nothing to say about it.
+    if (m_allDay->isChecked())
+        return query;
+    for (const auto &person : m_attendees->people())
+        if (!person.id.isEmpty())
+            query.userIds.append(person.id);
+    query.roomId = m_room->currentData().toString();
+    if (query.userIds.isEmpty() && query.roomId.isEmpty())
+        return query;
+    // The days of the event in its start zone; an end at midnight does not take the day after.
+    const auto zone = m_zone->currentText();
+    const auto first = m_startDate->date();
+    auto last = std::max(first, m_endDate->date());
+    if (last > first && m_endTime->time() == QTime(0, 0))
+        last = last.addDays(-1);
+    query.from = atZone(first, QTime(0, 0), zone);
+    query.to = atZone(last.addDays(1), QTime(0, 0), zone);
+    query.zone = zone;
+    query.eventId = m_editing ? m_original.id : QString();
+    return query;
+}
+
+void EventForm::refreshBusy()
+{
+    const auto query = currentBusyQuery();
+    if (!query.isValid()) {
+        m_busyRequest.clear();
+        m_busyQuery = {};
+        m_busy = {};
+        m_busyReady = false;
+        m_busyFailure.clear();
+        m_freeSlotNote.clear();
+        m_plannerBlock->hide();
+        return;
+    }
+    m_plannerBlock->show();
+    if (query != m_busyQuery) {
+        m_busyQuery = query;
+        m_busy = {};
+        m_busyReady = false;
+        m_busyFailure.clear();
+        m_freeSlotNote.clear();
+        m_busyRequest = m_api.requestBusy(query);
+    }
+    showBusy();
+}
+
+void EventForm::showBusy()
+{
+    const auto start = startMoment();
+    const auto end = endMoment();
+    // The span: the event's days, narrowed to the portal's working day around the meeting.
+    auto from = m_busyQuery.from;
+    auto to = m_busyQuery.to;
+    const auto zone = zoneOf(m_busyQuery.zone);
+    if (m_busyReady && m_busy.hasWorkDay() && from.isValid()) {
+        const auto local = [&zone](const QDateTime &moment) { return zone.isValid() ? moment.toTimeZone(zone) : moment; };
+        auto open = atZone(local(from).date(), m_busy.workDayStart, m_busyQuery.zone);
+        auto close = atZone(local(to).date().addDays(-1), m_busy.workDayEnd, m_busyQuery.zone);
+        if (start.isValid() && start < open)
+            open = std::max(from, start);
+        if (end.isValid() && close < end)
+            close = std::min(to, end);
+        if (open < close) {
+            from = open;
+            to = close;
+        }
+    }
+    m_planner->setSpan(from, to, zone);
+    m_planner->setRows(m_busy.rows);
+    m_planner->setMeeting(start, end);
+
+    const auto warning = busyWarningText();
+    m_busyWarning->setText(warning);
+    m_busyWarning->setHidden(warning.isEmpty());
+    const auto note = busyNoteText();
+    m_busyNote->setText(note);
+    m_busyNote->setHidden(note.isEmpty());
+    m_firstFree->setEnabled(m_busyReady);
+}
+
+QString EventForm::busyWarningText() const
+{
+    return m_busyReady ? busyWarning(m_busy, startMoment(), endMoment()) : QString();
+}
+
+QString EventForm::busyNoteText() const
+{
+    if (!m_busyQuery.isValid())
+        return {};
+    if (!m_busyRequest.isEmpty())
+        return tr("Загружается занятость…");
+    if (!m_busyFailure.isEmpty())
+        return m_busyFailure;
+    QStringList notes;
+    if (m_busyReady && m_busy.limitExceeded) {
+        // The portal's own limit (maxPlannerUsers): the client sets none.
+        notes.append(m_busy.maxPlannerUsers > 0
+                         ? tr("Занятость показана не для всех участников: портал показывает не больше %1")
+                               .arg(m_busy.maxPlannerUsers)
+                         : tr("Занятость показана не для всех участников"));
+    }
+    if (m_busyReady && !m_busy.hasWorkDay())
+        notes.append(tr("Рабочие часы портала неизвестны: свободное время ищется по всему дню"));
+    if (!m_freeSlotNote.isEmpty())
+        notes.append(m_freeSlotNote);
+    return notes.join(u'\n');
+}
+
+void EventForm::findFirstFree()
+{
+    if (!m_busyReady || !m_busyQuery.isValid())
+        return;
+    const auto start = startMoment();
+    const auto end = endMoment();
+    const qint64 length = start.isValid() && end.isValid() && start < end ? start.secsTo(end) : kNewEventSeconds;
+    // From the start of the shown day; today, from now on (rounded up to the minute).
+    auto from = m_busyQuery.from;
+    const auto now = m_clock();
+    if (from < now && now < m_busyQuery.to) {
+        from = now.addMSecs(-(now.time().msecsSinceStartOfDay() % 60000));
+        if (from < now)
+            from = from.addSecs(60);
+    }
+    const auto zone = zoneOf(m_busyQuery.zone);
+    const auto slot = firstFreeSlot(m_busy, from, m_busyQuery.to, length, zone);
+    if (!slot) {
+        m_freeSlotNote = m_busy.hasWorkDay() ? tr("В рабочее время этого дня нет свободного интервала такой длины")
+                                             : tr("В этот день нет свободного интервала такой длины");
+        showBusy();
+        return;
+    }
+    m_freeSlotNote.clear();
+    const auto local = zone.isValid() ? slot->toTimeZone(zone) : *slot;
+    // The end follows the start (shiftEnd); the planner redraws from the fields' signals.
+    m_startDate->setDate(local.date());
+    m_startTime->setTime(local.time());
+    showBusy();
+}
+
+void EventForm::fillNamesFromBusy()
+{
+    // A meeting from a chat names its people by id only: the planner knows their names.
+    auto people = m_attendees->people();
+    bool changed = false;
+    for (auto &person : people) {
+        if (!person.name.isEmpty())
+            continue;
+        for (const auto &row : std::as_const(m_busy.rows)) {
+            if (row.owner == BusyOwner::Person && row.id == person.id && !row.name.isEmpty()) {
+                person.name = row.name;
+                changed = true;
+            }
+        }
+    }
+    if (changed)
+        m_attendees->setPeople(people);
 }
 
 QString EventForm::errorText() const

@@ -6,6 +6,7 @@
 #include "ui/calendar/calendar_section.h"
 #include "ui/calendar/event_card.h"
 #include "ui/calendar/event_form.h"
+#include "ui/entity_picker.h"
 #include "ui/navigator.h"
 #include "ui/section_host.h"
 #include "ui/universal/agenda_list.h"
@@ -18,6 +19,7 @@
 #include <QAccessibleActionInterface>
 #include <QDateEdit>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
 #include <QSignalSpy>
@@ -61,7 +63,11 @@ public:
         return eventRequests.last();
     }
     QString respondToInvitation(const CalendarEvent &, AttendeeStatus, RecurrenceScope) override { return nextRequestId(); }
-    QString createEvent(const CalendarEvent &) override { return nextRequestId(); }
+    QString createEvent(const CalendarEvent &draft) override
+    {
+        created.append(draft);
+        return lastCreate = nextRequestId();
+    }
     QString updateEvent(const CalendarEvent &, const CalendarEvent &, RecurrenceScope) override { return nextRequestId(); }
     QString deleteEvent(const CalendarEvent &, RecurrenceScope) override { return nextRequestId(); }
     QString moveEvent(const CalendarEvent &, const QDateTime &, const QDateTime &, RecurrenceScope) override
@@ -72,7 +78,16 @@ public:
     QString trackUserCalendars(const QString &) override { return nextRequestId(); }
     QString untrackCalendar(const QString &) override { return nextRequestId(); }
     void requestInvitationCount() override { ++invitationRequests; }
+    QString prepareChatMeeting(const QString &dialogId) override
+    {
+        meetingDialogs.append(dialogId);
+        return lastMeeting = nextRequestId();
+    }
 
+    QVector<CalendarEvent> created;
+    QString lastCreate;
+    QStringList meetingDialogs;
+    QString lastMeeting;
     int invitationRequests = 0;
     QStringList calendarRequests;
     QStringList eventRequests;
@@ -1025,6 +1040,66 @@ private slots:
         section.resetAccount(true);
         QTRY_COMPARE(section.forms().size(), 0);
         QTRY_COMPARE(openCards().size(), 0);
+    }
+
+    void meetingFromAChatOpensTheFormWithItsPeopleAndChat()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        StubCalendar api;
+        backend->domains().add(&api);
+        StubHost host;
+        QWidget window;
+        auto *layout = new QVBoxLayout(&window);
+        ui::CalendarSection section(ui::SectionContext{backend.get(), false, &window, &host});
+        layout->addWidget(section.widget());
+        window.show();
+        section.panel()->reload(true);
+        const QVector<bx::CalendarSection> calendars{
+            {QStringLiteral("s-my"), QStringLiteral("Мой календарь"), QStringLiteral("#9dcf00"), QStringLiteral("user"),
+             QStringLiteral("11"), CalendarOwnership::Own, true, true}};
+        emit api.calendarsLoaded(api.calendarRequests.last(), calendars);
+
+        // The chat's «Создать встречу» comes as a Navigator target the section claims.
+        QVERIFY(!section.open(NavTarget{QStringLiteral("calendar"), QStringLiteral("event"), QStringLiteral("5"), {}}));
+        QVERIFY(section.open(NavTarget{QStringLiteral("calendar"), QStringLiteral("meeting"), QStringLiteral("chat91"), {}}));
+        QCOMPARE(api.meetingDialogs, QStringList{QStringLiteral("chat91")});
+        QVERIFY(section.forms().isEmpty()); // until the domain answers
+
+        ChatMeetingDraft meeting;
+        meeting.chatId = QStringLiteral("91");
+        meeting.attendees = {{QStringLiteral("11"), QStringLiteral("Анна"), AttendeeStatus::Pending},
+                             {QStringLiteral("22"), QStringLiteral("Ирина"), AttendeeStatus::Pending}};
+        emit api.chatMeetingPrepared(QStringLiteral("other"), meeting);
+        QVERIFY(section.forms().isEmpty());
+        emit api.chatMeetingPrepared(api.lastMeeting, meeting);
+        QCOMPARE(section.forms().size(), 1);
+        auto *form = section.forms().first();
+        QVERIFY(!form->isEditing());
+        QCOMPARE(form->window()->parentWidget(), &window);
+        QCOMPARE(form->attendees()->people().size(), 2);
+        QCOMPARE(form->attendees()->people().at(1).id, QStringLiteral("22"));
+        const auto draft = form->collect();
+        QCOMPARE(draft.chatId, QStringLiteral("91"));
+        QCOMPARE(draft.attendeeCodes, (QStringList{QStringLiteral("U11"), QStringLiteral("U22")}));
+        QCOMPARE(draft.sectionId, QStringLiteral("s-my"));
+        QCOMPARE(draft.start, section.panel()->nextHour());
+
+        // After the save the calendar shows the meeting's day.
+        section.panel()->showDate(QDate(2020, 1, 15));
+        form->findChild<QLineEdit *>(QStringLiteral("eventFormName"))->setText(QStringLiteral("Встреча по проекту"));
+        form->findChild<QPushButton *>(QStringLiteral("eventFormSave"))->click();
+        QCOMPARE(api.created.size(), 1);
+        QCOMPARE(api.created.first().chatId, QStringLiteral("91"));
+        emit api.actionFinished(api.lastCreate, CalendarAction::Create);
+        QVERIFY(section.panel()->period().contains(draft.start.date()));
+        QTRY_COMPARE(section.forms().size(), 0);
+
+        // A failed preparation is a status, no form.
+        QSignalSpy status(&section, &ui::Section::statusChanged);
+        QVERIFY(section.open(NavTarget{QStringLiteral("calendar"), QStringLiteral("meeting"), QStringLiteral("chat92"), {}}));
+        emit api.loadFailed(api.lastMeeting, QStringLiteral("нет доступа к чату"));
+        QVERIFY(section.forms().isEmpty());
+        QCOMPARE(status.last().first().toString(), QStringLiteral("Не удалось подготовить встречу: нет доступа к чату"));
     }
 
     // With BX_SHOT_DIR set, saves the demo views (DemoCalendar, a fixed Thursday): calendar-week.png,

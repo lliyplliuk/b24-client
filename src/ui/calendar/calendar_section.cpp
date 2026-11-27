@@ -19,6 +19,7 @@ namespace bx::ui {
 namespace {
 
 const QLatin1String kViewPreference("calendarView");
+const QLatin1String kMeetingTarget("meeting");
 
 } // namespace
 
@@ -55,6 +56,19 @@ CalendarSection::CalendarSection(const SectionContext &context)
     });
     connect(m_panel, &CalendarPanel::eventEditRequested, this,
             [this](const CalendarEvent &event) { openForm(event, true); });
+    connect(m_api, &CalendarApi::chatMeetingPrepared, this, [this](const QString &id, const ChatMeetingDraft &meeting) {
+        if (id.isEmpty() || id != m_meetingRequest)
+            return;
+        m_meetingRequest.clear();
+        emit statusResolved(tr("Готовится встреча из чата…"));
+        openMeetingForm(meeting);
+    });
+    connect(m_api, &CalendarApi::loadFailed, this, [this](const QString &id, const QString &detail) {
+        if (id.isEmpty() || id != m_meetingRequest)
+            return;
+        m_meetingRequest.clear();
+        emit statusChanged(tr("Не удалось подготовить встречу: %1").arg(detail));
+    });
 }
 
 QWidget *CalendarSection::widget() const
@@ -88,6 +102,7 @@ void CalendarSection::resetAccount(bool)
         if (form)
             form->close();
     m_forms.clear();
+    m_meetingRequest.clear(); // a meeting of the previous account's chat does not open
     m_panel->resetAccount();
     restoreView();
     // The badge of the previous account clears at once; the new account's count comes with the next
@@ -138,15 +153,40 @@ void CalendarSection::openEvent(const CalendarEvent &event)
     card->show();
 }
 
+QString CalendarSection::userZone() const
+{
+    return m_culture.zone.isValid() ? QString::fromUtf8(m_culture.zone.id())
+                                    : QString::fromUtf8(QTimeZone::systemTimeZoneId());
+}
+
 void CalendarSection::createEvent(const QDateTime &start, bool allDay)
 {
     // A new event is in the user's zone: the one the views show.
-    const auto zone = m_culture.zone.isValid() ? QString::fromUtf8(m_culture.zone.id())
-                                               : QString::fromUtf8(QTimeZone::systemTimeZoneId());
-    openForm(EventForm::newDraft(start, allDay, m_panel->calendars(), zone), false);
+    openForm(EventForm::newDraft(start, allDay, m_panel->calendars(), userZone()), false);
 }
 
-void CalendarSection::openForm(const CalendarEvent &event, bool editing)
+bool CalendarSection::open(const NavTarget &target)
+{
+    if (target.entityType != kMeetingTarget || target.entityId.isEmpty())
+        return false;
+    // The latest request wins: a second «Создать встречу» replaces one still being prepared.
+    m_meetingRequest = m_api->prepareChatMeeting(target.entityId);
+    emit statusChanged(tr("Готовится встреча из чата…"), true);
+    return true;
+}
+
+void CalendarSection::openMeetingForm(const ChatMeetingDraft &meeting)
+{
+    // At the next whole hour, as «Создать» offers; the same form as any new event.
+    auto *form = openForm(EventForm::chatMeetingDraft(meeting, m_panel->nextHour(), m_panel->calendars(), userZone()),
+                          false);
+    // After the save the calendar goes to the meeting's day (the form emits saved before it closes).
+    connect(form, &EventForm::saved, this, [this, form](CalendarAction) {
+        m_panel->showDate(form->collect().start.date());
+    });
+}
+
+EventForm *CalendarSection::openForm(const CalendarEvent &event, bool editing)
 {
     auto *form = new EventForm(*m_api, m_panel->calendars(), event, editing, m_panel->window());
     form->setAttribute(Qt::WA_DeleteOnClose);
@@ -158,6 +198,7 @@ void CalendarSection::openForm(const CalendarEvent &event, bool editing)
     m_forms.removeIf([](const QPointer<EventForm> &open) { return open.isNull(); });
     m_forms.append(form);
     form->show();
+    return form;
 }
 
 QList<EventForm *> CalendarSection::forms() const

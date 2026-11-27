@@ -198,6 +198,9 @@ private slots:
     void answersInvitationAndCountsInvitations();
     void accountChangeDropsPendingReadsAndHiddenCalendars();
     void pullRereadsAndDropsOwnEchoes();
+    void decodesBusyFromUpdatePlannerWithTheWorkingDay();
+    void preparesAMeetingFromAChat();
+    void aMeetingFromAChatIsCreatedWithItsChatId();
 };
 
 void TestCloudCalendar::registersTheCalendarDomain()
@@ -960,6 +963,198 @@ void TestCloudCalendar::pullRereadsAndDropsOwnEchoes()
     QCOMPARE(counted.size(), 1);
     QCOMPARE(counted.first().value(0).toInt(), 4);
     QCOMPARE(changed.size(), 3);
+}
+
+namespace {
+
+const QString kPlannerAction = QStringLiteral("calendar.api.calendarajax.updatePlanner");
+const QString kSettingsPath = QStringLiteral("/rest/calendar.settings.get.json");
+const QString kChatMeetingPath = QStringLiteral("/rest/im.chat.calendar.prepare.json");
+
+// Shapes after calendar_planner.php (research §1 #10), not taken from a live portal: two people (one
+// busy at 10, then on vacation), the room booked at 15, the portal's planner limit reached.
+const QByteArray kPlanner = R"({"users":[],"entries":[
+ {"type":"user","id":"22","name":"Ирина Смирнова","status":"h","timezoneName":"Europe/Moscow"},
+ {"type":"user","id":"11","name":"Анна Смит","status":""},
+ {"type":"room","id":"room_77","roomId":"77","name":"Переговорная у окна"}],
+ "accessibility":{
+  "22":[{"name":"Планёрка","dateFrom":"24.11.2026 10:00","dateTo":"24.11.2026 11:00","isFullDay":false,"isVacation":false},
+        {"name":"Отпуск","dateFrom":"25.11.2026","dateTo":"27.11.2026","isFullDay":true,"isVacation":true}],
+  "11":[],
+  "room_77":[{"id":"5","name":"Бронь","dateFrom":"24.11.2026 15:00","dateTo":"24.11.2026 16:00"}]},
+ "plannerLimitExceeded":true,"maxPlannerUsers":"2","plannerPeopleCount":3})";
+
+CalendarBusyQuery tuesdayQuery()
+{
+    CalendarBusyQuery query;
+    query.userIds = {QStringLiteral("22"), QStringLiteral("11")};
+    query.roomId = QStringLiteral("calendar_77");
+    query.from = inMoscow(2026, 11, 24, 0);
+    query.to = inMoscow(2026, 11, 25, 0);
+    query.zone = QStringLiteral("Europe/Moscow");
+    return query;
+}
+
+} // namespace
+
+void TestCloudCalendar::decodesBusyFromUpdatePlannerWithTheWorkingDay()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    routeCalendar(fixture);
+    fixture.route(kPlannerAction, ajaxResult(kPlanner));
+    fixture.route(kSettingsPath, QByteArray(R"({"result":{"work_time_start":"9","work_time_end":"18.30","week_start":"MO"}})"));
+    CloudBackend backend(fixture.session(), true);
+    QVERIFY(startBackend(backend));
+    auto *calendar = calendarOf(backend);
+
+    QSignalSpy loaded(calendar, &CalendarApi::busyLoaded);
+    const auto request = calendar->requestBusy(tuesdayQuery());
+    QTRY_COMPARE(loaded.size(), 1);
+    QCOMPARE(loaded.first().value(0).toString(), request);
+
+    const auto asked = fixture.requestsFor(kPlannerAction);
+    QCOMPARE(asked.size(), 1);
+    const auto &planner = asked.first();
+    QCOMPARE(planner.field(QStringLiteral("entryId")), QStringLiteral("0"));
+    QCOMPARE(planner.field(QStringLiteral("dateFrom")), QStringLiteral("24.11.2026"));
+    QCOMPARE(planner.field(QStringLiteral("dateTo")), QStringLiteral("25.11.2026"));
+    QCOMPARE(planner.field(QStringLiteral("timezone")), QStringLiteral("Europe/Moscow"));
+    QCOMPARE(planner.field(QStringLiteral("attendeesProvided")), QStringLiteral("Y"));
+    QCOMPARE(planner.field(QStringLiteral("entityList[0][entityId]")), QStringLiteral("user"));
+    QCOMPARE(planner.field(QStringLiteral("entityList[0][id]")), QStringLiteral("22"));
+    QCOMPARE(planner.field(QStringLiteral("entityList[1][id]")), QStringLiteral("11"));
+    QCOMPARE(planner.field(QStringLiteral("location")), QStringLiteral("calendar_77"));
+
+    const auto busy = loaded.first().value(1).value<CalendarBusy>();
+    QCOMPARE(busy.rows.size(), 3);
+    QCOMPARE(busy.rows.at(0).owner, BusyOwner::Person);
+    QCOMPARE(busy.rows.at(0).id, QStringLiteral("22"));
+    QCOMPARE(busy.rows.at(0).name, QStringLiteral("Ирина Смирнова"));
+    QCOMPARE(busy.rows.at(0).intervals.size(), 2);
+    const auto &meeting = busy.rows.at(0).intervals.at(0);
+    QCOMPARE(meeting.start, inMoscow(2026, 11, 24, 10));
+    QCOMPARE(meeting.end, inMoscow(2026, 11, 24, 11));
+    QCOMPARE(meeting.kind, BusyKind::Busy);
+    QCOMPARE(meeting.title, QStringLiteral("Планёрка"));
+    // A full-day row names its last day: the vacation takes 25–27 November whole.
+    const auto &vacation = busy.rows.at(0).intervals.at(1);
+    QCOMPARE(vacation.kind, BusyKind::Absence);
+    QCOMPARE(vacation.start, inMoscow(2026, 11, 25, 0));
+    QCOMPARE(vacation.end, inMoscow(2026, 11, 28, 0));
+    QCOMPARE(busy.rows.at(1).id, QStringLiteral("11"));
+    QVERIFY(busy.rows.at(1).intervals.isEmpty());
+    // The room's line carries the location the form chose, not the portal's own key.
+    QCOMPARE(busy.rows.at(2).owner, BusyOwner::Room);
+    QCOMPARE(busy.rows.at(2).id, QStringLiteral("calendar_77"));
+    QCOMPARE(busy.rows.at(2).name, QStringLiteral("Переговорная у окна"));
+    QCOMPARE(busy.rows.at(2).intervals.size(), 1);
+    QCOMPARE(busy.rows.at(2).intervals.first().start, inMoscow(2026, 11, 24, 15));
+    // The portal's planner limit and working day, as it sent them.
+    QVERIFY(busy.limitExceeded);
+    QCOMPARE(busy.maxPlannerUsers, 2);
+    QCOMPARE(busy.workDayStart, QTime(9, 0));
+    QCOMPARE(busy.workDayEnd, QTime(18, 30));
+    QCOMPARE(busyWarning(busy, inMoscow(2026, 11, 24, 10, 30), inMoscow(2026, 11, 24, 15, 30)),
+             QStringLiteral("Участник занят в это время: Ирина Смирнова\nПереговорная занята в это время"));
+
+    // The settings are read once per account; an edited event is skipped by its id.
+    auto edited = tuesdayQuery();
+    edited.eventId = QStringLiteral("901");
+    calendar->requestBusy(edited);
+    QTRY_COMPARE(loaded.size(), 2);
+    QCOMPARE(fixture.requestsFor(kSettingsPath).size(), 1);
+    QCOMPARE(fixture.requestsFor(kPlannerAction).last().field(QStringLiteral("entryId")), QStringLiteral("901"));
+
+    // A range that is not one fails without a request.
+    QSignalSpy failed(calendar, &CalendarApi::loadFailed);
+    const auto bad = calendar->requestBusy({});
+    QTRY_COMPARE(failed.size(), 1);
+    QCOMPARE(failed.first().value(0).toString(), bad);
+    QCOMPARE(fixture.requestsFor(kPlannerAction).size(), 2);
+}
+
+void TestCloudCalendar::preparesAMeetingFromAChat()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    routeCalendar(fixture);
+    fixture.route(kChatMeetingPath, QByteArray(R"({"result":{"params":{"sliderId":"calendar:slider-1","createChatId":"91",
+        "type":"user","ownerId":11,"participantsEntityList":[{"id":11,"entityId":"user"},{"id":22,"entityId":"user"},
+        {"id":"7","entityId":"department"}],"entryDescription":"Из чата «Проект»"}}})"));
+    CloudBackend backend(fixture.session(), true);
+    QVERIFY(startBackend(backend));
+    auto *calendar = calendarOf(backend);
+    QSignalSpy prepared(calendar, &CalendarApi::chatMeetingPrepared);
+
+    const auto request = calendar->prepareChatMeeting(QStringLiteral("chat91"));
+    QTRY_COMPARE(prepared.size(), 1);
+    QCOMPARE(prepared.first().value(0).toString(), request);
+    const auto asked = fixture.requestsFor(kChatMeetingPath);
+    QCOMPARE(asked.size(), 1);
+    QCOMPARE(asked.first().field(QStringLiteral("CHAT_ID")), QStringLiteral("91"));
+    const auto meeting = prepared.first().value(1).value<ChatMeetingDraft>();
+    QCOMPARE(meeting.chatId, QStringLiteral("91"));
+    QCOMPARE(meeting.attendees.size(), 2); // people only
+    QCOMPARE(meeting.attendees.at(0).userId, QStringLiteral("11"));
+    QCOMPARE(meeting.attendees.at(1).userId, QStringLiteral("22"));
+    QCOMPARE(meeting.description, QStringLiteral("Из чата «Проект»"));
+
+    // A private dialog: that person, no chat link, nothing asked.
+    const auto direct = calendar->prepareChatMeeting(QStringLiteral("22"));
+    QTRY_COMPARE(prepared.size(), 2);
+    QCOMPARE(prepared.last().value(0).toString(), direct);
+    const auto personal = prepared.last().value(1).value<ChatMeetingDraft>();
+    QVERIFY(personal.chatId.isEmpty());
+    QCOMPARE(personal.attendees.size(), 1);
+    QCOMPARE(personal.attendees.first().userId, QStringLiteral("22"));
+    QCOMPARE(fixture.requestsFor(kChatMeetingPath).size(), 1);
+
+    // Anything else is not a chat of the portal.
+    QSignalSpy failed(calendar, &CalendarApi::loadFailed);
+    const auto bad = calendar->prepareChatMeeting(QStringLiteral("task-chat"));
+    QTRY_COMPARE(failed.size(), 1);
+    QCOMPARE(failed.first().value(0).toString(), bad);
+}
+
+void TestCloudCalendar::aMeetingFromAChatIsCreatedWithItsChatId()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    routeCalendar(fixture);
+    fixture.route(kEditAction, ajaxResult(kSaved));
+    CloudBackend backend(fixture.session(), true);
+    QVERIFY(startBackend(backend));
+    auto *calendar = calendarOf(backend);
+    QSignalSpy finished(calendar, &CalendarApi::actionFinished);
+
+    CalendarEvent draft;
+    draft.sectionId = QStringLiteral("31");
+    draft.name = QStringLiteral("Встреча по проекту");
+    draft.start = inMoscow(2026, 11, 29, 10);
+    draft.end = inMoscow(2026, 11, 29, 11);
+    draft.timeZone = QStringLiteral("Europe/Moscow");
+    draft.chatId = QStringLiteral("91");
+    draft.attendees = {{QStringLiteral("11"), {}, AttendeeStatus::Pending}, {QStringLiteral("22"), {}, AttendeeStatus::Pending}};
+    draft.attendeeCodes = {QStringLiteral("U11"), QStringLiteral("U22")};
+    draft.isMeeting = true;
+    calendar->createEvent(draft);
+    QTRY_COMPARE(finished.size(), 1);
+    auto saved = fixture.requestsFor(kEditAction);
+    QCOMPARE(saved.size(), 1);
+    QCOMPARE(saved.first().field(QStringLiteral("chat_id")), QStringLiteral("91"));
+    QCOMPARE(saved.first().field(QStringLiteral("attendeesEntityList[1][id]")), QStringLiteral("22"));
+
+    // An existing event's chat is its own meeting chat: an edit never sends it back.
+    auto existing = meetingInvitation();
+    existing.chatId = QStringLiteral("455");
+    auto renamed = existing;
+    renamed.name = QStringLiteral("Планёрка у окна");
+    calendar->updateEvent(existing, renamed, RecurrenceScope::This);
+    QTRY_COMPARE(finished.size(), 2);
+    saved = fixture.requestsFor(kEditAction);
+    QCOMPARE(saved.size(), 2);
+    QVERIFY(!saved.last().form.hasQueryItem(QStringLiteral("chat_id")));
 }
 
 QTEST_GUILESS_MAIN(TestCloudCalendar)

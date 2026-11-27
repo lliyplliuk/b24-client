@@ -10,6 +10,7 @@
 #include <QPointer>
 #include <QSet>
 #include <QStringList>
+#include <QTime>
 #include <QVector>
 
 #include <functional>
@@ -54,6 +55,13 @@ public:
     void requestInvitationCount() override;
     int invitationCount() const override { return m_invitations; }
 
+    // Free/busy through calendar.api.calendarajax.updatePlanner (research §1 #10, not checked on the
+    // portal yet), with the working day of calendar.settings.get read once per account.
+    QString requestBusy(const CalendarBusyQuery &query) override;
+    // A group chat ("chat<N>"): session REST im.chat.calendar.prepare (research §1 #18, not checked on
+    // the portal yet). A private dialog (a user id): that person, without a chat link.
+    QString prepareChatMeeting(const QString &dialogId) override;
+
     QLatin1String moduleId() const override { return id; }
     DomainApi *api() override { return this; }
     void reset() override;
@@ -96,6 +104,9 @@ private:
     qint64 nextRequestUid();
     bool isOwnEcho(const QJsonObject &params) const;
     void applyCounters(const QJsonValue &data);
+    // Runs then() once the working day is known (or known to be unknown): calendar.settings.get, once.
+    void withWorkDay(std::function<void()> then);
+    void loadPlanner(const QString &request, const CalendarBusyQuery &query);
     void handlePull(const PullEvent &event);
     const CalendarSection *section(const QString &calendarId) const;
 
@@ -110,6 +121,10 @@ private:
     QHash<QString, QVector<KnownOccurrence>> m_known;  // by series id
     QList<QPointer<QNetworkReply>> m_rawReplies;
     int m_invitations = 0;
+    bool m_workDayKnown = false; // calendar.settings.get answered (even without a working day)
+    QTime m_workDayStart;        // invalid — the portal did not say
+    QTime m_workDayEnd;
+    QVector<std::function<void()>> m_workDayWaiters;
 };
 
 } // namespace bx

@@ -38,6 +38,8 @@ add_library(bxcore STATIC
     src/core/calendar/demo_calendar.cpp
     src/core/calendar/calendar_refusal.h
     src/core/calendar/calendar_refusal.cpp
+    src/core/calendar/calendar_busy.h
+    src/core/calendar/calendar_busy.cpp
     src/core/backend.h
     src/core/session.h
     src/signin/session_capture.h
@@ -385,6 +387,8 @@ add_library(bxwidgets STATIC
     src/ui/calendar/recurrence_editor.cpp
     src/ui/calendar/event_card.h
     src/ui/calendar/event_card.cpp
+    src/ui/calendar/busy_planner.h
+    src/ui/calendar/busy_planner.cpp
     src/ui/calendar/event_form.h
     src/ui/calendar/event_form.cpp
 )

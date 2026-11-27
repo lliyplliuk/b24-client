@@ -41,6 +41,20 @@ constexpr OperationSpec kCountersOp(QLatin1String("calendar-counters"), 0, Reque
 constexpr OperationSpec kChangeOp(QLatin1String("calendar-change:"), 1, RequestPolicy::AccountScoped,
                                   OperationAccess::Change, false, false, kModule, kChangeHint);
 
+// TODO(проверить на портале): not checked on the portal yet (calendar-research.md §1 #10, #18): the
+// planner, the calendar settings and the meeting from a chat. Optional: a failure is the form's note, not the footer.
+// id: the CalendarApi request id, so every planner read is its own (the form keeps only its latest).
+constexpr OperationSpec kPlannerOp(QLatin1String("calendar-planner:"), 1, RequestPolicy::Optional,
+                                   OperationAccess::Read, true, false, kModule, nullptr);
+constexpr OperationSpec kSettingsOp(QLatin1String("calendar-settings"), 0, RequestPolicy::Optional,
+                                    OperationAccess::Read, true, false, kModule, nullptr);
+// id: the CalendarApi request id.
+constexpr OperationSpec kChatMeetingOp(QLatin1String("calendar-chat-meeting:"), 1, RequestPolicy::Optional,
+                                       OperationAccess::Read, true, false, kModule, nullptr);
+
+const QString kPlannerAction = u"calendar.api.calendarajax.updatePlanner"_s;
+const QString kSettingsPath = u"/rest/calendar.settings.get.json"_s;
+const QString kChatMeetingPath = u"/rest/im.chat.calendar.prepare.json"_s;
 const QString kSectionListAction = u"calendar.api.calendarajax.getSectionList"_s;
 const QString kLoadEntriesAction = u"calendar.api.calendarentryajax.loadEntries"_s;
 const QString kEditEntryAction = u"calendar.api.calendarentryajax.editEntry"_s;
@@ -580,6 +594,135 @@ int invitationValue(const QJsonValue &data)
     return qMax(0, number(value));
 }
 
+// work_time_start / work_time_end of calendar.settings.get: whole hours (9, "9"), half hours written
+// as "9.30" (CCalendar::GetSettings, web/calendar.php). Invalid — absent or not a time of day.
+QTime workTime(const QJsonValue &value)
+{
+    int hours = -1;
+    int minutes = 0;
+    if (value.isDouble()) {
+        const double raw = value.toDouble();
+        hours = int(raw);
+        minutes = qRound((raw - hours) * 100);
+    } else {
+        const auto parts = value.toString().trimmed().split(u'.');
+        bool ok = false;
+        hours = parts.value(0).toInt(&ok);
+        if (!ok)
+            return {};
+        if (parts.size() > 1) {
+            const auto fraction = parts.at(1).left(2).leftJustified(2, u'0');
+            minutes = fraction.toInt(&ok);
+            if (!ok)
+                return {};
+        }
+    }
+    if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59)
+        return {};
+    return QTime(hours, minutes);
+}
+
+// A planner time (dateFrom / dateTo) in the site format, in the viewer's zone (calendar_planner.php
+// formats them in the current user's zone). A full-day row names its last day, inclusive.
+// TODO(проверить на портале): the format, the zone and the inclusive last day.
+QDateTime plannerMoment(const QString &value, const QTimeZone &zone, bool fullDay, bool end)
+{
+    const auto date = parseSiteDate(value);
+    if (!date.isValid())
+        return {};
+    if (fullDay)
+        return moment(end ? date.addDays(1) : date, QTime(0, 0), zone);
+    return moment(date, parseSiteTime(value), zone);
+}
+
+// isVacation is a leave; the accessibility of the event, when the row carries it, tells "under
+// question" and "away" from busy (not seen in the mirror's planner rows: busy then).
+BusyKind plannerKind(const QJsonObject &row)
+{
+    if (flag(row.value(u"isVacation")))
+        return BusyKind::Absence;
+    const auto code = text(row.value(u"accessibility")).toLower();
+    if (code == u"quest"_s || code == u"tentative"_s)
+        return BusyKind::Tentative;
+    if (code == u"absent"_s)
+        return BusyKind::Away;
+    return BusyKind::Busy;
+}
+
+// updatePlanner data: entries [{type: user|room, id, name}], accessibility {<user id | room key>: [rows]}
+// (PHP sends an empty accessibility as []), plannerLimitExceeded, maxPlannerUsers.
+CalendarBusy decodePlanner(const QJsonObject &data, const CalendarBusyQuery &query)
+{
+    const QTimeZone zone(zoneOf(query.zone).toUtf8());
+    CalendarBusy busy;
+    busy.maxPlannerUsers = qMax(0, number(data.value(u"maxPlannerUsers")));
+    busy.limitExceeded = flag(data.value(u"plannerLimitExceeded"));
+    const auto accessibility = data.value(u"accessibility").toObject();
+    const auto intervalsOf = [&accessibility, &zone](const QString &key) {
+        QVector<BusyInterval> intervals;
+        for (const auto &item : accessibility.value(key).toArray()) {
+            const auto row = item.toObject();
+            const bool fullDay = flag(row.value(u"isFullDay"));
+            BusyInterval interval;
+            interval.start = plannerMoment(text(row.value(u"dateFrom")), zone, fullDay, false);
+            interval.end = plannerMoment(text(row.value(u"dateTo")), zone, fullDay, true);
+            interval.kind = plannerKind(row);
+            interval.title = row.value(u"name").toString();
+            if (interval.start.isValid() && interval.end.isValid() && interval.start < interval.end)
+                intervals.append(interval);
+        }
+        std::sort(intervals.begin(), intervals.end(),
+                  [](const BusyInterval &a, const BusyInterval &b) { return a.start < b.start; });
+        return intervals;
+    };
+    for (const auto &item : data.value(u"entries").toArray()) {
+        const auto entry = item.toObject();
+        const auto type = text(entry.value(u"type"));
+        const auto id = text(entry.value(u"id"));
+        if (id.isEmpty())
+            continue;
+        BusyRow row;
+        row.name = entry.value(u"name").toString();
+        if (type == u"user"_s) {
+            row.owner = BusyOwner::Person;
+            row.id = id;
+        } else if (type == u"room"_s) {
+            // The room's key is the portal's own ("room_<id>"); the line is the room the form chose.
+            row.owner = BusyOwner::Room;
+            row.id = query.roomId.isEmpty() ? id : query.roomId;
+        } else {
+            continue;
+        }
+        row.intervals = intervalsOf(id);
+        busy.rows.append(row);
+    }
+    return busy;
+}
+
+// im.chat.calendar.prepare result: {params: {createChatId, participantsEntityList: [{id, entityId}],
+// entryDescription}} (research §1 #18). Without createChatId the chat itself is linked.
+// TODO(проверить на портале): the shape of the result.
+ChatMeetingDraft decodeChatMeeting(const QJsonObject &result, const QString &chatNumber)
+{
+    const auto params = result.value(u"params").isObject() ? result.value(u"params").toObject() : result;
+    ChatMeetingDraft meeting;
+    meeting.chatId = text(params.value(u"createChatId"));
+    if (meeting.chatId.isEmpty() || meeting.chatId == u"0"_s)
+        meeting.chatId = chatNumber;
+    QSet<QString> seen;
+    for (const auto &item : params.value(u"participantsEntityList").toArray()) {
+        const auto entity = item.toObject();
+        const auto type = text(entity.value(u"entityId"));
+        const auto id = text(entity.value(u"id"));
+        if (id.isEmpty() || (!type.isEmpty() && type != u"user"_s) || seen.contains(id))
+            continue;
+        seen.insert(id);
+        meeting.attendees.append({id, {}, AttendeeStatus::Pending});
+    }
+    meeting.description = params.value(u"entryDescription").toString();
+    return meeting;
+}
+
 } // namespace
 
 CloudCalendar::CloudCalendar(CloudModuleHost &host) : m_host(host) {}
@@ -594,7 +737,8 @@ CloudCalendar::~CloudCalendar()
 
 void CloudCalendar::registerOperations(OperationCatalog &catalog)
 {
-    for (const auto *spec : {&kSectionsOp, &kEventsOp, &kTrackingOp, &kCountersOp, &kChangeOp})
+    for (const auto *spec : {&kSectionsOp, &kEventsOp, &kTrackingOp, &kCountersOp, &kChangeOp, &kPlannerOp,
+                             &kSettingsOp, &kChatMeetingOp})
         catalog.add(*spec);
 }
 
@@ -618,6 +762,10 @@ void CloudCalendar::reset()
     m_hidden.clear();
     m_ownRequests.clear();
     m_known.clear();
+    m_workDayKnown = false;
+    m_workDayStart = {};
+    m_workDayEnd = {};
+    m_workDayWaiters.clear(); // their reads belong to the old account
     // The badge of the old account clears at once.
     if (m_invitations != 0) {
         m_invitations = 0;
@@ -1011,6 +1159,11 @@ QString CloudCalendar::submitEntry(CalendarAction action, const CalendarEvent *o
         }
         Fields fields{{u"id"_s, edited ? edited->id : u"0"_s}, {u"section"_s, sectionId}};
         fields += entryFields(changed, me);
+        // A meeting from a chat is linked to it once, when it is created (research §1 #19).
+        // TODO(проверить на портале): chat_id and the chat's own «meeting created» message.
+        // An existing event's CHAT_ID is its own meeting chat and is never sent back.
+        if (!edited && !changed.chatId.isEmpty())
+            fields.append({u"chat_id"_s, changed.chatId});
         const bool seriesEdit = edited && edited->recurrence.isRecurring();
         if (!seriesEdit) {
             appendRule(fields, changed.recurrence, false);
@@ -1312,6 +1465,130 @@ void CloudCalendar::handlePull(const PullEvent &event)
         else
             requestInvitationCount();
     }
+}
+
+void CloudCalendar::withWorkDay(std::function<void()> then)
+{
+    if (m_workDayKnown) {
+        then();
+        return;
+    }
+    m_workDayWaiters.append(std::move(then));
+    if (m_workDayWaiters.size() > 1)
+        return; // the settings are on their way
+    const auto revision = m_revision;
+    const auto finish = [this, revision](const QJsonValue &result) {
+        if (revision != m_revision)
+            return;
+        const auto settings = result.toObject();
+        m_workDayStart = workTime(settings.value(u"work_time_start"));
+        m_workDayEnd = workTime(settings.value(u"work_time_end"));
+        m_workDayKnown = true;
+        const auto waiters = std::exchange(m_workDayWaiters, {});
+        for (const auto &waiter : waiters)
+            waiter();
+    };
+    const auto url = OriginGuard(m_host.context().portalOrigin()).resolve(kSettingsPath);
+    // Without the settings the planner still works: «first free time» then looks through the whole day.
+    m_host.http().webRequest(url, {}, OperationCatalog::key(kSettingsOp), u"result"_s,
+        PortalHttp::Handler(finish, [finish](const QString &) { finish(QJsonValue()); }));
+}
+
+QString CloudCalendar::requestBusy(const CalendarBusyQuery &query)
+{
+    const auto request = nextRequestId();
+    if (!query.isValid()) {
+        failLoad(request, u"Неверный диапазон дат"_s);
+        return request;
+    }
+    const auto revision = m_revision;
+    withWorkDay([this, request, query, revision] {
+        if (revision == m_revision)
+            loadPlanner(request, query);
+    });
+    return request;
+}
+
+void CloudCalendar::loadPlanner(const QString &request, const CalendarBusyQuery &query)
+{
+    const QTimeZone zone(zoneOf(query.zone).toUtf8());
+    const auto local = [&zone](const QDateTime &moment) { return zone.isValid() ? moment.toTimeZone(zone) : moment; };
+    const auto to = local(query.to);
+    // dateFrom / dateTo are days in the site format: the last one is the day after the range unless the
+    // range ends at its midnight. TODO(проверить на портале).
+    const auto lastDate = to.time() == QTime(0, 0) ? to.date() : to.date().addDays(1);
+    Fields fields{{u"entryId"_s, query.eventId.isEmpty() ? u"0"_s : query.eventId},
+                  {u"dateFrom"_s, siteDate(local(query.from).date())},
+                  {u"dateTo"_s, siteDate(lastDate)},
+                  {u"timezone"_s, zoneOf(query.zone)},
+                  // Exactly the people asked for: without it the portal adds the host and the current user.
+                  {u"attendeesProvided"_s, u"Y"_s}};
+    for (int i = 0; i < query.userIds.size(); ++i) {
+        fields.append({u"entityList[%1][entityId]"_s.arg(i), u"user"_s});
+        fields.append({u"entityList[%1][id]"_s.arg(i), query.userIds.at(i)});
+    }
+    if (!query.roomId.isEmpty())
+        fields.append({u"location"_s, query.roomId});
+    const auto operation = OperationCatalog::key(kPlannerOp, {request});
+    const auto revision = m_revision;
+    m_host.http().ajax(kPlannerAction, fields, operation,
+        PortalHttp::Handler([this, request, query, operation, revision](const QJsonValue &data) {
+            if (revision != m_revision)
+                return;
+            if (!data.isObject() || !data.toObject().value(u"entries").isArray()) {
+                m_host.context().failShape(operation);
+                failLoad(request, u"Портал вернул занятость в другом формате"_s);
+                return;
+            }
+            auto busy = decodePlanner(data.toObject(), query);
+            busy.workDayStart = m_workDayStart;
+            busy.workDayEnd = m_workDayEnd;
+            emit busyLoaded(request, busy);
+        }, [this, request, revision](const QString &detail) {
+            if (revision == m_revision)
+                failLoad(request, detail);
+        }));
+}
+
+QString CloudCalendar::prepareChatMeeting(const QString &dialogId)
+{
+    const auto request = nextRequestId();
+    const auto id = dialogId.trimmed();
+    bool numeric = false;
+    if (id.startsWith(u"chat"_s) && (id.mid(4).toLongLong(&numeric), numeric)) {
+        const auto chatNumber = id.mid(4);
+        const auto operation = OperationCatalog::key(kChatMeetingOp, {request});
+        const auto revision = m_revision;
+        const auto url = OriginGuard(m_host.context().portalOrigin()).resolve(kChatMeetingPath);
+        m_host.http().webRequest(url, {{u"CHAT_ID"_s, chatNumber}}, operation, u"result"_s,
+            PortalHttp::Handler([this, request, chatNumber, operation, revision](const QJsonValue &result) {
+                if (revision != m_revision)
+                    return;
+                if (!result.isObject()) {
+                    m_host.context().failShape(operation);
+                    failLoad(request, u"Портал вернул данные встречи в другом формате"_s);
+                    return;
+                }
+                emit chatMeetingPrepared(request, decodeChatMeeting(result.toObject(), chatNumber));
+            }, [this, request, revision](const QString &detail) {
+                if (revision == m_revision)
+                    failLoad(request, detail);
+            }));
+        return request;
+    }
+    if (id.toLongLong(&numeric) > 0 && numeric) {
+        // A private dialog: its chat id is not known here, so the meeting is not linked to it.
+        ChatMeetingDraft meeting;
+        meeting.attendees.append({id, {}, AttendeeStatus::Pending});
+        const auto revision = m_revision;
+        QTimer::singleShot(0, this, [this, request, meeting, revision] {
+            if (revision == m_revision)
+                emit chatMeetingPrepared(request, meeting);
+        });
+        return request;
+    }
+    failLoad(request, u"Встречу можно создать только из чата портала"_s);
+    return request;
 }
 
 } // namespace bx

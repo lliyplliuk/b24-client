@@ -20,7 +20,24 @@ QString CalendarApi::failLater(CalendarAction action, const QString &detail)
     return request;
 }
 
+QString CalendarApi::failReadLater(const QString &detail)
+{
+    const auto request = nextRequestId();
+    QTimer::singleShot(0, this, [this, request, detail] { emit loadFailed(request, detail); });
+    return request;
+}
+
 void CalendarApi::requestInvitationCount() {}
+
+QString CalendarApi::requestBusy(const CalendarBusyQuery &)
+{
+    return failReadLater(QStringLiteral("Занятость участников не поддерживается"));
+}
+
+QString CalendarApi::prepareChatMeeting(const QString &)
+{
+    return failReadLater(QStringLiteral("Встреча из чата не поддерживается"));
+}
 
 void CalendarApi::invitationAnsweredElsewhere()
 {

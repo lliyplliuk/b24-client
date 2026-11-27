@@ -202,6 +202,19 @@ struct CalendarRange {
     bool operator!=(const CalendarRange &other) const { return !(*this == other); }
 };
 
+// A meeting created from a chat (im.chat.calendar.prepare, calendar-research.md §1 #18–19): the chat's
+// people for the attendees and the chat the new event is linked to (editEntry chat_id).
+struct ChatMeetingDraft {
+    QString chatId;                      // chat_id for editEntry (createChatId); empty — not linked
+    QVector<CalendarAttendee> attendees; // names may be empty: the portal sends only ids
+    QString description;                 // entryDescription, BBCode; empty — none
+
+    bool operator==(const ChatMeetingDraft &other) const
+    {
+        return chatId == other.chatId && attendees == other.attendees && description == other.description;
+    }
+};
+
 // How far a change of a recurring event reaches: rec_edit_mode / recursionMode this|next|all.
 enum class RecurrenceScope { This, ThisAndFollowing, All };
 

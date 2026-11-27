@@ -68,6 +68,8 @@ public:
     // The bar over the views with the scope choice, a deletion's confirmation or an action's error.
     QWidget *prompt() const { return m_prompt; }
     QMenu *itemMenu() const { return m_menu; }
+    // The start «Создать» offers: the next whole hour in the viewer's zone (also a meeting from a chat).
+    QDateTime nextHour() const;
 
 signals:
     // The view mode changed (the switch, «ещё N» opening a day): the section remembers it.
@@ -85,8 +87,6 @@ private:
     void requestEvents();
     void requestMore(bool past);
     void goToday();
-    // The start «Создать» offers: the next whole hour in the viewer's zone.
-    QDateTime nextHour() const;
     bool isList() const { return m_period.mode() == CalendarViewMode::List; }
     void requestCalendars();
     void onEventsLoaded(const QString &requestId, const CalendarRange &range, const QVector<CalendarEvent> &events);

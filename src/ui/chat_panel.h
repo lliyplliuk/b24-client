@@ -87,6 +87,8 @@ signals:
     void sectionRequested();
     void refreshRequested();
     void linkRequested(const QString &href);
+    // «Создать встречу» in a chat's menu: the shell opens the calendar's target {calendar, meeting, dialogId}.
+    void meetingRequested(const QString &dialogId);
     void unreadCountChanged(qint64 count);
     void dialogChanged();
     void sectionActiveChanged();
