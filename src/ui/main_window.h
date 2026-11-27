@@ -1,14 +1,17 @@
 #pragma once
 
 #include "ui/task_card_controller.h"
+#include "ui/legacy_section_host.h"
 #include "ui/notifications_panel.h"
 #include "ui/public_link_preview.h"
+#include "ui/section_registry.h"
 
 #include <QCache>
 #include <QMainWindow>
 #include <QPixmap>
 #include <QPointer>
 #include <QSet>
+#include <QVector>
 
 #include <memory>
 
@@ -26,15 +29,16 @@ namespace bx {
 class ChatPanel;
 class ProjectsPanel;
 class WorkspaceMessagePreviews;
-namespace ui { class WorktimePanel; class MessageFiles; }
+namespace ui { class MessageFiles; }
 namespace ui { class AvatarBadge; class ChatComposer; }
 
-class MainWindow final : public QMainWindow {
+class MainWindow final : public QMainWindow, private ui::LegacySectionHost {
     Q_OBJECT
 public:
     using PublicLinkRequest = std::function<bool(const QUrl &, ui::PublicLinkPreviewFetcher::Completion)>;
+    // Without a registry the workspace shows the sections of ui::registerSections().
     explicit MainWindow(Backend *backend, bool readOnly = false, QWidget *parent = nullptr,
-                        PublicLinkRequest publicLinkRequest = {});
+                        PublicLinkRequest publicLinkRequest = {}, const ui::SectionRegistry *sections = nullptr);
     ~MainWindow() override;
 
     // Открытие карточки задачи (окно-модальный диалог).
@@ -72,15 +76,26 @@ private slots:
 
 private:
     void buildUi();
+    void buildSections(QWidget *parent);
+    void connectSection(int index, ui::Section *section);
+    ui::Section *currentSection() const;
+    QWidget *sectionWidget(const QString &id) const;
+    bool currentSectionIs(const QString &id) const;
+    void applyRailState(int index);
+    QString railTooltip(int row) const;
+    // ui::LegacySectionHost
+    bool portalOnline() const override { return m_online; }
+    bool sessionValid() const override;
+    ChatPanel::Workspace chatWorkspace() override;
+    ProjectsPanel::Workspace projectsWorkspace() override;
+    NotificationsPanel::Workspace notificationsWorkspace() override;
+    void refreshTaskCard() override;
     void onAvatarLoaded(const QUrl &url, const QByteArray &bytes);
     void refreshCurrentSection(bool reloadProjectDirectory = true);
     void showProfileSettings();
     void reloadChatVisibilityPreference();
     QUrl messageLinkDestination(const QString &href) const;
-    void setRailUnreadCount(int row, qint64 count);
     void setRailStatus(int row, const QString &detail);
-    void requestRailWorkday();
-    void updateRailWorkday();
     void scheduleAvatars();
     void loadVisibleAvatars();
     void requestAvatar(const QUrl &url);
@@ -99,11 +114,10 @@ private:
     bool m_online = false;
     bool m_closingWorkspace = false;
 
+    ui::SectionRegistry m_registry;
+    QVector<ui::Section *> m_sectionViews;
     QListWidget *m_sections = nullptr;
-    QTimer *m_railWorkdayTimer = nullptr;
-    bool m_railWorkdayCurrent = false;
     QStackedWidget *m_stack = nullptr;
-    ui::WorktimePanel *m_worktime = nullptr;
     QLabel *m_mode = nullptr;
     QLabel *m_status = nullptr;
     QPushButton *m_logout = nullptr;
@@ -130,7 +144,7 @@ private:
     QUrl m_personAvatarUrl;
 
     QString m_accountScope;
-    int m_lastSection = 0;
+    int m_currentSection = 0;
 };
 
 } // namespace bx

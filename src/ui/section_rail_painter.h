@@ -5,8 +5,10 @@
 namespace bx::ui {
 
 constexpr int SectionUnreadCount = Qt::UserRole + 1;
-constexpr int SectionWorkdayStatus = Qt::UserRole + 2;
-constexpr int SectionWorkdayElapsed = Qt::UserRole + 3;
+constexpr int SectionRailLive = Qt::UserRole + 2;      // bool: accent the icon and mark it with a dot
+constexpr int SectionRailSubtitle = Qt::UserRole + 3;  // second caption line, e.g. the workday clock
+constexpr int SectionGlyph = Qt::UserRole + 4;         // int value of ui::Glyph
+constexpr int SectionRailCaption = Qt::UserRole + 5;   // caption drawn on the rail; empty means the item text
 
 class SectionRailPainter final : public QStyledItemDelegate {
 public:

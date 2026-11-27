@@ -1,0 +1,158 @@
+#include "ui/main_window.h"
+
+#include "ui/chat_panel.h"
+#include "ui/message_files.h"
+#include "ui/projects_panel.h"
+#include "ui/section_rail_painter.h"
+#include "ui/workspace_message_previews.h"
+
+#include <QListWidget>
+#include <QStackedWidget>
+
+namespace bx {
+
+void MainWindow::buildSections(QWidget *parent)
+{
+    const ui::SectionContext context{m_backend, m_readOnly, parent, this};
+    const auto &descriptors = m_registry.descriptors();
+    for (int i = 0; i < descriptors.size(); ++i) {
+        auto *section = descriptors.at(i).create(context);
+        // A section lives exactly as long as its widget, so none of its connections outlive the panel.
+        section->setParent(section->widget());
+        m_sectionViews.append(section);
+        m_stack->addWidget(section->widget());
+        connectSection(i, section);
+        applyRailState(i);
+    }
+
+    // The panels that predate sections still talk to each other and to the shell directly.
+    m_chatPanel = qobject_cast<ChatPanel *>(sectionWidget(QStringLiteral("chats")));
+    m_projectsPanel = qobject_cast<ProjectsPanel *>(sectionWidget(QStringLiteral("projects")));
+    m_events = qobject_cast<NotificationsPanel *>(sectionWidget(QStringLiteral("notifications")));
+    Q_ASSERT(m_chatPanel && m_projectsPanel && m_events);
+    connect(m_chatPanel, &ChatPanel::historyClosed, this, &MainWindow::historyClosed);
+    connect(m_chatPanel, &ChatPanel::dialogChanged, this, [this] { m_projectsPanel->cancelPendingMessageProject(); });
+    connect(m_chatPanel, &ChatPanel::directoryEmpty, this, [this] { m_projectsPanel->closeTools(); });
+    connect(m_projectsPanel, &ProjectsPanel::writeStateChanged, this, &MainWindow::updateWriteAvailability);
+    connect(m_projectsPanel, &ProjectsPanel::fileSaveRequested, this,
+            [this](const MessageFile &file, QWidget *source) { m_messageFiles->saveMessageFile(file, source); });
+    connect(m_events, &NotificationsPanel::targetRequested, this,
+            [this](const NotificationTarget &target) { openPortalTarget(target); });
+}
+
+void MainWindow::connectSection(int index, ui::Section *section)
+{
+    connect(section, &ui::Section::statusChanged, this, &MainWindow::setStatus);
+    connect(section, &ui::Section::avatarsRequested, this, &MainWindow::scheduleAvatars);
+    connect(section, &ui::Section::avatarRowsChanged, this, &MainWindow::updateAvatarRows);
+    connect(section, &ui::Section::refreshRequested, this, &MainWindow::onRefresh);
+    connect(section, &ui::Section::taskRequested, this, &MainWindow::openTaskCard);
+    connect(section, &ui::Section::linkRequested, this, &MainWindow::openMessageLink);
+    connect(section, &ui::Section::railStateChanged, this, [this, index] { applyRailState(index); });
+    connect(section, &ui::Section::showRequested, this, [this, index](bool refreshIfShown) {
+        if (m_currentSection != index)
+            m_sections->setCurrentRow(index);
+        else if (refreshIfShown)
+            refreshCurrentSection(false);
+    });
+}
+
+ui::Section *MainWindow::currentSection() const
+{
+    return m_sectionViews.value(m_currentSection);
+}
+
+QWidget *MainWindow::sectionWidget(const QString &id) const
+{
+    const auto *section = m_sectionViews.value(m_registry.indexOf(id));
+    return section ? section->widget() : nullptr;
+}
+
+bool MainWindow::currentSectionIs(const QString &id) const
+{
+    return m_currentSection == m_registry.indexOf(id);
+}
+
+void MainWindow::applyRailState(int index)
+{
+    const auto state = m_sectionViews.at(index)->railState();
+    auto *item = m_sections->item(index);
+    if (item->data(ui::SectionUnreadCount).toLongLong() != state.unreadCount)
+        item->setData(ui::SectionUnreadCount, state.unreadCount);
+    if (item->data(ui::SectionRailLive).toBool() != state.live)
+        item->setData(ui::SectionRailLive, state.live);
+    if (item->data(ui::SectionRailSubtitle).toString() != state.subtitle)
+        item->setData(ui::SectionRailSubtitle, state.subtitle);
+    setRailStatus(index, state.detail);
+}
+
+QString MainWindow::railTooltip(int row) const
+{
+    const auto text = m_sections->item(row)->text();
+    const auto shortcut = ui::SectionRegistry::shortcut(row);
+    return shortcut.isEmpty() ? text : QStringLiteral("%1 (%2)").arg(text, shortcut);
+}
+
+void MainWindow::setRailStatus(int row, const QString &detail)
+{
+    auto *item = m_sections->item(row);
+    if (item->data(Qt::AccessibleDescriptionRole).toString() == detail)
+        return;
+    item->setData(Qt::AccessibleDescriptionRole, detail);
+    const auto tooltip = railTooltip(row);
+    item->setToolTip(detail.isEmpty() ? tooltip : tooltip + QStringLiteral(" · ") + detail);
+}
+
+bool MainWindow::sessionValid() const
+{
+    return !m_sessionRecovery || m_sessionRecovery->isHidden();
+}
+
+ChatPanel::Workspace MainWindow::chatWorkspace()
+{
+    return {
+        [this] { return writable(); },
+        [this] { return !m_upload.operation.isEmpty(); },
+        [this] { return m_tasks && m_tasks->sendPending(); },
+        [this] { return m_sessionRecovery && m_sessionRecovery->isHidden(); },
+        [this] { return m_tasks ? m_tasks->card() : nullptr; },
+        [this](const QWidget *active) { return m_tasks && m_tasks->readActiveTask(active); },
+        [this](const QUrl &url) { return m_avatars.object(url); },
+        [this](const QUrl &url) { requestAvatar(url); },
+        [this](QListWidget *list) { bindMessageFiles(list, true); },
+        [this](const QString &id, const QString &kind) { pickFile(id, kind); },
+        [this](const QString &id, bool task) { return m_upload.pastedImagePending(id, task); },
+        [this](ui::ComposerSendController &controller, ui::ChatComposer *composer, const QString &id) {
+            sendFromComposer(controller, composer, id);
+        },
+        [this](const QString &href) { return messageLinkDestination(href); },
+        m_messagePreviews.get(),
+        m_messageFiles.get()
+    };
+}
+
+ProjectsPanel::Workspace MainWindow::projectsWorkspace()
+{
+    return {
+        [this] { return writable(); },
+        [this] { return !m_tasks || m_tasks->clearTask(); },
+        [this](const QUrl &url) { return m_avatars.object(url); }
+    };
+}
+
+NotificationsPanel::Workspace MainWindow::notificationsWorkspace()
+{
+    return {
+        [this] { return m_online; },
+        [this] { return m_sessionRecovery->isHidden(); },
+        [this](const QString &href) { return messageLinkDestination(href); },
+        [this](QListWidget *list) { bindMessageFiles(list, true); }
+    };
+}
+
+void MainWindow::refreshTaskCard()
+{
+    m_tasks->refresh();
+}
+
+} // namespace bx

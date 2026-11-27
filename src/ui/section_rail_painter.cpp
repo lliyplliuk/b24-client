@@ -1,6 +1,5 @@
 #include "ui/section_rail_painter.h"
 
-#include "core/worktime.h"
 #include "ui/glyphs.h"
 #include "ui/workspace_style.h"
 
@@ -18,10 +17,11 @@ QSize SectionRailPainter::sizeHint(const QStyleOptionViewItem &, const QModelInd
 
 void SectionRailPainter::paint(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
-    if (index.row() < 0 || index.row() > 3)
+    if (!index.isValid())
         return;
-    static constexpr Glyph glyphs[] = {Glyph::Chat, Glyph::Projects, Glyph::Notices, Glyph::Clock};
-    auto caption = index.row() == 2 ? QStringLiteral("События") : index.data().toString();
+    auto caption = index.data(SectionRailCaption).toString();
+    if (caption.isEmpty())
+        caption = index.data().toString();
     const auto row = option.rect.adjusted(2, 2, -2, -2);
     const bool active = option.state & QStyle::State_Selected;
     const bool focused = option.state & QStyle::State_HasFocus;
@@ -32,11 +32,11 @@ void SectionRailPainter::paint(QPainter *p, const QStyleOptionViewItem &option, 
         ? QColor("#244954") : QColor(Qt::transparent)));
     p->drawRoundedRect(row, 9, 9);
     const auto color = active ? QColor("#dff6ed") : QColor("#b1caCD");
-    const auto elapsed = index.data(SectionWorkdayElapsed).toString();
-    const bool running = WorkdayState(index.data(SectionWorkdayStatus).toInt()) == WorkdayState::Running;
+    const auto elapsed = index.data(SectionRailSubtitle).toString();
+    const bool running = index.data(SectionRailLive).toBool();
     const auto clockColor = running ? QColor("#a6e3cb") : color;
     const int iconTop = row.top() + (elapsed.isEmpty() ? 7 : 3);
-    paintGlyph(*p, glyphs[index.row()], QRectF(row.center().x() - 10, iconTop, 21, 21), clockColor);
+    paintGlyph(*p, Glyph(index.data(SectionGlyph).toInt()), QRectF(row.center().x() - 10, iconTop, 21, 21), clockColor);
     p->setPen(color);
     p->setFont(workspace::rowFont(bodyTextPixels, active));
     const int captionTop = elapsed.isEmpty() ? 33 : 25;

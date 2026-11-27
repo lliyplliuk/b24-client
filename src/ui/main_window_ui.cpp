@@ -1,20 +1,15 @@
 #include "ui/main_window.h"
-#include "ui/chat_panel.h"
-#include "ui/workspace_message_previews.h"
-#include "ui/projects_panel.h"
-#include "ui/message_files.h"
 #include "ui/section_rail_painter.h"
 #include "ui/task_dialog_controls.h"
 #include "ui/typography.h"
 #include "ui/workspace_style.h"
-#include "ui/worktime_panel.h"
 
 #include <QAction>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QListWidget>
 #include <QPushButton>
 #include <QStackedWidget>
-#include <QTimer>
 #include <QVBoxLayout>
 
 namespace bx {
@@ -53,8 +48,11 @@ void MainWindow::buildUi()
     m_sections->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_sections->setTextElideMode(Qt::ElideNone);
     m_sections->setItemDelegate(new ui::SectionRailPainter(m_sections));
-    m_sections->addItems({QStringLiteral("Чаты"), QStringLiteral("Проекты"), QStringLiteral("Уведомления"),
-                          QStringLiteral("Время")});
+    for (const auto &section : m_registry.descriptors()) {
+        auto *item = new QListWidgetItem(section.title, m_sections);
+        item->setData(ui::SectionGlyph, int(section.icon));
+        item->setData(ui::SectionRailCaption, section.railCaption.isEmpty() ? section.title : section.railCaption);
+    }
     m_sections->setCurrentRow(0);
     nav->addWidget(m_sections, 1);
     m_mode = label(m_backend->isDemo() ? QStringLiteral("Демо") : QStringLiteral("Связь…"), "mode", rail);
@@ -89,76 +87,7 @@ void MainWindow::buildUi()
     main->setContentsMargins(0, 0, 0, 0);
     main->setSpacing(0);
     m_stack = new QStackedWidget(content);
-    m_chatPanel = new ChatPanel(m_backend, m_readOnly, {
-        [this] { return writable(); },
-        [this] { return !m_upload.operation.isEmpty(); },
-        [this] { return m_tasks && m_tasks->sendPending(); },
-        [this] { return m_sessionRecovery && m_sessionRecovery->isHidden(); },
-        [this] { return m_tasks ? m_tasks->card() : nullptr; },
-        [this](const QWidget *active) { return m_tasks && m_tasks->readActiveTask(active); },
-        [this](const QUrl &url) { return m_avatars.object(url); },
-        [this](const QUrl &url) { requestAvatar(url); },
-        [this](QListWidget *list) { bindMessageFiles(list, true); },
-        [this](const QString &id, const QString &kind) { pickFile(id, kind); },
-        [this](const QString &id, bool task) { return m_upload.pastedImagePending(id, task); },
-        [this](ui::ComposerSendController &controller, ui::ChatComposer *composer, const QString &id) {
-            sendFromComposer(controller, composer, id);
-        },
-        [this](const QString &href) { return messageLinkDestination(href); },
-        m_messagePreviews.get(),
-        m_messageFiles.get()
-    }, m_stack);
-    connect(m_chatPanel, &ChatPanel::statusChanged, this, &MainWindow::setStatus);
-    connect(m_chatPanel, &ChatPanel::avatarsRequested, this, &MainWindow::scheduleAvatars);
-    connect(m_chatPanel, &ChatPanel::avatarRowsChanged, this, &MainWindow::updateAvatarRows);
-    connect(m_chatPanel, &ChatPanel::historyClosed, this, &MainWindow::historyClosed);
-    connect(m_chatPanel, &ChatPanel::taskRequested, this, &MainWindow::openTaskCard);
-    connect(m_chatPanel, &ChatPanel::sectionRequested, this, [this] { m_sections->setCurrentRow(0); });
-    connect(m_chatPanel, &ChatPanel::refreshRequested, this, &MainWindow::onRefresh);
-    connect(m_chatPanel, &ChatPanel::linkRequested, this, [this](const QString &href) { openMessageLink(href); });
-    connect(m_chatPanel, &ChatPanel::unreadCountChanged, this, [this](qint64 count) { setRailUnreadCount(0, count); });
-    connect(m_chatPanel, &ChatPanel::dialogChanged, this, [this] { m_projectsPanel->cancelPendingMessageProject(); });
-    connect(m_chatPanel, &ChatPanel::directoryEmpty, this, [this] { m_projectsPanel->closeTools(); });
-    m_stack->addWidget(m_chatPanel);
-    m_projectsPanel = new ProjectsPanel(m_backend, {
-        [this] { return writable(); },
-        [this] { return !m_tasks || m_tasks->clearTask(); },
-        [this](const QUrl &url) { return m_avatars.object(url); }
-    }, m_stack);
-    connect(m_projectsPanel, &ProjectsPanel::statusChanged, this, &MainWindow::setStatus);
-    connect(m_projectsPanel, &ProjectsPanel::avatarsRequested, this, &MainWindow::scheduleAvatars);
-    connect(m_projectsPanel, &ProjectsPanel::avatarRowsChanged, this, &MainWindow::updateAvatarRows);
-    connect(m_projectsPanel, &ProjectsPanel::writeStateChanged, this, &MainWindow::updateWriteAvailability);
-    connect(m_projectsPanel, &ProjectsPanel::taskRequested, this, &MainWindow::openTaskCard);
-    connect(m_projectsPanel, &ProjectsPanel::refreshRequested, this, &MainWindow::onRefresh);
-    connect(m_projectsPanel, &ProjectsPanel::fileSaveRequested, this,
-            [this](const MessageFile &file, QWidget *source) { m_messageFiles->saveMessageFile(file, source); });
-    connect(m_projectsPanel, &ProjectsPanel::sectionRequested, this, [this] {
-        if (m_lastSection == 1)
-            refreshCurrentSection(false);
-        else
-            m_sections->setCurrentRow(1);
-    });
-    m_stack->addWidget(m_projectsPanel);
-    m_events = new NotificationsPanel(m_backend, m_readOnly, {
-        [this] { return m_online; },
-        [this] { return m_sessionRecovery->isHidden(); },
-        [this](const QString &href) { return messageLinkDestination(href); },
-        [this](QListWidget *list) { bindMessageFiles(list, true); }
-    }, m_stack);
-    connect(m_events, &NotificationsPanel::refreshRequested, this, &MainWindow::onRefresh);
-    connect(m_events, &NotificationsPanel::statusChanged, this, &MainWindow::setStatus);
-    connect(m_events, &NotificationsPanel::unreadCountChanged, this, [this](qint64 count) { setRailUnreadCount(2, count); });
-    connect(m_events, &NotificationsPanel::previewsRequested, this, &MainWindow::scheduleAvatars);
-    connect(m_events, &NotificationsPanel::targetRequested, this, [this](const NotificationTarget &target) { openPortalTarget(target); });
-    connect(m_events, &NotificationsPanel::linkRequested, this, &MainWindow::openMessageLink);
-    m_stack->addWidget(m_events);
-    m_worktime = new ui::WorktimePanel(m_backend, m_stack, m_readOnly);
-    m_stack->addWidget(m_worktime);
-    m_railWorkdayTimer = new QTimer(this);
-    m_railWorkdayTimer->setObjectName(QStringLiteral("railWorkdayTimer"));
-    m_railWorkdayTimer->setSingleShot(true);
-    m_railWorkdayTimer->setTimerType(Qt::PreciseTimer);
+    buildSections(m_stack);
     main->addWidget(m_stack, 1);
     m_sessionRecovery = new QWidget(content);
     auto *recovery = new QHBoxLayout(m_sessionRecovery);
@@ -183,10 +112,12 @@ void MainWindow::buildUi()
     connect(refresh, &QAction::triggered, this, &MainWindow::onRefresh);
     addAction(refresh);
     for (int i = 0; i < m_sections->count(); ++i) {
+        m_sections->item(i)->setToolTip(railTooltip(i));
+        const auto shortcut = ui::SectionRegistry::shortcut(i);
+        if (shortcut.isEmpty())
+            continue;
         auto *action = new QAction(this);
-        const auto shortcut = QStringLiteral("Alt+%1").arg(i + 1);
         action->setShortcut(QKeySequence(shortcut));
-        m_sections->item(i)->setToolTip(QStringLiteral("%1 (%2)").arg(m_sections->item(i)->text(), shortcut));
         connect(action, &QAction::triggered, this, [this, i] { m_sections->setCurrentRow(i); });
         addAction(action);
     }

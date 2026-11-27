@@ -112,6 +112,7 @@ add_library(bxwidgets STATIC
     src/ui/main_window_ui.cpp
     src/ui/main_window_avatars.cpp
     src/ui/main_window_files.cpp
+    src/ui/main_window_sections.cpp
     src/ui/avatar_painter.cpp
     src/ui/card_row_painter.cpp
     src/ui/directory_row_painter.cpp
@@ -155,6 +156,16 @@ add_library(bxwidgets STATIC
     src/ui/reaction_palette.cpp
     src/ui/requisite_avatar.cpp
     src/ui/section_rail_painter.cpp
+    src/ui/section.h
+    src/ui/section_descriptor.h
+    src/ui/section_host.h
+    src/ui/section_registry.cpp
+    src/ui/sections.cpp
+    src/ui/legacy_section_host.h
+    src/ui/chat_section.cpp
+    src/ui/projects_section.cpp
+    src/ui/notifications_section.cpp
+    src/ui/worktime_section.cpp
     src/ui/stage_manager_dialog.cpp
     src/ui/task_card_actions.cpp
     src/ui/task_card_dialog.cpp

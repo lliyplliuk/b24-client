@@ -83,9 +83,9 @@ void MainWindow::loadVisibleAvatars()
         }
     };
     m_tasks->requestVisibleAvatars();
-    if (m_lastSection == 0) {
+    if (currentSectionIs(QStringLiteral("chats"))) {
         m_chatPanel->requestVisibleAvatars([this](const QUrl &url) { requestAvatar(url); }, requestVisible);
-    } else if (m_lastSection == 1) {
+    } else if (currentSectionIs(QStringLiteral("projects"))) {
         m_projectsPanel->requestVisibleAvatars([this](const QUrl &url) { requestAvatar(url); }, requestVisible);
     }
     if (auto *history = m_tasks->history())

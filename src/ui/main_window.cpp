@@ -10,7 +10,7 @@
 #include "ui/workspace_directory.h"
 #include "ui/workspace_presentation.h"
 #include "ui/workspace_style.h"
-#include "ui/worktime_panel.h"
+#include "ui/sections.h"
 #include "cloud/cloud_notification_links.h"
 #include "core/notification_targets.h"
 #include "core/operations.h"
@@ -38,9 +38,14 @@ namespace bx {
 
 using workspace::label;
 
-MainWindow::MainWindow(Backend *backend, bool readOnly, QWidget *parent, PublicLinkRequest publicLinkRequest)
+MainWindow::MainWindow(Backend *backend, bool readOnly, QWidget *parent, PublicLinkRequest publicLinkRequest,
+                       const ui::SectionRegistry *sections)
     : QMainWindow(parent), m_backend(backend), m_readOnly(readOnly), m_online(backend->isDemo())
 {
+    if (sections)
+        m_registry = *sections;
+    else
+        ui::registerSections(m_registry);
     m_messageFiles = std::make_unique<ui::MessageFiles>(backend, [this](bool posterChanged) {
         if (posterChanged)
             m_messagePreviews->refreshChatMediaRows();
@@ -65,14 +70,6 @@ MainWindow::MainWindow(Backend *backend, bool readOnly, QWidget *parent, PublicL
     connect(m_sections, &QListWidget::currentRowChanged, this, &MainWindow::onSectionChanged);
     connect(m_backend, &Backend::failed, this, &MainWindow::onFailed);
     connect(m_backend, &Backend::connectionChanged, this, &MainWindow::onConnectionChanged);
-    connect(m_railWorkdayTimer, &QTimer::timeout, this, &MainWindow::updateRailWorkday);
-    connect(qApp, &QGuiApplication::applicationStateChanged, this, &MainWindow::updateRailWorkday);
-    const auto applyRailWorkday = [this](const WorkdayStatus &) {
-        m_railWorkdayCurrent = m_worktime->hasConfirmedWorkday();
-        updateRailWorkday();
-    };
-    connect(m_backend, &Backend::workdayLoaded, this, applyRailWorkday);
-    connect(m_backend, &Backend::workdayChanged, this, applyRailWorkday);
     m_accountScope = m_backend->settingsScope();
     const auto loadComposerDefault = [this] {
         if (!m_accountScope.isEmpty() && !m_backend->isDemo())
@@ -81,32 +78,30 @@ MainWindow::MainWindow(Backend *backend, bool readOnly, QWidget *parent, PublicL
     connect(m_backend, &Backend::accountScopeChanged, this, [this, loadComposerDefault] {
         const auto scope = m_backend->settingsScope();
         if (scope != m_accountScope) {
-            m_projectsPanel->resetAccount(!m_accountScope.isEmpty());
-            if (!m_accountScope.isEmpty()) {
+            const bool previousAccount = !m_accountScope.isEmpty();
+            if (previousAccount) {
                 m_messageFiles->imagePreviews().clear();
                 m_upload = {};
                 m_tasks->resetAccount();
-                m_chatPanel->resetAccount();
+            }
+            for (auto *section : std::as_const(m_sectionViews))
+                section->resetAccount(previousAccount);
+            if (previousAccount) {
                 setStatus({});
                 updateWriteAvailability();
-                m_projectsPanel->resetTaskChats();
-                m_chatPanel->updateChatUnreadBadges();
             }
-            m_chatPanel->clearPendingReactions();
             m_accountScope = scope;
             loadComposerDefault();
         }
         m_chatPanel->restoreFilterForOrigin();
         reloadChatVisibilityPreference();
-        m_projectsPanel->updateColumnWidthContext(scope);
-        m_railWorkdayCurrent = m_worktime->hasConfirmedWorkday();
-        requestRailWorkday();
-        updateRailWorkday();
+        for (auto *section : std::as_const(m_sectionViews))
+            section->accountScopeChanged();
     });
 
     m_tasks = std::make_unique<TaskCardController>(m_backend, m_chatPanel, m_projectsPanel,
         m_messagePreviews.get(), TaskCardController::Workspace{
-            [this] { return writable(); }, [this] { return m_lastSection == 1; },
+            [this] { return writable(); }, [this] { return currentSectionIs(QStringLiteral("projects")); },
             [this](const QUrl &url) { return m_avatars.object(url); },
             [this](const QUrl &url) { requestAvatar(url); },
             [this](QListWidget *list, bool links) { bindMessageFiles(list, links); },
@@ -152,12 +147,16 @@ MainWindow::MainWindow(Backend *backend, bool readOnly, QWidget *parent, PublicL
     refreshCurrentSection();
     m_chatPanel->updateChatUnreadBadges();
     QTimer::singleShot(0, this, [this] {
-        m_events->ensureHistory();
-        requestRailWorkday();
+        for (auto *section : std::as_const(m_sectionViews))
+            section->started();
     });
 }
 
-MainWindow::~MainWindow() = default;
+MainWindow::~MainWindow()
+{
+    // Sections follow the backend and the application; drop them before the rail and panels go.
+    qDeleteAll(std::exchange(m_sectionViews, {}));
+}
 
 void MainWindow::setLogoutAvailable(bool available)
 {
@@ -169,15 +168,8 @@ void MainWindow::setSessionRecoveryAvailable(bool available)
 {
     const bool recovering = !m_sessionRecovery->isHidden();
     m_sessionRecovery->setVisible(available);
-    if (available) {
-        m_railWorkdayCurrent = false;
-    } else {
-        requestRailWorkday();
-        if (recovering)
-            m_events->ensureHistory(true);
-    }
-    updateRailWorkday();
-    m_events->scheduleOlderNotifications();
+    for (auto *section : std::as_const(m_sectionViews))
+        section->sessionRecoveryChanged(available, recovering);
 }
 
 void MainWindow::showProfileSettings()
@@ -295,22 +287,23 @@ void MainWindow::closeEvent(QCloseEvent *event)
 void MainWindow::showEvent(QShowEvent *event)
 {
     QMainWindow::showEvent(event);
-    updateRailWorkday();
-    m_events->scheduleOlderNotifications();
+    for (auto *section : std::as_const(m_sectionViews))
+        section->windowStateChanged();
 }
 
 void MainWindow::hideEvent(QHideEvent *event)
 {
-    m_railWorkdayTimer->stop();
     QMainWindow::hideEvent(event);
+    for (auto *section : std::as_const(m_sectionViews))
+        section->windowStateChanged();
 }
 
 void MainWindow::changeEvent(QEvent *event)
 {
     QMainWindow::changeEvent(event);
     if (event->type() == QEvent::WindowStateChange) {
-        updateRailWorkday();
-        m_events->scheduleOlderNotifications();
+        for (auto *section : std::as_const(m_sectionViews))
+            section->windowStateChanged();
     }
     if (event->type() == QEvent::ActivationChange && !isActiveWindow() && m_chatPanel)
         m_chatPanel->windowDeactivated();
@@ -318,46 +311,30 @@ void MainWindow::changeEvent(QEvent *event)
 
 void MainWindow::onSectionChanged(int index)
 {
-    m_projectsPanel->setSectionActive(index == 1);
-    m_events->setSectionActive(index == 2);
-    m_lastSection = index;
-    m_chatPanel->setSectionActive(index == 0);
+    for (int i = 0; i < m_sectionViews.size(); ++i) {
+        if (i == index)
+            m_sectionViews.at(i)->activate();
+        else
+            m_sectionViews.at(i)->deactivate();
+    }
+    m_currentSection = index;
     m_stack->setCurrentIndex(index);
+    // CloudBackend still reads this as 0 = chats, 1 = projects (guarded by tst_ui_sections) until И2 replaces it with visible areas.
     emit activeSectionChanged(index);
     setStatus(QString());
     refreshCurrentSection(false);
-    if (index == 2)
-        m_events->scrollToTop();
-    if (index == 1)
-        m_projectsPanel->resumeSearch();
+    if (auto *section = currentSection())
+        section->shown();
 }
 
 void MainWindow::refreshCurrentSection(bool reloadProjectDirectory)
 {
-    switch (m_lastSection) {
-    case 0:
-        m_chatPanel->refresh(reloadProjectDirectory);
-        break;
-    case 1: {
-        m_projectsPanel->refresh(reloadProjectDirectory);
-        m_tasks->refresh();
-        break;
-    }
-    case 2:
-        m_events->refresh(reloadProjectDirectory);
-        break;
-    case 3:
-        m_worktime->refresh(reloadProjectDirectory);
-        break;
-    default:
-        break;
-    }
+    if (auto *section = currentSection())
+        section->refresh(reloadProjectDirectory ? ui::SectionRefresh::Full : ui::SectionRefresh::Shown);
 }
 
 void MainWindow::onRefresh()
 {
-    if (m_lastSection == 2)
-        m_events->clearReadAndPageFailures();
     for (const auto &url : m_avatars.keys()) {
         const auto *photo = m_avatars.object(url);
         if (photo && photo->isNull())
@@ -390,23 +367,14 @@ void MainWindow::onFailed(const QString &operation, const QString &reason)
         || kind == OperationKind::Pins))
         return;
 
-    if (m_events->handleFailure(operation, kind, ids, reason))
-        return;
-
-    bool statusPresented = false;
-    QString footer = reason;
-    if (m_projectsPanel->handleFailure(operation, kind, ids, reason, footer))
-        return;
-    if (m_chatPanel->handleFailure(operation, kind, ids, reason, networkFailure, footer, statusPresented))
-        return;
-    if (m_tasks->handleFailure(operation, kind, ids, reason, networkFailure, statusPresented))
+    ui::SectionFailure failure{operation, kind, ids, reason, networkFailure, reason};
+    for (auto *section : std::as_const(m_sectionViews)) {
+        if (section->handleFailure(failure))
+            return;
+    }
+    if (m_tasks->handleFailure(operation, kind, ids, reason, networkFailure, failure.statusPresented))
         return;
     switch (kind) {
-    case OperationKind::Workday:
-    case OperationKind::WorkdayChange:
-    case OperationKind::WorktimeSheet:
-    case OperationKind::WorktimeExport:
-        return; // The worktime panel presents its own request-scoped errors.
     case OperationKind::MessageFileDownload:
         m_messageFiles->downloadFailed(reason);
         return;
@@ -424,8 +392,8 @@ void MainWindow::onFailed(const QString &operation, const QString &reason)
     default:
         break;
     }
-    if (!statusPresented)
-        setStatus(footer);
+    if (!failure.statusPresented)
+        setStatus(failure.footer);
     m_chatPanel->updateComposers();
     updateWriteAvailability();
 }
@@ -434,9 +402,6 @@ void MainWindow::onConnectionChanged(bool online)
 {
     const bool restored = !m_online && online;
     m_online = online;
-    if (!online)
-        m_railWorkdayCurrent = false;
-    m_worktime->setPortalOnline(online);
     m_mode->setText(m_backend->isDemo() ? QStringLiteral("Демо")
                                       : (online ? QStringLiteral("В сети") : QStringLiteral("Нет связи")));
     m_mode->setProperty("online", online);
@@ -444,13 +409,10 @@ void MainWindow::onConnectionChanged(bool online)
     m_mode->style()->polish(m_mode);
     m_chatPanel->updateComposers();
     updateWriteAvailability();
-    if (restored) {
-        requestRailWorkday();
-        m_chatPanel->scheduleVisibleChatRead();
-        m_events->connectionRestored();
+    for (auto *section : std::as_const(m_sectionViews))
+        section->connectionChanged(online, restored);
+    if (restored)
         m_messagePreviews->scheduleExternalLinkPreviews();
-    }
-    updateRailWorkday();
 }
 
 void MainWindow::setStatus(const QString &text, bool loading)
@@ -472,7 +434,8 @@ QString MainWindow::taskLinkFor(const QString &taskId) const
 
 void MainWindow::openTaskCard(const QString &taskId)
 {
-    m_tasks->openTaskCardForProject(taskId, m_lastSection == 1 ? m_projectsPanel->currentProjectId() : QString());
+    m_tasks->openTaskCardForProject(taskId, currentSectionIs(QStringLiteral("projects"))
+        ? m_projectsPanel->currentProjectId() : QString());
 }
 
 QUrl MainWindow::messageLinkDestination(const QString &href) const
@@ -508,59 +471,6 @@ void MainWindow::openMessageLink(const QString &href, QWidget *source)
 void MainWindow::setClientUpdateFeed(ClientUpdateFeed *feed)
 {
     m_events->setClientUpdateFeed(feed);
-}
-
-void MainWindow::setRailUnreadCount(int row, qint64 count)
-{
-    auto *item = m_sections->item(row);
-    if (item->data(ui::SectionUnreadCount).toLongLong() == count)
-        return;
-    item->setData(ui::SectionUnreadCount, count);
-    const auto label = row == 0 ? QStringLiteral("Непрочитанных сообщений · %1")
-                                : QStringLiteral("Непрочитанных уведомлений · %1");
-    setRailStatus(row, count > 0 ? label.arg(count) : QString());
-}
-
-void MainWindow::setRailStatus(int row, const QString &detail)
-{
-    auto *item = m_sections->item(row);
-    if (item->data(Qt::AccessibleDescriptionRole).toString() == detail)
-        return;
-    item->setData(Qt::AccessibleDescriptionRole, detail);
-    const auto shortcut = QStringLiteral("%1 (Alt+%2)").arg(item->text()).arg(row + 1);
-    item->setToolTip(detail.isEmpty() ? shortcut : shortcut + QStringLiteral(" · ") + detail);
-}
-
-void MainWindow::requestRailWorkday()
-{
-    if (m_online && m_sessionRecovery->isHidden() && !m_railWorkdayCurrent)
-        m_worktime->requestWorkdaySummary();
-}
-
-void MainWindow::updateRailWorkday()
-{
-    if (!m_railWorkdayTimer)
-        return;
-    const auto state = m_online && m_railWorkdayCurrent && m_sessionRecovery->isHidden()
-        ? m_worktime->workdayState() : WorkdayState::Unavailable;
-    const bool running = state == WorkdayState::Running;
-    const bool paused = state == WorkdayState::Paused;
-    const auto elapsed = running || paused ? m_worktime->elapsedWorkdaySeconds() : -1;
-    const auto duration = elapsed >= 0
-        ? QStringLiteral("%1:%2").arg(elapsed / 3600, 2, 10, QLatin1Char('0'))
-                                 .arg((elapsed / 60) % 60, 2, 10, QLatin1Char('0')) : QString();
-    auto *item = m_sections->item(3);
-    if (item->data(ui::SectionWorkdayStatus).toInt() != int(state))
-        item->setData(ui::SectionWorkdayStatus, int(state));
-    if (item->data(ui::SectionWorkdayElapsed).toString() != duration)
-        item->setData(ui::SectionWorkdayElapsed, duration);
-    const auto label = running ? QStringLiteral("В работе") : paused ? QStringLiteral("На паузе") : QString();
-    setRailStatus(3, duration.isEmpty() ? label : label + QStringLiteral(" · ") + duration);
-    if (running && elapsed >= 0 && isVisible() && !isMinimized()
-        && QGuiApplication::applicationState() == Qt::ApplicationActive)
-        m_railWorkdayTimer->start(int(60 - elapsed % 60) * 1000);
-    else
-        m_railWorkdayTimer->stop();
 }
 
 void MainWindow::openPortalTarget(NotificationTarget target, QWidget *source, const QUrl &messageUrl)
