@@ -4,12 +4,12 @@
 
 namespace bx::ui {
 
-class TimeGridAccessible;
+class ItemListAccessible;
 
-// One item of a TimeGrid for screen readers; see TimeGridAccessible.
-class TimeGridItemAccessible final : public QAccessibleInterface, public QAccessibleActionInterface {
+// One item of an ItemListAccessible for screen readers.
+class ItemListEntryAccessible final : public QAccessibleInterface, public QAccessibleActionInterface {
 public:
-    TimeGridItemAccessible(TimeGridAccessible *parent, int position);
+    ItemListEntryAccessible(ItemListAccessible *parent, int position);
 
     bool isValid() const override;
     QObject *object() const override { return nullptr; }
@@ -31,9 +31,9 @@ public:
     QStringList keyBindingsForAction(const QString &) const override { return {}; }
 
 private:
-    int item() const; // index into the grid's items, -1 when the position is gone
+    bool exists() const; // the position is still among the items
 
-    TimeGridAccessible *m_parent;
+    ItemListAccessible *m_parent;
     int m_position;
 };
 

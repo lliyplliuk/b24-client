@@ -87,6 +87,65 @@ private slots:
                  QStringLiteral("28 декабря 2026 – 3 января 2027"));
     }
 
+    void monthShowsWholeWeeksOfTheMonth()
+    {
+        // November 2026 starts on Sunday: Monday weeks take 6 rows (26 Oct – 6 Dec).
+        const CalendarPeriod monday(CalendarViewMode::Month, kThursday, culture());
+        QCOMPARE(monday.first(), QDate(2026, 10, 26));
+        QCOMPARE(monday.days().size(), 42);
+        QCOMPARE(monday.days().last(), QDate(2026, 12, 6));
+        QCOMPARE(monday.range().from, QDate(2026, 10, 26));
+        QCOMPARE(monday.range().to, QDate(2026, 12, 7));
+        QCOMPARE(monday.monthStart(), QDate(2026, 11, 1));
+        // Sunday weeks: the 1st opens the first row, 5 rows (1 Nov – 5 Dec).
+        const CalendarPeriod sunday(CalendarViewMode::Month, kThursday, culture(Qt::Sunday));
+        QCOMPARE(sunday.first(), QDate(2026, 11, 1));
+        QCOMPARE(sunday.days().size(), 35);
+        QCOMPARE(sunday.days().last(), QDate(2026, 12, 5));
+        // December 2026 starts on Tuesday: 5 Monday weeks (30 Nov – 3 Jan).
+        const CalendarPeriod december(CalendarViewMode::Month, QDate(2026, 12, 31), culture());
+        QCOMPARE(december.first(), QDate(2026, 11, 30));
+        QCOMPARE(december.days().size(), 35);
+        QCOMPARE(december.days().last(), QDate(2027, 1, 3));
+        QVERIFY(december.contains(QDate(2027, 1, 3)));
+    }
+
+    void monthNavigatesByMonths()
+    {
+        const CalendarPeriod month(CalendarViewMode::Month, QDate(2026, 1, 31), culture());
+        QCOMPARE(month.next().monthStart(), QDate(2026, 2, 1));
+        QCOMPARE(month.next().next().monthStart(), QDate(2026, 3, 1));
+        QCOMPARE(month.previous().monthStart(), QDate(2025, 12, 1));
+        QCOMPARE(month.title(), QStringLiteral("январь 2026"));
+        // A day of a neighbouring month shown in the grid opens its own week and day.
+        QCOMPARE(month.withMode(CalendarViewMode::Day).first(), QDate(2026, 1, 31));
+    }
+
+    void listReadsTheMonthRange()
+    {
+        // The list reads in portions of the month view's range.
+        const CalendarPeriod list(CalendarViewMode::List, kThursday, culture());
+        const CalendarPeriod month(CalendarViewMode::Month, kThursday, culture());
+        QCOMPARE(list.range().from, month.range().from);
+        QCOMPARE(list.range().to, month.range().to);
+        QCOMPARE(list.title(), month.title());
+        QCOMPARE(list.next().monthStart(), QDate(2026, 12, 1));
+        QCOMPARE(list.previous().monthStart(), QDate(2026, 10, 1));
+    }
+
+    void viewModeHasAStableName()
+    {
+        for (const auto mode : {CalendarViewMode::Day, CalendarViewMode::Week, CalendarViewMode::Month,
+                                CalendarViewMode::List})
+        {
+            const auto restored = calendarViewMode(calendarViewModeName(mode));
+            QVERIFY(restored.has_value());
+            QCOMPARE(*restored, mode);
+        }
+        QCOMPARE(calendarViewModeName(CalendarViewMode::Month), QStringLiteral("month"));
+        QVERIFY(!calendarViewMode(QStringLiteral("unknown")));
+    }
+
     void systemCultureIsTheSinglePlace()
     {
         const auto system = CalendarCulture::system();

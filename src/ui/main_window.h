@@ -91,6 +91,7 @@ private:
     // ui::LegacySectionHost
     bool portalOnline() const override { return m_online; }
     bool sessionValid() const override;
+    const ui::Navigator *navigator() const override { return m_navigator.get(); }
     ChatPanel::Workspace chatWorkspace() override;
     ProjectsPanel::Workspace projectsWorkspace() override;
     NotificationsPanel::Workspace notificationsWorkspace() override;

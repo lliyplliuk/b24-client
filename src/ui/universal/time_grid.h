@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ui/universal/accessible_items.h"
 #include "ui/universal/time_grid_state.h"
 
 #include <QWidget>
@@ -17,7 +18,7 @@ class TimeGridHeader;
 // Keyboard: Tab enters the grid, arrows move between items (left/right across days, up/down in the
 // day, the all-day strip on top), Enter or Space opens; each item is an accessible child.
 // Shared: the calendar's day and week views; the booking board is the next user.
-class TimeGrid final : public QWidget {
+class TimeGrid final : public QWidget, public AccessibleItems {
     Q_OBJECT
 public:
     explicit TimeGrid(QWidget *parent = nullptr);
@@ -44,6 +45,14 @@ public:
     // «четверг, 26 ноября, 10:00 – 11:00, …»: the item's date, time and description, for screen readers.
     QString describe(int item) const;
     QRect itemRectOf(int item) const;
+
+    // AccessibleItems: the items of accessibleItems(), each once.
+    int accessibleCount() const override;
+    QString accessibleName(int position) const override;
+    QString accessibleDescription(int position) const override;
+    QRect accessibleRect(int position) const override;
+    int accessibleCurrent() const override;
+    void accessibleActivate(int position) override;
 
 signals:
     void itemActivated(const QString &key);

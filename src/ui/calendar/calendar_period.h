@@ -3,13 +3,22 @@
 #include "core/calendar/calendar_models.h"
 #include "ui/calendar/calendar_culture.h"
 
+#include <QMetaType>
 #include <QVector>
+
+#include <optional>
 
 namespace bx::ui {
 
-enum class CalendarViewMode { Day, Week };
+enum class CalendarViewMode { Day, Week, Month, List };
 
-// The days a calendar view shows: a mode and any date inside the period.
+// "day", "week", "month", "list": how a view is saved; an unknown name gives nothing.
+QString calendarViewModeName(CalendarViewMode mode);
+std::optional<CalendarViewMode> calendarViewMode(const QString &name);
+
+// The days a calendar view shows: a mode and any date inside the period. A month shows the whole
+// weeks (from the culture's first day) that hold its days, 4 to 6 rows; the list reads the same range
+// as the month, its first portion, and moves by months too.
 class CalendarPeriod {
 public:
     CalendarPeriod() = default;
@@ -18,6 +27,8 @@ public:
     CalendarViewMode mode() const { return m_mode; }
     QDate anchor() const { return m_anchor; }
     QDate first() const;
+    // The first day of the anchor's month: the month a month or list view is about.
+    QDate monthStart() const;
     QVector<QDate> days() const;
     CalendarRange range() const;
     bool contains(const QDate &date) const;
@@ -27,7 +38,7 @@ public:
     CalendarPeriod withMode(CalendarViewMode mode) const;
     CalendarPeriod at(const QDate &date) const;
 
-    // «четверг, 26 ноября 2026», «23 – 29 ноября 2026», «30 ноября – 6 декабря 2026».
+    // «четверг, 26 ноября 2026», «23 – 29 ноября 2026», «30 ноября – 6 декабря 2026», «ноябрь 2026».
     QString title() const;
 
     bool operator==(const CalendarPeriod &other) const;
@@ -39,3 +50,5 @@ private:
 };
 
 } // namespace bx::ui
+
+Q_DECLARE_METATYPE(bx::ui::CalendarViewMode)

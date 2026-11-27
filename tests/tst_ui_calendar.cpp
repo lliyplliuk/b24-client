@@ -4,6 +4,11 @@
 #include "core/calendar/demo_calendar.h"
 #include "ui/calendar/calendar_panel.h"
 #include "ui/calendar/calendar_section.h"
+#include "ui/calendar/event_card.h"
+#include "ui/navigator.h"
+#include "ui/section_host.h"
+#include "ui/universal/agenda_list.h"
+#include "ui/universal/month_grid.h"
 #include "ui/universal/time_grid.h"
 #include "ui/workspace_theme.h"
 
@@ -78,6 +83,45 @@ CalendarEvent occurrence(const QString &id, const QString &name, const QDate &da
     result.start = QDateTime(day, from);
     result.end = result.start.addSecs(60 * minutes);
     return result;
+}
+
+CalendarEvent allDayEvent(const QString &id, const QString &name, const QDate &first, const QDate &last)
+{
+    auto result = occurrence(id, name, first, QTime(0, 0), 0);
+    result.allDay = true;
+    result.end = QDateTime(last, QTime(0, 0));
+    return result;
+}
+
+// The shell side a section sees: online, with a Navigator that records chat targets.
+class StubHost final : public ui::SectionHost {
+public:
+    StubHost()
+        : m_navigator([](const QString &) -> ui::Section * { return nullptr; }, {})
+    {
+        m_navigator.addHandler(QStringLiteral("chats"), QStringLiteral("chat"),
+                               [this](const NavTarget &target, const ui::Navigator::Context &) {
+                                   opened.append(target.entityId);
+                                   return true;
+                               });
+    }
+    bool portalOnline() const override { return true; }
+    bool sessionValid() const override { return true; }
+    const ui::Navigator *navigator() const override { return &m_navigator; }
+
+    QStringList opened;
+
+private:
+    ui::Navigator m_navigator;
+};
+
+QList<ui::EventCard *> openCards()
+{
+    QList<ui::EventCard *> cards;
+    for (auto *widget : QApplication::topLevelWidgets())
+        if (auto *card = qobject_cast<ui::EventCard *>(widget); card && card->isVisible())
+            cards.append(card);
+    return cards;
 }
 
 template<typename Widget>
@@ -487,7 +531,308 @@ private slots:
         QVERIFY(!section->handleFailure(failure));
     }
 
-    // With BX_SHOT_DIR set, saves the demo week (DemoCalendar, a fixed Thursday) as calendar-week.png.
+    void switchesBetweenTheFourViews()
+    {
+        StubCalendar api;
+        ui::CalendarPanel panel(&api, testCulture(), nullptr, fixedClock());
+        panel.resize(1000, 700);
+        panel.show();
+        panel.reload();
+        auto *title = named<QLabel>(&panel, QStringLiteral("Период"));
+        QSignalSpy changed(&panel, &ui::CalendarPanel::viewModeChanged);
+
+        named<QAbstractButton>(&panel, QStringLiteral("Месяц"))->click();
+        QCOMPARE(panel.period().mode(), ui::CalendarViewMode::Month);
+        QCOMPARE(api.ranges.last().from, QDate(2026, 10, 26));
+        QCOMPARE(api.ranges.last().to, QDate(2026, 12, 7));
+        QCOMPARE(title->text(), QStringLiteral("ноябрь 2026"));
+        QVERIFY(panel.monthGrid()->isVisible());
+        QVERIFY(!panel.grid()->isVisible());
+        QCOMPARE(panel.monthGrid()->state().days.size(), 42);
+        named<QAbstractButton>(&panel, QStringLiteral("Вперёд"))->click();
+        QCOMPARE(api.ranges.last().from, QDate(2026, 11, 30));
+        QCOMPARE(title->text(), QStringLiteral("декабрь 2026"));
+        named<QAbstractButton>(&panel, QStringLiteral("Назад"))->click();
+
+        named<QAbstractButton>(&panel, QStringLiteral("Список"))->click();
+        QCOMPARE(panel.period().mode(), ui::CalendarViewMode::List);
+        QCOMPARE(api.ranges.last().from, QDate(2026, 10, 26));
+        QCOMPARE(api.ranges.last().to, QDate(2026, 12, 7));
+        QVERIFY(panel.agenda()->isVisible());
+        QVERIFY(!panel.monthGrid()->isVisible());
+
+        named<QAbstractButton>(&panel, QStringLiteral("Неделя"))->click();
+        QVERIFY(panel.grid()->isVisible());
+        QCOMPARE(api.ranges.last().from, QDate(2026, 11, 23));
+        QCOMPARE(changed.size(), 3);
+        QCOMPARE(changed.last().first().value<ui::CalendarViewMode>(), ui::CalendarViewMode::Week);
+    }
+
+    void monthShowsEventsTodayAndMore()
+    {
+        StubCalendar api;
+        ui::CalendarPanel panel(&api, testCulture(), nullptr, fixedClock());
+        panel.resize(1000, 640);
+        panel.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&panel));
+        panel.setViewMode(ui::CalendarViewMode::Month);
+        panel.reload();
+        QVector<CalendarEvent> busy;
+        for (int i = 0; i < 8; ++i)
+            busy.append(occurrence(QString::number(i), QStringLiteral("Встреча %1").arg(i), kThursday, QTime(8 + i, 0), 30));
+        busy.append(allDayEvent("trip", "Командировка", QDate(2026, 11, 28), QDate(2026, 12, 1)));
+        emit api.eventsLoaded(api.eventRequests.last(), api.ranges.last(), busy);
+
+        auto *month = panel.monthGrid();
+        QCOMPARE(month->state().today, kThursday);
+        QCOMPARE(month->state().monthStart, QDate(2026, 11, 1));
+        QVERIFY(month->isMuted(QDate(2026, 10, 31)));
+        QVERIFY(!month->isMuted(QDate(2026, 11, 30)));
+        QVERIFY(month->isMuted(QDate(2026, 12, 1)));
+        const int more = month->moreCount(kThursday);
+        QVERIFY2(more > 0, "eight events do not fit a cell of a six-week month");
+        QVERIFY(!month->itemRect(busy.first().instanceKey()).isEmpty());
+        QVERIFY(month->itemRect(busy.last().instanceKey()).isValid()); // the bar is drawn
+        QVERIFY(month->itemRect(busy.at(7).instanceKey()).isEmpty()); // the last meeting hides in «ещё»
+
+        QSignalSpy opened(&panel, &ui::CalendarPanel::eventOpenRequested);
+        auto rect = month->itemRect(busy.first().instanceKey());
+        QTest::mouseClick(month, Qt::LeftButton, {}, rect.center());
+        QCOMPARE(opened.size(), 1);
+        QCOMPARE(opened.first().first().value<CalendarEvent>().id, QStringLiteral("0"));
+
+        // «ещё N» opens the day.
+        rect = month->moreRect(kThursday);
+        QVERIFY(!rect.isEmpty());
+        QTest::mouseClick(month, Qt::LeftButton, {}, rect.center());
+        QCOMPARE(panel.period().mode(), ui::CalendarViewMode::Day);
+        QCOMPARE(panel.period().first(), kThursday);
+        QCOMPARE(api.ranges.last().from, kThursday);
+    }
+
+    void monthIsReachableByKeyboardAndScreenReaders()
+    {
+        StubCalendar api;
+        ui::CalendarPanel panel(&api, testCulture(), nullptr, fixedClock());
+        panel.resize(1000, 700);
+        panel.show();
+        QApplication::setActiveWindow(&panel);
+        QVERIFY(QTest::qWaitForWindowActive(&panel));
+        panel.setViewMode(ui::CalendarViewMode::Month);
+        panel.reload();
+        const auto wed = occurrence("1", "Ср", QDate(2026, 11, 25), QTime(9, 0), 60);
+        const auto thuMorning = occurrence("2", "Чт утро", kThursday, QTime(9, 0), 60);
+        const auto thuNoon = occurrence("3", "Чт полдень", kThursday, QTime(12, 0), 60);
+        const auto nextThu = occurrence("4", "Через неделю", kThursday.addDays(7), QTime(10, 0), 60);
+        emit api.eventsLoaded(api.eventRequests.last(), api.ranges.last(), {wed, thuMorning, thuNoon, nextThu});
+        auto *month = panel.monthGrid();
+        QVERIFY(month->focusPolicy() & Qt::TabFocus);
+        month->setFocus();
+        QVERIFY(month->hasFocus());
+        QCOMPARE(month->currentKey(), thuMorning.instanceKey()); // today's first event
+        QTest::keyClick(month, Qt::Key_Down);
+        QCOMPARE(month->currentKey(), thuNoon.instanceKey());
+        QTest::keyClick(month, Qt::Key_Down); // the last of the day: on to the week below
+        QCOMPARE(month->currentKey(), nextThu.instanceKey());
+        QTest::keyClick(month, Qt::Key_Up);
+        QCOMPARE(month->currentKey(), thuNoon.instanceKey());
+        QTest::keyClick(month, Qt::Key_Left);
+        QCOMPARE(month->currentKey(), wed.instanceKey());
+        QSignalSpy opened(&panel, &ui::CalendarPanel::eventOpenRequested);
+        QTest::keyClick(month, Qt::Key_Return);
+        QCOMPARE(opened.size(), 1);
+        QCOMPARE(opened.first().first().value<CalendarEvent>().id, QStringLiteral("1"));
+
+        auto *iface = QAccessible::queryAccessibleInterface(month);
+        QVERIFY(iface);
+        QCOMPARE(iface->role(), QAccessible::List);
+        QCOMPARE(iface->childCount(), 4);
+        auto *first = iface->child(0);
+        QCOMPARE(first->text(QAccessible::Name), QStringLiteral("Ср"));
+        QCOMPARE(first->text(QAccessible::Description), QStringLiteral("среда, 25 ноября, 09:00 – 10:00"));
+        first->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+        QCOMPARE(opened.size(), 2);
+    }
+
+    void listLoadsThePastAndTheFutureWithoutDuplicates()
+    {
+        StubCalendar api;
+        ui::CalendarPanel panel(&api, testCulture(), nullptr, fixedClock());
+        panel.resize(1000, 700);
+        panel.show();
+        QApplication::setActiveWindow(&panel);
+        QVERIFY(QTest::qWaitForWindowActive(&panel));
+        panel.setViewMode(ui::CalendarViewMode::List);
+        panel.reload();
+        QCOMPARE(api.ranges.last().from, QDate(2026, 10, 26));
+        QCOMPARE(api.ranges.last().to, QDate(2026, 12, 7));
+        // A trip across the edge of the first portion comes back in the next one too.
+        const auto trip = allDayEvent("trip", "Командировка", QDate(2026, 12, 5), QDate(2026, 12, 8));
+        const auto planning = occurrence("1", "Планёрка", kThursday, QTime(10, 0), 30);
+        emit api.eventsLoaded(api.eventRequests.last(), api.ranges.last(), {planning, trip});
+        auto *agenda = panel.agenda();
+        QCOMPARE(agenda->days().first(), kThursday);
+
+        agenda->setFocus();
+        QTest::keyClick(agenda, Qt::Key_End);
+        QTest::keyClick(agenda, Qt::Key_Down); // past the last row: the next portion
+        QCOMPARE(api.eventRequests.size(), 2);
+        QCOMPARE(api.ranges.last().from, QDate(2026, 12, 7));
+        QCOMPARE(api.ranges.last().to, QDate(2027, 1, 4));
+        QTest::keyClick(agenda, Qt::Key_Down); // already on its way: not asked again
+        QCOMPARE(api.eventRequests.size(), 2);
+        const auto future = api.eventRequests.last();
+
+        QTest::keyClick(agenda, Qt::Key_Home);
+        QTest::keyClick(agenda, Qt::Key_Up); // before the first row: the previous portion
+        QCOMPARE(api.eventRequests.size(), 3);
+        QCOMPARE(api.ranges.last().from, QDate(2026, 9, 28));
+        QCOMPARE(api.ranges.last().to, QDate(2026, 10, 26));
+        const auto past = api.eventRequests.last();
+
+        const auto newYear = occurrence("2", "Ёлка", QDate(2026, 12, 30), QTime(18, 0), 120);
+        emit api.eventsLoaded(future, CalendarRange{QDate(2026, 12, 7), QDate(2027, 1, 4), {}}, {trip, newYear});
+        const auto october = occurrence("3", "Отчёт", QDate(2026, 10, 1), QTime(12, 0), 60);
+        emit api.eventsLoaded(past, CalendarRange{QDate(2026, 9, 28), QDate(2026, 10, 26), {}}, {october});
+
+        const auto rows = agenda->entries();
+        QSet<QPair<QDate, QString>> unique;
+        for (const auto &row : rows)
+            unique.insert(row);
+        QCOMPARE(unique.size(), rows.size());
+        QCOMPARE(panel.events().size(), 4);
+        QCOMPARE(agenda->days().first(), QDate(2026, 10, 1));
+        QCOMPARE(agenda->days().last(), QDate(2026, 12, 30));
+        QVERIFY(agenda->days().contains(QDate(2026, 12, 8))); // every day of the trip
+        // Both edges asked again: each reads the portion beyond what is loaded now.
+        QTest::keyClick(agenda, Qt::Key_Home);
+        QTest::keyClick(agenda, Qt::Key_Up);
+        QCOMPARE(api.ranges.last().from, QDate(2026, 8, 31));
+        QCOMPARE(api.ranges.last().to, QDate(2026, 9, 28));
+    }
+
+    void listTodayScrollsToTheCurrentDay()
+    {
+        StubCalendar api;
+        ui::CalendarPanel panel(&api, testCulture(), nullptr, fixedClock());
+        panel.resize(1000, 300);
+        panel.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&panel));
+        panel.setViewMode(ui::CalendarViewMode::List);
+        panel.reload();
+        QVector<CalendarEvent> events;
+        for (int day = 0; day < 30; ++day)
+            events.append(occurrence(QString::number(day), QStringLiteral("Событие %1").arg(day),
+                                     QDate(2026, 11, 1).addDays(day), QTime(10, 0), 30));
+        emit api.eventsLoaded(api.eventRequests.last(), api.ranges.last(), events);
+        auto *agenda = panel.agenda();
+        QCOMPARE(agenda->topDay(), kThursday); // opens on today
+        agenda->scrollToDay(QDate(2026, 11, 2));
+        QCOMPARE(agenda->topDay(), QDate(2026, 11, 2));
+        const int reads = api.eventRequests.size();
+        named<QAbstractButton>(&panel, QStringLiteral("Сегодня"))->click();
+        QCOMPARE(agenda->topDay(), kThursday);
+        QCOMPARE(api.eventRequests.size(), reads); // today is loaded: nothing to read
+
+        // Another month: «Сегодня» reads today's month again and opens on today.
+        named<QAbstractButton>(&panel, QStringLiteral("Вперёд"))->click();
+        QCOMPARE(api.ranges.last().from, QDate(2026, 11, 30));
+        emit api.eventsLoaded(api.eventRequests.last(), api.ranges.last(), {});
+        QVERIFY(panel.findChild<QLabel *>(QStringLiteral("calendarEmpty"))->isVisible());
+        named<QAbstractButton>(&panel, QStringLiteral("Сегодня"))->click();
+        QCOMPARE(api.ranges.last().from, QDate(2026, 10, 26));
+        emit api.eventsLoaded(api.eventRequests.last(), api.ranges.last(), events);
+        QCOMPARE(agenda->topDay(), kThursday);
+    }
+
+    void listShowsErrorsAndRetries()
+    {
+        StubCalendar api;
+        ui::CalendarPanel panel(&api, testCulture(), nullptr, fixedClock());
+        panel.show();
+        panel.setViewMode(ui::CalendarViewMode::List);
+        panel.reload();
+        emit api.loadFailed(api.eventRequests.last(), QStringLiteral("Портал недоступен"));
+        QVERIFY(panel.hasError());
+        named<QPushButton>(&panel, QStringLiteral("Повторить"))->click();
+        QCOMPARE(api.ranges.last().from, QDate(2026, 10, 26));
+        emit api.eventsLoaded(api.eventRequests.last(), api.ranges.last(),
+                              {occurrence("1", "Планёрка", kThursday, QTime(10, 0), 30)});
+        QVERIFY(!panel.hasError());
+        QVERIFY(panel.agenda()->isVisible());
+        QSignalSpy opened(&panel, &ui::CalendarPanel::eventOpenRequested);
+        auto *agenda = panel.agenda();
+        agenda->setFocus();
+        agenda->setCurrentRow(agenda->rowOf(kThursday, occurrence("1", "Планёрка", kThursday, QTime(10, 0), 30).instanceKey()));
+        QVERIFY(agenda->currentRow() > 0); // under the day's heading
+        QTest::keyClick(agenda, Qt::Key_Return);
+        QCOMPARE(opened.size(), 1);
+    }
+
+    void viewIsRestoredPerPortal()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->accountScope = QStringLiteral("https://first.bitrix24.ru");
+        StubCalendar api;
+        backend->domains().add(&api);
+        QWidget parent;
+        {
+            ui::CalendarSection section(ui::SectionContext{backend.get(), false, &parent, nullptr});
+            QCOMPARE(section.panel()->period().mode(), ui::CalendarViewMode::Week);
+            named<QAbstractButton>(section.panel(), QStringLiteral("Месяц"))->click();
+        }
+        ui::CalendarSection again(ui::SectionContext{backend.get(), false, &parent, nullptr});
+        QCOMPARE(again.panel()->period().mode(), ui::CalendarViewMode::Month);
+        // Another portal keeps its own view.
+        backend->accountScope = QStringLiteral("https://second.bitrix24.ru");
+        again.resetAccount(true);
+        QCOMPARE(again.panel()->period().mode(), ui::CalendarViewMode::Week);
+        named<QAbstractButton>(again.panel(), QStringLiteral("Список"))->click();
+        backend->accountScope = QStringLiteral("https://first.bitrix24.ru");
+        again.resetAccount(true);
+        QCOMPARE(again.panel()->period().mode(), ui::CalendarViewMode::Month);
+    }
+
+    void sectionOpensOneCardPerEvent()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        StubCalendar api;
+        backend->domains().add(&api);
+        StubHost host;
+        QWidget window;
+        auto *layout = new QVBoxLayout(&window);
+        ui::CalendarSection section(ui::SectionContext{backend.get(), false, &window, &host});
+        layout->addWidget(section.widget());
+        window.show();
+        auto planning = occurrence("1", "Планёрка", kThursday, QTime(10, 0), 30);
+        planning.chatId = QStringLiteral("chat7");
+        emit section.panel()->eventOpenRequested(planning);
+        QCOMPARE(openCards().size(), 1);
+        auto *card = openCards().first();
+        QCOMPARE(card->event().id, QStringLiteral("1"));
+        QCOMPARE(card->window()->parentWidget(), &window);
+        emit section.panel()->eventOpenRequested(planning);
+        QCOMPARE(openCards().size(), 1);
+        QCOMPARE(openCards().first(), card);
+
+        // «Открыть чат» goes through the shell's Navigator.
+        auto *chat = card->findChild<QPushButton *>(QStringLiteral("eventOpenChat"));
+        QVERIFY(chat);
+        chat->click();
+        QCOMPARE(host.opened, QStringList{QStringLiteral("chat7")});
+
+        emit section.panel()->eventOpenRequested(occurrence("2", "Обед", kThursday, QTime(13, 0), 60));
+        QCOMPARE(openCards().size(), 2);
+        card->close();
+        QTRY_COMPARE(openCards().size(), 1);
+        emit section.panel()->eventOpenRequested(planning); // closed: a new card
+        QCOMPARE(openCards().size(), 2);
+        section.resetAccount(true); // another account: its cards go
+        QTRY_COMPARE(openCards().size(), 0);
+    }
+
+    // With BX_SHOT_DIR set, saves the demo views (DemoCalendar, a fixed Thursday): calendar-week.png,
+    // calendar-day.png, calendar-month.png and calendar-list.png.
     void grabsTheDemoWeek()
     {
         const auto dir = qEnvironmentVariable("BX_SHOT_DIR");
@@ -511,6 +856,14 @@ private slots:
         QTRY_VERIFY(!panel.events().isEmpty());
         QTest::qWait(100);
         QVERIFY(panel.grab().save(QStringLiteral("%1/calendar-day.png").arg(dir)));
+        named<QAbstractButton>(&panel, QStringLiteral("Месяц"))->click();
+        QTRY_VERIFY(!panel.events().isEmpty());
+        QTest::qWait(100);
+        QVERIFY(panel.grab().save(QStringLiteral("%1/calendar-month.png").arg(dir)));
+        named<QAbstractButton>(&panel, QStringLiteral("Список"))->click();
+        QTRY_VERIFY(!panel.events().isEmpty());
+        QTest::qWait(100);
+        QVERIFY(panel.grab().save(QStringLiteral("%1/calendar-list.png").arg(dir)));
     }
 };
 

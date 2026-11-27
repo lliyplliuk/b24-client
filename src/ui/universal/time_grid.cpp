@@ -1,8 +1,9 @@
 #include "ui/universal/time_grid.h"
 
-#include "ui/universal/time_grid_accessible.h"
+#include "ui/universal/item_list_accessible.h"
 #include "ui/universal/time_grid_canvas.h"
 #include "ui/universal/time_grid_header.h"
+#include "ui/universal/time_grid_item_text.h"
 
 #include <QAccessible>
 #include <QEvent>
@@ -24,11 +25,7 @@ TimeGrid::TimeGrid(QWidget *parent)
     , m_canvas(new TimeGridCanvas(m_state, m_scroll))
 {
     setAccessibleName(QStringLiteral("Сетка календаря"));
-    static const bool accessible = [] {
-        QAccessible::installFactory(&TimeGridAccessible::create);
-        return true;
-    }();
-    Q_UNUSED(accessible)
+    ItemListAccessible::install();
     setFocusPolicy(Qt::StrongFocus);
     m_scroll->setFocusPolicy(Qt::NoFocus);
     m_canvas->setFocusPolicy(Qt::NoFocus);
@@ -180,29 +177,42 @@ QString TimeGrid::describe(int index) const
 {
     if (index < 0 || index >= m_state.items.size())
         return {};
-    const auto &item = m_state.items.at(index);
-    const auto day = QStringLiteral("dddd, d MMMM");
-    QStringList parts;
-    if (item.allDay || belongsToAllDayStrip(item)) {
-        const QDate first = item.allDay ? item.firstDay : item.start.date();
-        const QDate last = item.allDay ? item.lastDay : item.end.date();
-        parts << (last > first ? m_state.names.toString(first, day) + QStringLiteral(" – ")
-                                     + m_state.names.toString(last, day)
-                               : m_state.names.toString(first, day))
-              << QStringLiteral("весь день");
-    } else {
-        const auto zoned = [this](const QDateTime &moment) {
-            return m_state.zone.isValid() ? moment.toTimeZone(m_state.zone) : moment.toLocalTime();
-        };
-        const auto from = zoned(item.start), to = zoned(item.end);
-        parts << m_state.names.toString(from.date(), day)
-              << from.time().toString(m_state.timeFormat) + QStringLiteral(" – ") + to.time().toString(m_state.timeFormat);
-    }
-    if (!item.detail.isEmpty())
-        parts << item.detail;
-    if (!item.description.isEmpty())
-        parts << item.description;
-    return parts.join(QStringLiteral(", "));
+    return describeItem(m_state.items.at(index), m_state.zone, m_state.names, m_state.timeFormat);
+}
+
+int TimeGrid::accessibleCount() const
+{
+    return int(accessibleItems().size());
+}
+
+QString TimeGrid::accessibleName(int position) const
+{
+    const auto items = accessibleItems();
+    return position >= 0 && position < items.size() ? m_state.items.at(items.at(position)).title : QString();
+}
+
+QString TimeGrid::accessibleDescription(int position) const
+{
+    const auto items = accessibleItems();
+    return position >= 0 && position < items.size() ? describe(items.at(position)) : QString();
+}
+
+QRect TimeGrid::accessibleRect(int position) const
+{
+    const auto items = accessibleItems();
+    return position >= 0 && position < items.size() ? itemRectOf(items.at(position)) : QRect();
+}
+
+int TimeGrid::accessibleCurrent() const
+{
+    return int(accessibleItems().indexOf(m_state.currentItem()));
+}
+
+void TimeGrid::accessibleActivate(int position)
+{
+    const auto items = accessibleItems();
+    if (position >= 0 && position < items.size())
+        emit itemActivated(m_state.items.at(items.at(position)).key);
 }
 
 QRect TimeGrid::itemRectOf(int item) const

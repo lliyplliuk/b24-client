@@ -258,6 +258,10 @@ add_library(bxwidgets STATIC
     src/ui/universal/time_grid_item.h
     src/ui/universal/time_grid_layout.h
     src/ui/universal/time_grid_layout.cpp
+    src/ui/universal/time_grid_item_text.h
+    src/ui/universal/time_grid_item_text.cpp
+    src/ui/universal/month_grid_layout.h
+    src/ui/universal/month_grid_layout.cpp
     src/ui/calendar/calendar_culture.h
     src/ui/calendar/calendar_culture.cpp
     src/ui/calendar/calendar_period.h
@@ -278,11 +282,18 @@ add_library(bxwidgets STATIC
     src/ui/universal/time_grid_header.h
     src/ui/universal/time_grid_header.cpp
     src/ui/universal/time_grid.h
-    src/ui/universal/time_grid_accessible.h
-    src/ui/universal/time_grid_accessible.cpp
-    src/ui/universal/time_grid_item_accessible.h
-    src/ui/universal/time_grid_item_accessible.cpp
+    src/ui/universal/accessible_items.h
+    src/ui/universal/item_list_accessible.h
+    src/ui/universal/item_list_accessible.cpp
+    src/ui/universal/item_list_entry_accessible.h
+    src/ui/universal/item_list_entry_accessible.cpp
     src/ui/universal/time_grid.cpp
+    src/ui/universal/month_grid.h
+    src/ui/universal/month_grid.cpp
+    src/ui/universal/agenda_row_painter.h
+    src/ui/universal/agenda_row_painter.cpp
+    src/ui/universal/agenda_list.h
+    src/ui/universal/agenda_list.cpp
     src/ui/stage_manager_dialog.cpp
     src/ui/task_card_actions.cpp
     src/ui/task_card_dialog.cpp
