@@ -7,7 +7,7 @@ compile_commands.json
 # Local tools and environment
 /.claude/
 /.codex/
-/.local-qt/
+/.local-qt
 /AGENTS.md
 /CLAUDE.md
 /docs/verification.md

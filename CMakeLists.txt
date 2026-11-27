@@ -57,6 +57,39 @@ add_library(bxcore STATIC
     src/core/notification_targets.cpp
     src/core/json_text.h
     src/core/visible_areas.h
+    src/core/universal/entity_key.h
+    src/core/universal/entity_schema.h
+    src/core/universal/field_booking.h
+    src/core/universal/field_composite.cpp
+    src/core/universal/field_composite.h
+    src/core/universal/field_descriptor.h
+    src/core/universal/field_error.h
+    src/core/universal/field_file.h
+    src/core/universal/field_filter.h
+    src/core/universal/field_format.h
+    src/core/universal/field_link.h
+    src/core/universal/field_money.cpp
+    src/core/universal/field_money.h
+    src/core/universal/field_multifield_item.h
+    src/core/universal/field_option.h
+    src/core/universal/field_reference.h
+    src/core/universal/field_requirement_rule.h
+    src/core/universal/field_type.h
+    src/core/universal/field_value.cpp
+    src/core/universal/field_value.h
+    src/core/universal/memory_record_source.cpp
+    src/core/universal/memory_record_source.h
+    src/core/universal/record.cpp
+    src/core/universal/record.h
+    src/core/universal/record_patch.cpp
+    src/core/universal/record_patch.h
+    src/core/universal/record_query.h
+    src/core/universal/record_rights.h
+    src/core/universal/record_source.cpp
+    src/core/universal/record_source.h
+    src/core/universal/record_source_error.h
+    src/core/universal/static_schema.cpp
+    src/core/universal/static_schema.h
 )
 qt_add_resources(bxcore "demo_media" PREFIX "/demo" BASE assets
     FILES assets/demo/voice.ogg assets/demo/clip.mp4 assets/icons/128.png)
