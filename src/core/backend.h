@@ -135,6 +135,11 @@ public:
     {
         emit failed(operationKey(OperationKind::DeleteNotification), QStringLiteral("Удаление уведомлений недоступно"));
     }
+    // Answers a notification button (im.notify.confirm); the value comes from KeyboardButton::value.
+    virtual void confirmNotification(const QString &, const QString &)
+    {
+        emit failed(operationKey(OperationKind::ConfirmNotification), QStringLiteral("Ответ на уведомление недоступен"));
+    }
     // Stops ringing for a call the user answered in the browser or declined. Only hides it locally.
     virtual void dismissIncomingCall(const QString &id, bool answeredInBrowser = false)
     {
@@ -289,6 +294,7 @@ signals:
     void notificationReadStateChanged(const QStringList &ids, bool read);
     void notificationRemoved(const QString &id);
     void notificationActionFinished(const QString &operation);
+    void notificationButtonsAnswered(const QString &id);
     void incomingCall(const IncomingCall &call, bool silent);
     void incomingCallEnded(const QString &id);
     void portalStatusLoaded(const QString &status);

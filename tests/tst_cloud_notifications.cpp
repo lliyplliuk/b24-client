@@ -49,6 +49,11 @@ private slots:
     void loadsOlderNotificationsOnDemandAndKeepsTheCursor();
     void advancesNotificationCursorAcrossTypesAndStopsOnRepeat();
     void searchesAndMutatesNotificationsOverTheSession();
+    void decodesNotificationButtonsAndConfirmsThem();
+    void failedConfirmKeepsButtons();
+    void confirmSuccessShapes();
+    void concurrentConfirmsForDifferentIds();
+    void staleHistoryPageDoesNotResurrectAnsweredButtons();
     void decodesRichNotificationsFromHistoryAndPush();
     void resolvesNoticeAuthorFromMatchingUserOnly();
     void linksTaskChatEventsAndMarksSyntheticRowsLocally();
@@ -511,15 +516,20 @@ void TestCloudNotifications::deliversChatPopupsWithExpertSettingsFromPush()
     QVERIFY(fixture.start());
     const auto settingsRequest = QStringLiteral("im.v2.Settings.General.list");
     fixture.holdNotificationReply = settingsRequest;
+    fixture.portalStatusFixture = true;
     CloudBackend backend(fixture.session(), true);
     QSignalSpy online(&backend, &Backend::connectionChanged);
     QSignalSpy recent(&backend, &Backend::recentChatsLoaded);
+    QSignalSpy status(&backend, &Backend::portalStatusLoaded);
     QSignalSpy popups(&backend, &CloudBackend::notificationReceived);
     backend.setForeground(false);
     backend.start();
     backend.requestRecentChats();
     QTRY_COMPARE(online.size(), 1);
     QTRY_VERIFY(!recent.isEmpty());
+    // Popups wait for the initial portal status; settle it first so a queued popup can never
+    // fall back to fetching the settings (that raced the real clock under load).
+    QTRY_COMPARE(status.size(), 1);
     fixture.pushIm(QStringLiteral("desktop-expert-settings"), QStringLiteral("settingsUpdate"),
                    {{"notifyScheme", "expert"}, {"soundMuted", false},
                     {"soundVolumeGeneral", 100}, {"soundVolumeMessages", 100}});
@@ -1412,5 +1422,162 @@ void TestCloudNotifications::desktopBannersCatchUpFromHistory()
     QVERIFY(fixture.requestsFor(QStringLiteral("im.v2.Chat.Message.read")).isEmpty());
 }
 
+void TestCloudNotifications::decodesNotificationButtonsAndConfirmsThem()
+{
+    CloudFixture fixture;
+    const QJsonArray keyboard{
+        QJsonObject{{"COMMAND", "notifyConfirm"}, {"COMMAND_PARAMS", "55123|Y"}, {"TEXT", "Принять"}, {"BG_COLOR", "#29619b"}},
+        QJsonObject{{"COMMAND", "notifyConfirm"}, {"COMMAND_PARAMS", "55123|N"}, {"TEXT", "Отказаться"}}};
+    fixture.noticeFixture = {
+        QJsonObject{{"id", 55123}, {"notify_module", "calendar"}, {"notify_type", 1}, {"text", "Приглашение"},
+                    {"notify_read", "N"}, {"notify_buttons", keyboard}},
+        QJsonObject{{"id", 55124}, {"notify_module", "calendar"}, {"text", "Строкой"}, {"notify_read", "N"},
+                    {"notify_buttons", QString::fromUtf8(QJsonDocument(keyboard).toJson(QJsonDocument::Compact))}}};
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy feed(&backend, &Backend::notificationsLoaded);
+    QSignalSpy answered(&backend, &Backend::notificationButtonsAnswered);
+    QSignalSpy finished(&backend, &Backend::notificationActionFinished);
+    backend.start();
+    backend.requestNotifications();
+    QTRY_VERIFY(!feed.isEmpty());
+    const auto notices = feed.last().first().value<QVector<Notification>>();
+    QCOMPARE(notices.size(), 2);
+    for (const auto &notice : notices) {
+        QCOMPARE(notice.buttons.size(), 2);
+        QCOMPARE(notice.buttons.at(0).title, QStringLiteral("Принять"));
+        QCOMPARE(notice.buttons.at(0).value, QStringLiteral("Y"));
+        QCOMPARE(notice.buttons.at(1).value, QStringLiteral("N"));
+    }
+
+    // A second answer for the same id while the first is in flight is not sent twice.
+    backend.confirmNotification(QStringLiteral("55123"), QStringLiteral("Y"));
+    backend.confirmNotification(QStringLiteral("55123"), QStringLiteral("Y"));
+    QTRY_COMPARE(answered.size(), 1);
+    QCOMPARE(answered.first().first().toString(), QStringLiteral("55123"));
+    QTRY_COMPARE(finished.size(), 1);
+    QCOMPARE(finished.first().first().toString(), operationKey(OperationKind::ConfirmNotification));
+    int confirms = 0;
+    QString command;
+    for (const auto &request : fixture.requestsFor(batchPath)) {
+        const auto value = request.field(QStringLiteral("cmd[notify]"));
+        if (value.startsWith(QStringLiteral("im.notify.confirm?"))) {
+            ++confirms;
+            command = value;
+        }
+    }
+    QCOMPARE(confirms, 1);
+    const QUrlQuery query(command.section(QLatin1Char('?'), 1));
+    QCOMPARE(query.queryItemValue(QStringLiteral("ID")), QStringLiteral("55123"));
+    QCOMPARE(query.queryItemValue(QStringLiteral("NOTIFY_VALUE")), QStringLiteral("Y"));
+
+    fixture.pushIm("invite", "notifyAdd", {{"id", 55200}, {"notify_module", "calendar"}, {"text", "Ещё одно"},
+        {"buttons", QJsonArray{QJsonObject{{"TITLE", "Принять"}, {"VALUE", "Y"}, {"TYPE", "accept"}},
+                               QJsonObject{{"TITLE", "Отказаться"}, {"VALUE", "N"}, {"TYPE", "cancel"}}}}});
+    QTRY_VERIFY(feed.last().first().value<QVector<Notification>>().first().id == QStringLiteral("55200"));
+    const auto pulled = feed.last().first().value<QVector<Notification>>().first();
+    QCOMPARE(pulled.buttons.size(), 2);
+    QCOMPARE(pulled.buttons.at(1).type, QStringLiteral("cancel"));
+    QCOMPARE(pulled.buttons.at(1).value, QStringLiteral("N"));
+}
+
+void TestCloudNotifications::failedConfirmKeepsButtons()
+{
+    CloudFixture fixture;
+    fixture.noticeFixture = {QJsonObject{{"id", 55123}, {"notify_module", "calendar"}, {"text", "Приглашение"},
+        {"notify_read", "N"}, {"notify_buttons", QJsonArray{
+            QJsonObject{{"TITLE", "Принять"}, {"VALUE", "Y"}}}}}};
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy feed(&backend, &Backend::notificationsLoaded);
+    QSignalSpy answered(&backend, &Backend::notificationButtonsAnswered);
+    QSignalSpy errors(&backend, &Backend::failed);
+    backend.start();
+    backend.requestNotifications();
+    QTRY_VERIFY(!feed.isEmpty());
+    QCOMPARE(feed.last().first().value<QVector<Notification>>().first().buttons.size(), 1);
+    const auto before = feed.size();
+
+    fixture.rejectNoticeBatch = true;
+    backend.confirmNotification(QStringLiteral("55123"), QStringLiteral("Y"));
+    QTRY_VERIFY(!errors.isEmpty());
+    QCOMPARE(errors.first().first().toString(), operationKey(OperationKind::ConfirmNotification));
+    QCOMPARE(answered.size(), 0);
+    QCOMPARE(feed.size(), before);
+
+    // The service state still holds the buttons: a pull-driven republish carries them.
+    fixture.pushIm(QStringLiteral("unread-again"), QStringLiteral("notifyUnread"), {{"list", QJsonArray{55123}}});
+    QTRY_VERIFY(feed.size() > before);
+    QCOMPARE(feed.last().first().value<QVector<Notification>>().first().buttons.size(), 1);
+
+    errors.clear();
+    backend.confirmNotification(QStringLiteral("55123"), QString());
+    QTRY_COMPARE(errors.size(), 1);
+}
+
+void TestCloudNotifications::confirmSuccessShapes()
+{
+    const QList<QPair<QString, bool>> shapes{{QStringLiteral("true"), true}, {QStringLiteral("{\"result_message\":[]}"), true},
+        {QStringLiteral("false"), false}, {QStringLiteral("\"ok\""), false}, {QStringLiteral("[]"), false},
+        {QStringLiteral("null"), false}};
+    for (const auto &[shape, success] : shapes) {
+        CloudFixture fixture;
+        fixture.noticeConfirmReply = shape;
+        QVERIFY(fixture.start());
+        CloudBackend backend(fixture.session(), true);
+        QSignalSpy answered(&backend, &Backend::notificationButtonsAnswered);
+        QSignalSpy errors(&backend, &Backend::failed);
+        backend.start();
+        backend.confirmNotification(QStringLiteral("55123"), QStringLiteral("Y"));
+        if (success) {
+            QTRY_COMPARE_WITH_TIMEOUT(answered.size(), 1, 3000);
+            QCOMPARE(errors.size(), 0);
+        } else {
+            QTRY_VERIFY_WITH_TIMEOUT(!errors.isEmpty(), 3000);
+            QCOMPARE(answered.size(), 0);
+        }
+    }
+}
+
+void TestCloudNotifications::concurrentConfirmsForDifferentIds()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy answered(&backend, &Backend::notificationButtonsAnswered);
+    backend.start();
+    backend.confirmNotification(QStringLiteral("55123"), QStringLiteral("Y"));
+    backend.confirmNotification(QStringLiteral("55124"), QStringLiteral("N"));
+    QTRY_COMPARE(answered.size(), 2);
+    QStringList ids;
+    for (const auto &row : answered)
+        ids.append(row.first().toString());
+    ids.sort();
+    QCOMPARE(ids, (QStringList{QStringLiteral("55123"), QStringLiteral("55124")}));
+}
+
+void TestCloudNotifications::staleHistoryPageDoesNotResurrectAnsweredButtons()
+{
+    CloudFixture fixture;
+    fixture.noticeFixture = {QJsonObject{{"id", 55123}, {"notify_module", "calendar"}, {"text", "Приглашение"},
+        {"notify_read", "N"}, {"notify_buttons", QJsonArray{QJsonObject{{"TITLE", "Принять"}, {"VALUE", "Y"}}}}}};
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy feed(&backend, &Backend::notificationsLoaded);
+    QSignalSpy answered(&backend, &Backend::notificationButtonsAnswered);
+    backend.start();
+    fixture.holdNotificationReply = QStringLiteral("im.notify.get");
+    backend.requestNotifications();
+    QTRY_VERIFY(fixture.holdNotificationReply.isEmpty());
+    backend.confirmNotification(QStringLiteral("55123"), QStringLiteral("Y"));
+    QTRY_COMPARE(answered.size(), 1);
+    fixture.releaseHeldNotificationReply();
+    QTRY_VERIFY(!feed.isEmpty());
+    const auto notices = feed.last().first().value<QVector<Notification>>();
+    QCOMPARE(notices.size(), 1);
+    QVERIFY(notices.first().buttons.isEmpty());
+}
+
 QTEST_GUILESS_MAIN(TestCloudNotifications)
+
 #include "tst_cloud_notifications.moc"

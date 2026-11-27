@@ -46,6 +46,7 @@ CloudBackend::CloudBackend(Session session, bool allowLoopback, QObject *parent)
     connect(&m_notices, &NotificationsService::notificationReadStateChanged, this, &Backend::notificationReadStateChanged);
     connect(&m_notices, &NotificationsService::notificationRemoved, this, &Backend::notificationRemoved);
     connect(&m_notices, &NotificationsService::notificationActionFinished, this, &Backend::notificationActionFinished);
+    connect(&m_notices, &NotificationsService::notificationButtonsAnswered, this, &Backend::notificationButtonsAnswered);
     connect(&m_notices, &NotificationsService::notificationSettingsLoaded, this, &Backend::notificationSettingsLoaded);
     connect(&m_notices, &NotificationsService::notificationReceived, this, &CloudBackend::notificationReceived);
     connect(&m_notices, &NotificationsService::failed, this, &Backend::failed);

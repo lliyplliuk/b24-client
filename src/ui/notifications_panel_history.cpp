@@ -97,6 +97,14 @@ void NotificationsPanel::connectNotificationHistory()
         if (m_active)
             showNotifications(false);
     });
+    connect(m_backend, &Backend::notificationButtonsAnswered, this, [this](const QString &id) {
+        for (auto *source : {&m_noticeHistory, &m_noticeSearchResults})
+            for (auto &notice : *source)
+                if (notice.id == id)
+                    notice.buttons.clear();
+        if (m_active)
+            showNotifications(false);
+    });
     connect(m_backend, &Backend::notificationActionFinished, this, [this](const QString &action) {
         if (parseOperation(action).kind == OperationKind::ReadNotifications)
             finishVisibleNoticeRead(true);

@@ -29,6 +29,8 @@ public:
     void setNoticeHandlers(std::function<void(const QModelIndex &, int)> open,
                            std::function<void(const QModelIndex &)> toggle,
                            std::function<void(const QModelIndex &, const QPoint &)> menu);
+    QVector<QRect> noticeButtonRects(const QRect &row, const QModelIndex &index, const NoticeRow &notice) const;
+    void setNoticeButtonHandler(std::function<void(const QModelIndex &, int)> handler);
     void setMessageDownloadHandler(std::function<void(const MessageFile &)> handler);
     void setMessageLinkHandler(std::function<void(const QString &)> handler);
     void setMessagePreviewSource(std::function<const QPixmap *(const QUrl &)> source);
@@ -105,6 +107,7 @@ private:
     std::function<void(const QModelIndex &, int)> m_noticeAction;
     std::function<void(const QModelIndex &)> m_noticeToggle;
     std::function<void(const QModelIndex &, const QPoint &)> m_noticeMenu;
+    std::function<void(const QModelIndex &, int)> m_noticeButton;
     std::function<void(const MessageFile &)> m_messageDownload;
     std::function<void(const QString &)> m_messageLink;
     std::function<const QPixmap *(const QUrl &)> m_messagePreview;
@@ -243,6 +246,7 @@ private:
     static QRect noticeHeaderRect(const QRect &row, const QModelIndex &index, const NoticeRow &notice);
     QRect noticeBodyRect(const QRect &row, const QModelIndex &index) const;
     QRect noticePrimaryRect(const QRect &row, const QModelIndex &index, const NoticeRow &notice) const;
+    static int noticeButtonsHeight(const NoticeRow &notice);
     QTextDocument *bodyDocument(const QModelIndex &index, int width) const;
     QRect selectableTextRect(const QModelIndex &index, const QRect &row) const;
     static int textPosition(const QTextDocument &document, const QRect &rect, const QPoint &point);

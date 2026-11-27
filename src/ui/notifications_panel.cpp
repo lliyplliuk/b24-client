@@ -103,6 +103,12 @@ NotificationsPanel::NotificationsPanel(Backend *backend, bool readOnly, Workspac
     }, [this](const QModelIndex &index, const QPoint &position) {
         showNoticeMenu(m_notifications->item(index.row()), position);
     });
+    delegate->setNoticeButtonHandler([this](const QModelIndex &index, int button) {
+        QTimer::singleShot(0, this, [this, index = QPersistentModelIndex(index), button] {
+            if (index.isValid())
+                answerNoticeButton(m_notifications->item(index.row())->data(workspace::Id).toString(), button);
+        });
+    });
     const auto noticeShortcut = [this](const QList<QKeySequence> &keys) {
         auto *action = new QAction(m_notifications);
         action->setShortcuts(keys);

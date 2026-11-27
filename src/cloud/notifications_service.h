@@ -52,6 +52,7 @@ public:
     void markNotificationsRead(const QStringList &ids);
     void markAllNotificationsRead();
     void deleteNotification(const QString &id);
+    void confirmNotification(const QString &id, const QString &value);
     void requestNotificationSettings();
     void updateNotificationSetting(const QString &name, int value);
     void observePortalNotice(const QString &command, const QJsonObject &params);
@@ -74,6 +75,7 @@ signals:
     void notificationReadStateChanged(const QStringList &ids, bool read);
     void notificationRemoved(const QString &id);
     void notificationActionFinished(const QString &operation);
+    void notificationButtonsAnswered(const QString &id);
     void notificationSettingsLoaded(const QVariantMap &settings, const QString &updated = {});
     void notificationReceived(const Notification &notification);
     void failed(const QString &operation, const QString &reason);
@@ -111,6 +113,7 @@ private:
         quint64 revision;
         bool read;
         bool removed;
+        bool answered = false; // a button was answered: a stale page must not bring the buttons back
     };
     void requestNotificationSettings(const QString &operation, const QString &updated = {}, int expected = -1,
                                      std::optional<quint64> started = {});
@@ -118,6 +121,7 @@ private:
     void notificationBatch(const QString &method, const QUrlQuery &parameters, const QString &operation,
                            std::function<void(QJsonValue)> onResult, const QString &requestKey = {});
     QVector<Notification> decodeNotifications(const QJsonArray &rows, const QJsonValue &users, quint64 requestedAt) const;
+    static KeyboardButtons decodeNoticeButtons(const QJsonValue &json);
     static NotificationCursor notificationCursor(const QJsonArray &rows);
     void publishNotificationHistoryPageState();
     void publishNotificationPage(QVector<Notification> items);

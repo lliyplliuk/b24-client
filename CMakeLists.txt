@@ -16,6 +16,8 @@ add_library(bxcore STATIC
     src/core/operations.h
     src/core/operations.cpp
     src/core/models.h
+    src/core/keyboard_buttons.h
+    src/core/keyboard_buttons.cpp
     src/core/message_markup.cpp
     src/core/worktime.h
     src/core/backend.h

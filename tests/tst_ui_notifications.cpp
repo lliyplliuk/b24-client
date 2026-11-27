@@ -1,5 +1,6 @@
 #include "pilot_fixture.h"
 #include "ui/incoming_call_banner.h"
+#include "ui/row_painter.h"
 
 using namespace bx;
 using namespace bx::test;
@@ -662,6 +663,63 @@ private slots:
         emit backend->notificationRemoved(recent.id);
         emit backend->notificationActionFinished(QStringLiteral("delete-notification"));
         QCOMPARE(rows->count(), 1);
+    }
+
+    void notificationButtonsAnswerAndHideOrRestoreOnFailure()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->demoMode = false;
+        Notification notice;
+        notice.id = QStringLiteral("55123");
+        notice.title = QStringLiteral("Приглашение");
+        notice.text = QStringLiteral("Планёрка");
+        notice.read = true;
+        notice.createdAt = QDateTime::currentDateTimeUtc();
+        KeyboardButton accept;
+        accept.title = QStringLiteral("Принять");
+        accept.value = QStringLiteral("Y");
+        KeyboardButton decline;
+        decline.title = QStringLiteral("Отказаться");
+        decline.value = QStringLiteral("N");
+        notice.buttons = {accept, decline};
+        backend->notifications = {notice};
+        MainWindow window(backend.get());
+        window.show();
+        emit backend->connectionChanged(true);
+        auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
+        auto *rows = findAccessible<QListWidget>(&window, QStringLiteral("Уведомления"));
+        QVERIFY(sections && rows);
+        sections->setCurrentRow(2);
+        QTRY_COMPARE(rows->count(), 1);
+        const auto presentation = [&] {
+            return rows->item(0)->data(workspace::NoticePresentation).value<workspace::NoticeRow>();
+        };
+        QCOMPARE(presentation().buttons.size(), 2);
+        const auto *delegate = static_cast<const workspace::RowPainter *>(rows->itemDelegate());
+        const auto clickButton = [&](int n) {
+            const auto rects = delegate->noticeButtonRects(rows->visualItemRect(rows->item(0)),
+                                                            rows->model()->index(0, 0), presentation());
+            QTest::mouseClick(rows->viewport(), Qt::LeftButton, Qt::NoModifier, rects.at(n).center());
+        };
+        clickButton(1);
+        QTRY_COMPARE(backend->noticeConfirms.size(), 1);
+        QCOMPARE(backend->noticeConfirms.first().first, QStringLiteral("55123"));
+        QCOMPARE(backend->noticeConfirms.first().second, QStringLiteral("N"));
+        QVERIFY(!presentation().buttonsEnabled);
+        clickButton(0);
+        QCoreApplication::processEvents();
+        QCOMPARE(backend->noticeConfirms.size(), 1);
+
+        emit backend->failed(operationKey(OperationKind::ConfirmNotification), QStringLiteral("Не удалось"));
+        QVERIFY(presentation().buttonsEnabled);
+        QCOMPARE(presentation().buttons.size(), 2);
+        clickButton(0);
+        QTRY_COMPARE(backend->noticeConfirms.size(), 2);
+        QCOMPARE(backend->noticeConfirms.last().second, QStringLiteral("Y"));
+
+        emit backend->notificationButtonsAnswered(notice.id);
+        emit backend->notificationActionFinished(operationKey(OperationKind::ConfirmNotification));
+        QVERIFY(presentation().buttons.isEmpty());
     }
 
     void notificationSettingsKeepPendingWriteAcrossSnapshots()

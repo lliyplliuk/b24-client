@@ -206,6 +206,12 @@ std::function<void()> RowPainter::rowActionAt(const QModelIndex &index, const QR
             return [this, index, menu] { m_noticeMenu(index, menu.bottomLeft()); };
         if (m_noticeToggle && noticeHeaderRect(row, index, notice).contains(point))
             return [this, index] { m_noticeToggle(index); };
+        if (m_noticeButton && notice.buttonsEnabled) {
+            const auto buttons = noticeButtonRects(row, index, notice);
+            for (int n = 0; n < buttons.size(); ++n)
+                if (!notice.buttons.at(n).disabled && buttons.at(n).contains(point))
+                    return [this, index, n] { m_noticeButton(index, n); };
+        }
         if (m_noticeAction && notice.expanded && noticePrimaryRect(row, index, notice).contains(point))
             return [this, index, target = notice.primaryTarget] { m_noticeAction(index, target); };
         return linkActionAt(index, row, point);

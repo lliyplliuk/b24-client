@@ -25,6 +25,7 @@ enum class OperationKind {
     Chats,
     Checklist,
     ChecklistWrite,
+    ConfirmNotification,
     CreateChat,
     CreateProject,
     CreateSubtask,

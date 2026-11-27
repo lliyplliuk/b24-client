@@ -77,6 +77,7 @@ private:
     void requestNotificationHistory();
     void updateNotificationRailBadge();
     void openNotificationTarget(const QListWidgetItem *item, int target);
+    void answerNoticeButton(const QString &id, int button);
     QListWidgetItem *noticeItem(const QString &id) const;
     void toggleNoticeDetails(QListWidgetItem *item);
     void showNoticeMenu(QListWidgetItem *item, const QPoint &position);

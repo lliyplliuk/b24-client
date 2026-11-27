@@ -458,6 +458,11 @@ QByteArray CloudFixture::reply(const Request &request) const
                     "notify_title":"Новая задача","text":"Срочное событие","date":"2026-04-01T12:00:00Z","notify_read":"N"}]}}}})";
         if (command.startsWith(QStringLiteral("im.notify.read?")))
             return R"({"result":{"result":{"notify":true}}})";
+        if (command.startsWith(QStringLiteral("im.notify.confirm?")))
+            return !noticeConfirmReply.isEmpty()
+                ? ("{\"result\":{\"result\":{\"notify\":" + noticeConfirmReply + "}}}").toUtf8()
+                : rejectNoticeBatch ? QByteArray(R"({"result":{"result":{"notify":false}}})")
+                                    : QByteArray(R"({"result":{"result":{"notify":{"result_message":["Вы приняли приглашение"]}}}})");
         if (command == QStringLiteral("im.notify.read.all"))
             return R"({"result":{"result":{"notify":{"result":true}}}})";
         if (command.startsWith(QStringLiteral("im.notify.delete?")))

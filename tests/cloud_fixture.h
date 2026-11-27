@@ -102,6 +102,7 @@ public:
     QJsonObject noticeUsersFixture;
     QHash<QString, QJsonArray> olderNoticeFixtures;
     bool rejectNoticeBatch = false;
+    QString noticeConfirmReply; // raw JSON for result.notify of im.notify.confirm; empty = object with result_message
     bool richRecentFixture = false;
     bool dismissedChatsFixture = false;
     bool liveRecentFixture = false;

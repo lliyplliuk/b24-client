@@ -50,6 +50,11 @@ int RowPainter::previewAngle() const
     return m_previewAnimation ? m_previewAnimation->angle() : 0;
 }
 
+void RowPainter::setNoticeButtonHandler(std::function<void(const QModelIndex &, int)> handler)
+{
+    m_noticeButton = std::move(handler);
+}
+
 void RowPainter::setNoticeHandlers(std::function<void(const QModelIndex &, int)> open,
                                    std::function<void(const QModelIndex &)> toggle,
                                    std::function<void(const QModelIndex &, const QPoint &)> menu)

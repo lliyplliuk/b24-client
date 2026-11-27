@@ -230,6 +230,8 @@ public:
     QVector<QStringList> noticeReadBatches;
     void markAllNotificationsRead() override { ++noticeReadAll; }
     void deleteNotification(const QString &id) override { noticeDeleteId = id; }
+    void confirmNotification(const QString &id, const QString &value) override { noticeConfirms.append({id, value}); }
+    QList<QPair<QString, QString>> noticeConfirms;
     void requestNotificationSettings() override;
     void updateNotificationSetting(const QString &name, int value) override;
 

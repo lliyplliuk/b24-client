@@ -205,6 +205,11 @@ void NotificationsService::preparePortalPullNotice(Notification &entry, const QS
     }
     decodeNotificationContent(entry, m_host.portalOrigin(), content, noticeParams, authorId, authorName,
                               {field(notification, {"notify_tag", "tag"}), field(notification, {"notify_sub_tag", "sub_tag", "subTag"})});
+    for (const auto *source : {&notification, &params}) {
+        entry.buttons = decodeNoticeButtons(source->value(QStringLiteral("buttons")));
+        if (!entry.buttons.isEmpty())
+            break;
+    }
     if (entry.text.isEmpty()) {
         entry.text = entry.title;
         prepareNotificationDisplay(entry);

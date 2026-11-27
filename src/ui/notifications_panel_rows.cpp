@@ -106,6 +106,8 @@ void NotificationsPanel::showNotifications(bool markVisible, bool preserveScroll
             row.primaryTarget = int(std::distance(notice.targets.cbegin(), primary));
         }
         row.expanded = !m_noticeExpandedId.isEmpty() && notice.id == m_noticeExpandedId;
+        row.buttons = notice.buttons;
+        row.buttonsEnabled = writable() && m_noticeAction.isEmpty();
         presentNoticeRow(item, row);
         if (notice.id == m_noticeSelectedId)
             selected = item;

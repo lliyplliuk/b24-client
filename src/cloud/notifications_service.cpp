@@ -409,6 +409,45 @@ void NotificationsService::deleteNotification(const QString &id)
     });
 }
 
+KeyboardButtons NotificationsService::decodeNoticeButtons(const QJsonValue &json)
+{
+    auto buttons = decodeKeyboardButtons(json);
+    // Portal notification keyboards carry the answer as COMMAND_PARAMS "<notifyId>|<VALUE>".
+    for (auto &button : buttons)
+        if (button.value.isEmpty() && button.command == QLatin1String("notifyConfirm"))
+            button.value = button.commandParams.section(QLatin1Char('|'), -1);
+    return buttons;
+}
+
+void NotificationsService::confirmNotification(const QString &id, const QString &value)
+{
+    const auto operation = operationKey(OperationKind::ConfirmNotification);
+    if (id.isEmpty() || numericId(id) != id || value.isEmpty())
+        return m_host.failShape(operation);
+    QUrlQuery parameters;
+    // The research accepts both ID and NOTIFY_ID for im.notify.confirm; ID matches the other im.notify.* calls here.
+    parameters.addQueryItem(QStringLiteral("ID"), id);
+    parameters.addQueryItem(QStringLiteral("NOTIFY_VALUE"), value);
+    notificationBatch(QStringLiteral("im.notify.confirm"), parameters, operation, [this, id, operation](QJsonValue result) {
+        // Success is `true` or an object (e.g. {"result_message": [...]}); the exact shape is
+        // to be confirmed by the owner's live portal check. Anything else is a failure.
+        if (result != true && !result.isObject())
+            return m_host.failShape(operation);
+        for (auto *source : {&m_notifications, &m_notificationSearchRows})
+            for (auto &item : *source)
+                if (item.id == id)
+                    item.buttons.clear();
+        updateNotificationReadState({id}, true);
+        const auto mutation = m_notificationMutations.find(id);
+        if (mutation != m_notificationMutations.end())
+            mutation->answered = true;
+        else
+            m_notificationMutations.insert(id, {++m_notificationRevision, true, false, true});
+        emit notificationButtonsAnswered(id);
+        emit notificationActionFinished(operation);
+    }, operation + QLatin1Char(':') + id);
+}
+
 void NotificationsService::handleNotificationStatePull(const QString &command, const QJsonObject &params)
 {
     const bool remove = command == QLatin1String("notifyConfirm") || command == QLatin1String("notifyDelete");
@@ -472,6 +511,11 @@ QVector<Notification> NotificationsService::decodeNotifications(const QJsonArray
                                   item.value(QStringLiteral("params")).toObject(),
                                   authorId, noticeAuthorName(authorId, users),
                                   {field(item, {"notify_tag", "tag"}), field(item, {"notify_sub_tag", "sub_tag", "subTag"})});
+        notice.buttons = decodeNoticeButtons(item.contains(QStringLiteral("notify_buttons"))
+                                                 ? item.value(QStringLiteral("notify_buttons"))
+                                                 : item.value(QStringLiteral("buttons")));
+        if (newer && version->answered)
+            notice.buttons.clear();
         notice.missedCallId = missedCallId(item.value(QStringLiteral("params")).toObject(), true);
         items.append(std::move(notice));
     }
@@ -531,9 +575,10 @@ void NotificationsService::updateNotificationReadState(const QStringList &ids, b
         if (previous != m_notificationMutations.cend()
             && (previous->removed || (started && previous->revision > *started)))
             continue;
+        const bool answered = previous != m_notificationMutations.cend() && previous->answered;
         if (m_notificationMutations.size() >= 256 && !m_notificationMutations.contains(id))
             m_notificationMutations.erase(m_notificationMutations.begin());
-        m_notificationMutations.insert(id, {revision, read, false});
+        m_notificationMutations.insert(id, {revision, read, false, answered});
         changed.append(id);
     }
     if (changed.isEmpty())

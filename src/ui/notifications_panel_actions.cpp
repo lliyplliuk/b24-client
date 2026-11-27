@@ -73,8 +73,32 @@ void NotificationsPanel::connectNoticeActions()
     });
 }
 
+void NotificationsPanel::answerNoticeButton(const QString &id, int button)
+{
+    const auto *item = noticeItem(id);
+    if (!m_active || !item || !writable() || !m_noticeAction.isEmpty())
+        return;
+    const auto buttons = item->data(workspace::NoticePresentation).value<workspace::NoticeRow>().buttons;
+    if (button < 0 || button >= buttons.size() || buttons.at(button).disabled)
+        return;
+    m_noticeAction = operationKey(OperationKind::ConfirmNotification);
+    emit statusChanged(QStringLiteral("Отправляем ответ…"), true);
+    updateNotificationActions();
+    m_backend->confirmNotification(id, buttons.at(button).value);
+}
+
 void NotificationsPanel::updateNotificationActions()
 {
+    const bool buttonsEnabled = writable() && m_noticeAction.isEmpty();
+    for (int n = 0; n < m_notifications->count(); ++n) {
+        auto *row = m_notifications->item(n);
+        auto notice = row->data(workspace::NoticePresentation).value<workspace::NoticeRow>();
+        if (!notice.buttons.isEmpty() && notice.buttonsEnabled != buttonsEnabled) {
+            notice.buttonsEnabled = buttonsEnabled;
+            row->setData(workspace::NoticePresentation, QVariant::fromValue(notice));
+            m_notifications->viewport()->update();
+        }
+    }
     scheduleOlderNotifications();
     const bool canWrite = writable() && m_noticeAction.isEmpty();
     const auto *row = m_notifications->currentItem();
@@ -134,6 +158,11 @@ void NotificationsPanel::showNoticeMenu(QListWidgetItem *item, const QPoint &pos
             if (m_active && noticeItem(id))
                 emit linkRequested(href, m_notifications);
         });
+    }
+    for (int n = 0; n < notice.buttons.size(); ++n) {
+        auto *action = menu->addAction(notice.buttons.at(n).title);
+        action->setEnabled(notice.buttonsEnabled && !notice.buttons.at(n).disabled);
+        connect(action, &QAction::triggered, menu, [this, id, n] { answerNoticeButton(id, n); });
     }
     if (!menu->isEmpty())
         menu->addSeparator();

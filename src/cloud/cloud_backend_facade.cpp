@@ -331,6 +331,11 @@ void CloudBackend::deleteNotification(const QString &id)
     m_notices.deleteNotification(id);
 }
 
+void CloudBackend::confirmNotification(const QString &id, const QString &value)
+{
+    m_notices.confirmNotification(id, value);
+}
+
 void CloudBackend::handleTaskPull(const QJsonObject &fields, const QString &groupId, const QString &taskId, bool invalidatePreview)
 {
     m_projects.handleTaskPull(fields, groupId, taskId, groupDialogChatId(m_timeline.taskDialog(taskId)));

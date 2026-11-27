@@ -39,6 +39,7 @@ constexpr OperationSpec operations[] = {
     {OperationKind::Chats, QLatin1String("chats"), 0, RequestPolicy::Required},
     {OperationKind::Checklist, QLatin1String("checklist:"), 1, RequestPolicy::Required},
     {OperationKind::ChecklistWrite, QLatin1String("checklist-write:"), 1, RequestPolicy::Required},
+    {OperationKind::ConfirmNotification, QLatin1String("confirm-notification"), 0, RequestPolicy::Required},
     {OperationKind::CreateChat, QLatin1String("create-chat"), 0, RequestPolicy::AccountScoped},
     {OperationKind::CreateProject, QLatin1String("create-project"), 0, RequestPolicy::NotifyAccountChange},
     {OperationKind::CreateSubtask, QLatin1String("create-subtask:"), 1, RequestPolicy::AccountScoped},

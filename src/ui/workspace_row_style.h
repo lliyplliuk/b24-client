@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/keyboard_buttons.h"
+
 #include <QColor>
 #include <QFont>
 #include <QMetaType>
@@ -65,6 +67,8 @@ struct NoticeRow {
     QString primaryLabel;
     int primaryTarget = -1;
     bool expanded = false;
+    KeyboardButtons buttons;
+    bool buttonsEnabled = true;
 };
 
 inline const QString UnreadMessages = QStringLiteral("Непрочитанные сообщения");

@@ -58,6 +58,28 @@ QRect RowPainter::noticeHeaderRect(const QRect &row, const QModelIndex &index, c
     return QRect(r.topLeft(), QSize(r.width(), height));
 }
 
+int RowPainter::noticeButtonsHeight(const NoticeRow &notice)
+{
+    return notice.buttons.isEmpty() ? 0 : 36;
+}
+
+QVector<QRect> RowPainter::noticeButtonRects(const QRect &row, const QModelIndex &index, const NoticeRow &notice) const
+{
+    QVector<QRect> rects;
+    if (notice.buttons.isEmpty())
+        return rects;
+    const auto header = noticeHeaderRect(row, index, notice);
+    const QFontMetrics font(rowFont(ui::secondaryTextPixels, true));
+    const int right = header.right() - 8;
+    int x = header.left() + 25;
+    for (const auto &button : notice.buttons) {
+        const int width = qMin(font.horizontalAdvance(button.title) + 28, qMax(40, right - x));
+        rects.append(QRect(x, header.bottom() + 5, width, 28));
+        x += width + 8;
+    }
+    return rects;
+}
+
 QRect RowPainter::noticeBodyRect(const QRect &row, const QModelIndex &index) const
 {
     const auto notice = index.data(NoticePresentation).value<NoticeRow>();
@@ -66,7 +88,7 @@ QRect RowPainter::noticeBodyRect(const QRect &row, const QModelIndex &index) con
     const auto detail = index.data(Detail).toString();
     const int height = detail.isEmpty() ? 0 : bodyHeight(index, detail, width);
     const auto action = noticePrimaryRect(row, index, notice);
-    const int top = action.isEmpty() ? header.bottom() + 5 : action.bottom() + 9;
+    const int top = action.isEmpty() ? header.bottom() + 5 + noticeButtonsHeight(notice) : action.bottom() + 9;
     return QRect(header.left() + 25, top, width, height);
 }
 
@@ -77,7 +99,7 @@ QRect RowPainter::noticePrimaryRect(const QRect &row, const QModelIndex &index, 
     const auto header = noticeHeaderRect(row, index, notice);
     const QFontMetrics font(rowFont(ui::secondaryTextPixels, true));
     const int width = qMin(noticeTextWidth(header, false), font.horizontalAdvance(notice.primaryLabel) + 22);
-    return QRect(header.left() + 25, header.bottom() + 5, width, 28);
+    return QRect(header.left() + 25, header.bottom() + 5 + noticeButtonsHeight(notice), width, 28);
 }
 
 QSize NoticeRowPainter::sizeHint(int width, const QModelIndex &index) const
@@ -86,10 +108,10 @@ QSize NoticeRowPainter::sizeHint(int width, const QModelIndex &index) const
     const auto notice = index.data(NoticePresentation).value<NoticeRow>();
     const auto header = rows.noticeHeaderRect(row, index, notice);
     if (!notice.expanded)
-        return QSize(0, header.bottom() + RowPainter::noticeGap + 1);
+        return QSize(0, header.bottom() + RowPainter::noticeButtonsHeight(notice) + RowPainter::noticeGap + 1);
     const auto action = rows.noticePrimaryRect(row, index, notice);
     const int bodyBottom = rows.noticeBodyRect(row, index).bottom() + rows.linkPreviewHeight(index);
-    const int bottom = qMax(qMax(header.bottom(), bodyBottom), action.bottom());
+    const int bottom = qMax(qMax(header.bottom() + RowPainter::noticeButtonsHeight(notice), bodyBottom), action.bottom());
     return QSize(0, bottom + RowPainter::noticeGap + 9);
 }
 
@@ -139,6 +161,22 @@ void NoticeRowPainter::paintNotice(QPainter &p, const QStyleOptionViewItem &opti
                  titled ? ConversationMetaInk : Ink);
             y += 19;
         }
+    }
+    const auto buttonRects = rows.noticeButtonRects(option.rect, index, notice);
+    for (int n = 0; n < buttonRects.size(); ++n) {
+        const auto &button = notice.buttons.at(n);
+        const bool active = notice.buttonsEnabled && !button.disabled;
+        const QColor custom(button.background);
+        const bool filled = custom.isValid();
+        QColor background = filled ? custom : QColor("#f5faf7");
+        QColor ink = filled ? QColor(button.foreground).isValid() ? QColor(button.foreground) : QColor("#ffffff") : Accent;
+        if (!active) {
+            background = QColor("#eef1f1");
+            ink = ConversationMetaInk;
+        }
+        fill(p, buttonRects.at(n), background, filled && active ? background : QColor("#b4cdc6"), 6);
+        line(p, buttonRects.at(n).adjusted(8, 0, -8, 0), button.title, ui::secondaryTextPixels, ink, true,
+             Qt::AlignCenter);
     }
     if (!notice.expanded)
         return;

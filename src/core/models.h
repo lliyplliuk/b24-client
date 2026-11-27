@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/keyboard_buttons.h"
+
 #include <QDateTime>
 #include <QMetaType>
 #include <QSet>
@@ -324,6 +326,7 @@ struct Notification {
     QString displayTitle{};
     QString excerpt{};
     QString missedCallId{};
+    KeyboardButtons buttons{};
 };
 
 } // namespace bx
