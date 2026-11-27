@@ -115,6 +115,7 @@ private slots:
     void parsesExplicitObjectLinksWithoutHtmlRendering();
     void rejectsUnsafeAndAmbiguousLinks();
     void normalizesNotificationPresentation();
+    void recognizesTaskWithoutPortalLink();
     void preservesPortalTextWhenPreparingExcerpts();
     void verifiedPullScope();
     void loadsRemoteContextAndPersonAfterScopeChecks();
@@ -198,6 +199,34 @@ void TestCloudNotificationLinks::preservesPortalTextWhenPreparingExcerpts()
     QCOMPARE(notice.displayTitle, QStringLiteral("Привет & мир!"));
     QCOMPARE(notice.text, QStringLiteral("/me ответил &amp;"));
     QCOMPARE(notice.excerpt, QStringLiteral("ответил &amp;"));
+}
+
+void TestCloudNotificationLinks::recognizesTaskWithoutPortalLink()
+{
+    const QUrl portal(QStringLiteral("https://tenant.bitrix24.ru"));
+    const auto text = QStringLiteral("Создал задачу [#123997] Название (в проекте Проект)");
+    const auto build = [&](const QString &module, const QJsonObject &params, const QStringList &tags, const QString &body) {
+        Notification notice;
+        notice.type = module;
+        decodeNotificationContent(notice, portal, body, params, {}, {}, tags);
+        return notice;
+    };
+    auto notice = build(QStringLiteral("tasks"), {}, {}, text);
+    QCOMPARE(notice.targets.size(), 1);
+    QCOMPARE(notice.targets.first().kind, NotificationTargetKind::Task);
+    QCOMPARE(notice.targets.first().id, QStringLiteral("123997"));
+
+    notice = build(QStringLiteral("tasks"), {}, {QStringLiteral("TASKS|TASK|123997|1")}, QStringLiteral("Без номера"));
+    QCOMPARE(notice.targets.size(), 1);
+    QCOMPARE(notice.targets.first().id, QStringLiteral("123997"));
+
+    notice = build(QStringLiteral("tasks"), {{"TASK_ID", 123997}, {"GROUP_ID", "7"}}, {}, QStringLiteral("Без номера"));
+    QCOMPARE(notice.targets.size(), 1);
+    QCOMPARE(notice.targets.first().id, QStringLiteral("123997"));
+    QCOMPARE(notice.targets.first().projectId, QStringLiteral("7"));
+
+    notice = build(QStringLiteral("im"), {}, {}, text);
+    QVERIFY(notice.targets.isEmpty());
 }
 
 void TestCloudNotificationLinks::normalizesNotificationPresentation()

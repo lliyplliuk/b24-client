@@ -470,7 +470,8 @@ QVector<Notification> NotificationsService::decodeNotifications(const QJsonArray
         const auto authorId = noticeAuthorId(item);
         decodeNotificationContent(notice, m_host.portalOrigin(), field(item, {"text"}),
                                   item.value(QStringLiteral("params")).toObject(),
-                                  authorId, noticeAuthorName(authorId, users));
+                                  authorId, noticeAuthorName(authorId, users),
+                                  {field(item, {"notify_tag", "tag"}), field(item, {"notify_sub_tag", "sub_tag", "subTag"})});
         notice.missedCallId = missedCallId(item.value(QStringLiteral("params")).toObject(), true);
         items.append(std::move(notice));
     }

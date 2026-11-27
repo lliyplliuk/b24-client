@@ -203,7 +203,8 @@ void NotificationsService::preparePortalPullNotice(Notification &entry, const QS
         if (!authorName.isEmpty())
             break;
     }
-    decodeNotificationContent(entry, m_host.portalOrigin(), content, noticeParams, authorId, authorName);
+    decodeNotificationContent(entry, m_host.portalOrigin(), content, noticeParams, authorId, authorName,
+                              {field(notification, {"notify_tag", "tag"}), field(notification, {"notify_sub_tag", "sub_tag", "subTag"})});
     if (entry.text.isEmpty()) {
         entry.text = entry.title;
         prepareNotificationDisplay(entry);

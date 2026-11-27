@@ -207,6 +207,48 @@ QString noticeLineMarkup(const QUrl &portal, const QString &source, const QStrin
     return parts.join(QLatin1Char(' '));
 }
 
+QString taskIdFromTag(const QString &tag)
+{
+    static const QRegularExpression pattern(QStringLiteral("(?:\\A|\\|)TASKS?\\|(?:TASK|COMMENT|ADD|UPDATE|STATUS|[A-Z_]+)\\|([0-9]+)(?:\\||\\z)"),
+                                           QRegularExpression::CaseInsensitiveOption);
+    return portalTaskIdentifier(pattern.match(tag.left(256)).captured(1));
+}
+
+// The tasks module may announce a task without a portal link: structured ids first, then "[#123]" in the text.
+std::optional<NotificationTarget> structuredTaskTarget(const QJsonObject &params, const QStringList &tags,
+                                                       const QStringList &texts)
+{
+    const auto component = params.value(QStringLiteral("COMPONENT_PARAMS")).toObject();
+    QString taskId;
+    for (const auto &source : {params, component}) {
+        for (const auto *key : {"TASK_ID", "taskId", "task_id"}) {
+            taskId = portalTaskIdentifier(cloud_rows::string(source.value(QLatin1String(key))));
+            if (!taskId.isEmpty())
+                break;
+        }
+        if (!taskId.isEmpty())
+            break;
+    }
+    for (auto it = tags.cbegin(); taskId.isEmpty() && it != tags.cend(); ++it)
+        taskId = taskIdFromTag(*it);
+    static const QRegularExpression bracketed(QStringLiteral(R"(\[#([0-9]{1,19})\])"));
+    for (auto it = texts.cbegin(); taskId.isEmpty() && it != texts.cend(); ++it)
+        taskId = portalTaskIdentifier(bracketed.match(it->left(maxMarkup)).captured(1));
+    if (taskId.isEmpty())
+        return std::nullopt;
+    QString projectId;
+    for (const auto &source : {params, component}) {
+        for (const auto *key : {"GROUP_ID", "groupId", "group_id"}) {
+            projectId = portalTaskIdentifier(cloud_rows::string(source.value(QLatin1String(key))));
+            if (!projectId.isEmpty())
+                break;
+        }
+        if (!projectId.isEmpty())
+            break;
+    }
+    return NotificationTarget{NotificationTargetKind::Task, taskId, {}, projectId, QStringLiteral("Задача")};
+}
+
 } // namespace
 
 std::optional<NotificationTarget> portalLinkTarget(const QUrl &portal, const QUrl &supplied)
@@ -307,7 +349,8 @@ void prepareNotificationDisplay(Notification &notice)
 }
 
 void decodeNotificationContent(Notification &notification, const QUrl &portal, const QString &text,
-                               const QJsonObject &params, const QString &authorId, const QString &authorName)
+                               const QJsonObject &params, const QString &authorId, const QString &authorName,
+                               const QStringList &tags)
 {
     const auto component = params.value(QStringLiteral("COMPONENT_PARAMS")).toObject();
     const auto userId = portalTaskIdentifier(authorId);
@@ -375,6 +418,18 @@ void decodeNotificationContent(Notification &notification, const QUrl &portal, c
             return sameObject(existing, target);
         }))
             notification.targets.append(target);
+    }
+    if (notification.type == QLatin1String("tasks")
+        && std::none_of(notification.targets.cbegin(), notification.targets.cend(), [](const auto &target) {
+            return target.kind == NotificationTargetKind::Task;
+        })) {
+        if (auto task = structuredTaskTarget(params, tags, {text, component.value(QStringLiteral("SUBJECT")).toString()});
+            task && notification.targets.size() < maxTargets) {
+            const bool known = std::any_of(notification.targets.cbegin(), notification.targets.cend(),
+                [&task](const auto &existing) { return sameObject(existing, *task); });
+            if (!known)
+                notification.targets.prepend(std::move(*task));
+        }
     }
     if (notification.type == QLatin1String("tasks") &&
         (notification.title.isEmpty() || notification.title == QStringLiteral("Уведомление Битрикс24"))) {

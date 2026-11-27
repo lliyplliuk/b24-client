@@ -71,7 +71,8 @@ std::optional<NotificationTarget> portalLinkTarget(const QUrl &portal, const QUr
 std::optional<NotificationTarget> portalLinkPreviewTarget(const QUrl &portal, const QUrl &url);
 QString notificationDisplayText(const QString &notificationMarkup);
 void decodeNotificationContent(Notification &notification, const QUrl &portal, const QString &text,
-                               const QJsonObject &params, const QString &authorId = {}, const QString &authorName = {});
+                               const QJsonObject &params, const QString &authorId = {}, const QString &authorName = {},
+                               const QStringList &tags = {});
 inline bool isLocalNotificationId(const QString &id)
 {
     if (id.startsWith(QLatin1String("message:"))) {
