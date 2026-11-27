@@ -1,4 +1,5 @@
 #include "cloud_fixture.h"
+#include "core/calendar/calendar_api.h"
 #include "core/tunables.h"
 
 #include <QJsonDocument>
@@ -50,6 +51,7 @@ private slots:
     void advancesNotificationCursorAcrossTypesAndStopsOnRepeat();
     void searchesAndMutatesNotificationsOverTheSession();
     void decodesNotificationButtonsAndConfirmsThem();
+    void answeringACalendarNoticeMakesTheCalendarReadAgain();
     void failedConfirmKeepsButtons();
     void confirmSuccessShapes();
     void concurrentConfirmsForDifferentIds();
@@ -1420,6 +1422,40 @@ void TestCloudNotifications::desktopBannersCatchUpFromHistory()
     load();
     QCOMPARE(banners.size(), 3);
     QVERIFY(fixture.requestsFor(QStringLiteral("im.v2.Chat.Message.read")).isEmpty());
+}
+
+void TestCloudNotifications::answeringACalendarNoticeMakesTheCalendarReadAgain()
+{
+    CloudFixture fixture;
+    const auto keyboard = [](const char *id) {
+        return QJsonArray{
+            QJsonObject{{"COMMAND", "notifyConfirm"}, {"COMMAND_PARAMS", QString::fromLatin1(id) + QStringLiteral("|Y")}, {"TEXT", "Принять"}},
+            QJsonObject{{"COMMAND", "notifyConfirm"}, {"COMMAND_PARAMS", QString::fromLatin1(id) + QStringLiteral("|N")}, {"TEXT", "Отказаться"}}};
+    };
+    fixture.noticeFixture = {
+        QJsonObject{{"id", 55123}, {"notify_module", "calendar"}, {"notify_type", 1}, {"text", "Приглашение"},
+                    {"notify_read", "N"}, {"notify_buttons", keyboard("55123")}},
+        QJsonObject{{"id", 55124}, {"notify_module", "tasks"}, {"notify_type", 1}, {"text", "Задача"},
+                    {"notify_read", "N"}, {"notify_buttons", keyboard("55124")}}};
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    auto *calendar = backend.domains().get<CalendarApi>();
+    QVERIFY(calendar);
+    QSignalSpy feed(&backend, &Backend::notificationsLoaded);
+    QSignalSpy answered(&backend, &Backend::notificationButtonsAnswered);
+    QSignalSpy changed(calendar, &CalendarApi::eventsChanged);
+    backend.start();
+    backend.requestNotifications();
+    QTRY_VERIFY(!feed.isEmpty());
+
+    // The answer is the notification's own; the calendar only reads its events and counter again.
+    backend.confirmNotification(QStringLiteral("55123"), QStringLiteral("Y"));
+    QTRY_COMPARE(answered.size(), 1);
+    QCOMPARE(changed.size(), 1);
+    // A notification of another module leaves the calendar alone.
+    backend.confirmNotification(QStringLiteral("55124"), QStringLiteral("Y"));
+    QTRY_COMPARE(answered.size(), 2);
+    QCOMPARE(changed.size(), 1);
 }
 
 void TestCloudNotifications::decodesNotificationButtonsAndConfirmsThem()

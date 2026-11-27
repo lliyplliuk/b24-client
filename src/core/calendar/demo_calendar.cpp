@@ -3,6 +3,7 @@
 #include "core/calendar/calendar_refusal.h"
 
 #include <QRegularExpression>
+#include <QSet>
 #include <QTimeZone>
 #include <QTimer>
 
@@ -464,6 +465,7 @@ QString DemoCalendar::finish(CalendarAction action, const std::function<QString(
         if (!removed.isEmpty())
             emit eventsRemoved(removed);
         emit eventsChanged();
+        publishInvitations();
         emit actionFinished(request, action);
     });
     return request;
@@ -484,9 +486,70 @@ QString DemoCalendar::finishCalendars(CalendarAction action, const std::function
         if (withEvents)
             emit eventsChanged();
         emit calendarsChanged();
+        publishInvitations();
         emit actionFinished(request, action);
     });
     return request;
+}
+
+int DemoCalendar::countInvitations() const
+{
+    // The portal counts events, not occurrences: a series is one invitation.
+    QSet<QString> series;
+    for (const auto &event : m_events)
+        if (event.isInvitation())
+            series.insert(event.seriesId());
+    return int(series.size());
+}
+
+void DemoCalendar::publishInvitations()
+{
+    const int count = countInvitations();
+    if (count == m_invitations)
+        return;
+    m_invitations = count;
+    emit invitationCountChanged(count);
+}
+
+void DemoCalendar::requestInvitationCount()
+{
+    QTimer::singleShot(0, this, [this] { publishInvitations(); });
+}
+
+void DemoCalendar::simulateIncomingChange(const QString &eventId, const QString &title)
+{
+    bool changed = false;
+    for (auto &event : m_events) {
+        if (event.id != eventId)
+            continue;
+        event.name = title;
+        changed = true;
+    }
+    if (changed)
+        emit eventsChanged();
+}
+
+void DemoCalendar::simulateIncomingInvitation(const QString &title, const QDateTime &start, const QDateTime &end)
+{
+    const auto host = std::find_if(m_people.begin(), m_people.end(), [&](const Person &p) { return p.id != m_me; });
+    if (host == m_people.end())
+        return;
+    CalendarEvent event;
+    event.id = nextEventId();
+    event.parentId = nextEventId();
+    event.sectionId = m_calendars.isEmpty() ? QString() : m_calendars.first().id;
+    event.name = title;
+    event.start = start;
+    event.end = end;
+    event.isMeeting = true;
+    event.organizerId = host->id;
+    event.attendees = {attendee(*host, AttendeeStatus::Host), attendee(Person{m_me, {}, {}, {}}, AttendeeStatus::Pending)};
+    event.attendeeCodes = {QStringLiteral("U") + host->id, QStringLiteral("U") + m_me};
+    event.myStatus = AttendeeStatus::Pending;
+    event.canEdit = false;
+    m_events.append(event);
+    emit eventsChanged();
+    publishInvitations();
 }
 
 QString DemoCalendar::nextEventId()

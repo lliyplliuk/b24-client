@@ -47,6 +47,12 @@ CalendarSection::CalendarSection(const SectionContext &context)
     connect(m_panel, &CalendarPanel::viewModeChanged, this, &CalendarSection::saveView);
     connect(m_panel, &CalendarPanel::eventOpenRequested, this, &CalendarSection::openEvent);
     connect(m_panel, &CalendarPanel::eventCreateRequested, this, &CalendarSection::createEvent);
+    connect(m_api, &CalendarApi::invitationCountChanged, this, [this](int count) {
+        if (count == m_invitations)
+            return;
+        m_invitations = count;
+        emit railStateChanged();
+    });
 }
 
 QWidget *CalendarSection::widget() const
@@ -82,6 +88,26 @@ void CalendarSection::resetAccount(bool)
     m_forms.clear();
     m_panel->resetAccount();
     restoreView();
+    // The badge of the previous account clears at once; the new account's count comes with the next
+    // invitationCountChanged.
+    if (m_invitations != 0) {
+        m_invitations = 0;
+        emit railStateChanged();
+    }
+}
+
+void CalendarSection::started()
+{
+    m_api->requestInvitationCount();
+}
+
+SectionRailState CalendarSection::railState() const
+{
+    SectionRailState state;
+    state.unreadCount = m_invitations;
+    if (m_invitations > 0)
+        state.detail = QStringLiteral("Приглашений без ответа · %1").arg(m_invitations);
+    return state;
 }
 
 bool CalendarSection::handleFailure(SectionFailure &)

@@ -20,6 +20,14 @@ QString CalendarApi::failLater(CalendarAction action, const QString &detail)
     return request;
 }
 
+void CalendarApi::requestInvitationCount() {}
+
+void CalendarApi::invitationAnsweredElsewhere()
+{
+    requestInvitationCount();
+    emit eventsChanged();
+}
+
 QString CalendarApi::createCalendar(const QString &, const QString &)
 {
     return failLater(CalendarAction::CreateCalendar, QStringLiteral("Создание календарей не поддерживается"));

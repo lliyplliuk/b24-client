@@ -168,6 +168,50 @@ private slots:
             QCOMPARE(event.myStatus, AttendeeStatus::Declined);
     }
 
+    void invitationCountFollowsAnswersAndIncomingInvitations()
+    {
+        DemoCalendar calendar(kToday, kPeople);
+        QSignalSpy counted(&calendar, &CalendarApi::invitationCountChanged);
+        calendar.requestInvitationCount();
+        QVERIFY(counted.wait(1000));
+        const int initial = counted.last().first().toInt();
+        QVERIFY(initial > 0);
+        QCOMPARE(calendar.invitationCount(), initial);
+
+        // An answer takes the invitation out of the count.
+        const auto events = load(calendar, kWeek);
+        const auto invitation = *std::find_if(events.begin(), events.end(),
+                                              [](const CalendarEvent &e) { return e.isInvitation(); });
+        QSignalSpy done(&calendar, &CalendarApi::actionFinished);
+        const auto request = calendar.respondToInvitation(invitation, AttendeeStatus::Accepted, RecurrenceScope::All);
+        QVERIFY(finished(done, request, CalendarAction::RespondToInvitation));
+        QCOMPARE(calendar.invitationCount(), initial - 1);
+        QCOMPARE(counted.last().first().toInt(), initial - 1);
+
+        // A new invitation arrives without any action of the user.
+        QSignalSpy changed(&calendar, &CalendarApi::eventsChanged);
+        const auto start = QDateTime(kToday.addDays(1), QTime(16, 0));
+        calendar.simulateIncomingInvitation(QStringLiteral("Новая встреча"), start, start.addSecs(1800));
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(calendar.invitationCount(), initial);
+    }
+
+    void incomingChangeRenamesTheEventAndSignals()
+    {
+        DemoCalendar calendar(kToday, kPeople);
+        const auto events = load(calendar, kWeek);
+        const auto event = events.first();
+        QSignalSpy changed(&calendar, &CalendarApi::eventsChanged);
+        calendar.simulateIncomingChange(QStringLiteral("no-such-id"), QStringLiteral("x"));
+        QCOMPARE(changed.size(), 0);
+        calendar.simulateIncomingChange(event.id, QStringLiteral("Перенесено коллегой"));
+        QCOMPARE(changed.size(), 1);
+        const auto reread = load(calendar, kWeek);
+        QVERIFY(std::any_of(reread.begin(), reread.end(), [&](const CalendarEvent &e) {
+            return e.id == event.id && e.name == QStringLiteral("Перенесено коллегой");
+        }));
+    }
+
     void createdEventAppearsWithNewId()
     {
         DemoCalendar calendar(kToday, kPeople);

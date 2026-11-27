@@ -68,6 +68,12 @@ CloudBackend::CloudBackend(Session session, bool allowLoopback, QObject *parent)
     connect(&m_notices, &NotificationsService::notificationRemoved, this, &Backend::notificationRemoved);
     connect(&m_notices, &NotificationsService::notificationActionFinished, this, &Backend::notificationActionFinished);
     connect(&m_notices, &NotificationsService::notificationButtonsAnswered, this, &Backend::notificationButtonsAnswered);
+    // The answer itself is the notification's (im.notify.confirm); the calendar only reads its counter and events again.
+    connect(&m_notices, &NotificationsService::notificationConfirmed, this, [this](const QString &module) {
+        if (module == QLatin1String("calendar"))
+            if (auto *calendar = domains().get<CalendarApi>())
+                calendar->invitationAnsweredElsewhere();
+    });
     connect(&m_notices, &NotificationsService::notificationSettingsLoaded, this, &Backend::notificationSettingsLoaded);
     connect(&m_notices, &NotificationsService::sendByEnterChanged, this, &Backend::portalSendByEnterChanged);
     connect(&m_notices, &NotificationsService::notificationReceived, this, &CloudBackend::notificationReceived);

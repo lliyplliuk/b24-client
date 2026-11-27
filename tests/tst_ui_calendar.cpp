@@ -71,7 +71,9 @@ public:
     QString setCalendarVisible(const QString &, bool) override { return nextRequestId(); }
     QString trackUserCalendars(const QString &) override { return nextRequestId(); }
     QString untrackCalendar(const QString &) override { return nextRequestId(); }
+    void requestInvitationCount() override { ++invitationRequests; }
 
+    int invitationRequests = 0;
     QStringList calendarRequests;
     QStringList eventRequests;
     QVector<CalendarRange> ranges;
@@ -389,6 +391,112 @@ private slots:
         second->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
         QCOMPARE(opened.size(), 1);
         QCOMPARE(opened.first().first().value<CalendarEvent>().id, QStringLiteral("3"));
+    }
+
+    void railBadgeFollowsTheInvitationCountAndClearsWithTheAccount()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        StubCalendar api;
+        backend->domains().add(&api);
+        ui::CalendarSection section(ui::SectionContext{backend.get(), false, nullptr, nullptr});
+        QCOMPARE(section.railState().unreadCount, qint64(0));
+        QVERIFY(section.railState().detail.isEmpty());
+        QSignalSpy railChanged(&section, &ui::Section::railStateChanged);
+
+        // The count is asked for at start, and every answer moves the badge.
+        section.started();
+        QCOMPARE(api.invitationRequests, 1);
+        emit api.invitationCountChanged(3);
+        QCOMPARE(section.railState().unreadCount, qint64(3));
+        QVERIFY(section.railState().detail.contains(QStringLiteral("3")));
+        QCOMPARE(railChanged.size(), 1);
+        emit api.invitationCountChanged(3); // the same count: nothing to repaint
+        QCOMPARE(railChanged.size(), 1);
+        emit api.invitationCountChanged(2); // an answer to an invitation
+        QCOMPARE(section.railState().unreadCount, qint64(2));
+        QCOMPARE(railChanged.size(), 2);
+
+        // Another account: the old badge goes at once.
+        section.resetAccount(true);
+        QCOMPARE(section.railState().unreadCount, qint64(0));
+        QVERIFY(section.railState().detail.isEmpty());
+        QCOMPARE(railChanged.size(), 3);
+    }
+
+    void railBadgeOfTheDemoCalendarFollowsAnswersAndIncomingInvitations()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        const QVector<Person> people{{QStringLiteral("1"), QStringLiteral("Вы"), {}, {}},
+                                     {QStringLiteral("2"), QStringLiteral("Ирина"), {}, {}}};
+        DemoCalendar api(kThursday, people);
+        backend->domains().add(&api);
+        ui::CalendarSection section(ui::SectionContext{backend.get(), false, nullptr, nullptr});
+        section.started();
+        QTRY_VERIFY(section.railState().unreadCount > 0);
+        const auto before = section.railState().unreadCount;
+        const auto start = QDateTime(kThursday.addDays(2), QTime(15, 0));
+        api.simulateIncomingInvitation(QStringLiteral("Новая встреча"), start, start.addSecs(1800));
+        QCOMPARE(section.railState().unreadCount, before + 1);
+    }
+
+    void listKeepsItsPlaceWhenAPullChangeRereadsIt()
+    {
+        StubCalendar api;
+        ui::CalendarPanel panel(&api, testCulture(), nullptr, fixedClock());
+        panel.resize(1000, 300);
+        panel.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&panel));
+        panel.setViewMode(ui::CalendarViewMode::List);
+        panel.reload();
+        const auto build = [](const QString &suffix) {
+            QVector<CalendarEvent> events;
+            for (int day = 0; day < 30; ++day)
+                events.append(occurrence(QString::number(day), QStringLiteral("Событие %1%2").arg(day).arg(suffix),
+                                         QDate(2026, 11, 1).addDays(day), QTime(10, 0), 30));
+            return events;
+        };
+        emit api.eventsLoaded(api.eventRequests.last(), api.ranges.last(), build({}));
+        auto *agenda = panel.agenda();
+        agenda->scrollToDay(QDate(2026, 11, 2));
+        QCOMPARE(agenda->topDay(), QDate(2026, 11, 2));
+
+        // Someone else changed an event: the same days are read again, with no action of the user.
+        const int reads = api.eventRequests.size();
+        const auto range = api.ranges.last();
+        emit api.eventsChanged();
+        QCOMPARE(api.eventRequests.size(), reads + 1);
+        QCOMPARE(api.ranges.last().from, range.from);
+        QCOMPARE(api.ranges.last().to, range.to);
+        emit api.eventsLoaded(api.eventRequests.last(), api.ranges.last(), build(QStringLiteral(" (изм.)")));
+        QCOMPARE(agenda->topDay(), QDate(2026, 11, 2)); // the place is kept
+        QCOMPARE(panel.events().size(), 30);
+        QCOMPARE(panel.events().at(2).name, QStringLiteral("Событие 2 (изм.)"));
+    }
+
+    void weekGridRereadsOnPullChangeAndKeepsTheKeyboardOnItsEvent()
+    {
+        StubCalendar api;
+        ui::CalendarPanel panel(&api, testCulture(), nullptr, fixedClock());
+        panel.resize(1000, 700);
+        panel.show();
+        panel.reload();
+        const auto planning = occurrence("1", "Планёрка", kThursday, QTime(10, 0), 60);
+        const auto review = occurrence("2", "Ревью", kThursday, QTime(14, 0), 60);
+        emit api.eventsLoaded(api.eventRequests.last(), api.ranges.last(), {planning, review});
+        auto *grid = panel.grid();
+        grid->setFocus();
+        QTest::keyClick(grid, Qt::Key_Down);
+        const auto current = grid->currentKey();
+        QVERIFY(!current.isEmpty());
+
+        const int reads = api.eventRequests.size();
+        emit api.eventsChanged();
+        QCOMPARE(api.eventRequests.size(), reads + 1);
+        auto moved = planning;
+        moved.name = QStringLiteral("Планёрка (перенос)");
+        emit api.eventsLoaded(api.eventRequests.last(), api.ranges.last(), {moved, review});
+        QCOMPARE(panel.events().first().name, QStringLiteral("Планёрка (перенос)"));
+        QCOMPARE(grid->currentKey(), current); // the keyboard stays on the same event
     }
 
     void minuteTimerRunsOnlyInAVisibleWindow()

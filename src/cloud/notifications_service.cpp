@@ -433,10 +433,14 @@ void NotificationsService::confirmNotification(const QString &id, const QString 
         // to be confirmed by the owner's live portal check. Anything else is a failure.
         if (result != true && !result.isObject())
             return m_host.failShape(operation);
+        QString module;
         for (auto *source : {&m_notifications, &m_notificationSearchRows})
             for (auto &item : *source)
-                if (item.id == id)
+                if (item.id == id) {
+                    if (module.isEmpty())
+                        module = item.type;
                     item.buttons.clear();
+                }
         updateNotificationReadState({id}, true);
         const auto mutation = m_notificationMutations.find(id);
         if (mutation != m_notificationMutations.end())
@@ -444,6 +448,7 @@ void NotificationsService::confirmNotification(const QString &id, const QString 
         else
             m_notificationMutations.insert(id, {++m_notificationRevision, true, false, true});
         emit notificationButtonsAnswered(id);
+        emit notificationConfirmed(module);
         emit notificationActionFinished(operation);
     }, operation + QLatin1Char(':') + id);
 }

@@ -30,8 +30,19 @@ public:
     QString createCalendar(const QString &name, const QString &color) override;
     QString updateCalendar(const QString &calendarId, const QString &name, const QString &color) override;
     QString deleteCalendar(const QString &calendarId) override;
+    void requestInvitationCount() override;
+    int invitationCount() const override { return m_invitations; }
+
+    // Test hook: someone else's change arrives (a pull event of the portal): the event gets a new title,
+    // eventsChanged follows without any action of the user. An unknown id changes nothing.
+    void simulateIncomingChange(const QString &eventId, const QString &title);
+    // Test hook: someone invites the user to a new meeting (a new "Pending" event), the count grows.
+    void simulateIncomingInvitation(const QString &title, const QDateTime &start, const QDateTime &end);
 
 private:
+    // Counts the invitations again; signals when the count changed.
+    void publishInvitations();
+    int countInvitations() const;
     void seed(const QDate &today, const QVector<Person> &people);
     // Occurrences of occurrence's series that scope reaches, as indexes into m_events.
     QVector<int> reach(const CalendarEvent &occurrence, RecurrenceScope scope) const;
@@ -49,6 +60,7 @@ private:
     QVector<CalendarEvent> m_events;
     QStringList m_removed; // identity keys deleted by the action being finished
     int m_lastEventId = 0;
+    int m_invitations = 0;
     int m_lastCalendarId = 0;
 };
 

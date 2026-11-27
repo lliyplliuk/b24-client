@@ -37,6 +37,8 @@ public:
     void resetAccount(bool previousAccount) override;
     bool handleFailure(SectionFailure &failure) override;
     void windowStateChanged() override;
+    SectionRailState railState() const override;
+    void started() override;
 
     CalendarPanel *panel() const { return m_panel; }
     CalendarSidebar *sidebar() const { return m_sidebar; }
@@ -60,6 +62,7 @@ private:
     QList<QPointer<EventForm>> m_forms;
     CalendarCulture m_culture;
     bool m_restoring = false;
+    int m_invitations = 0; // invitations without an answer: the badge on the rail entry
 };
 
 // Offered only by a backend with the calendar domain (CalendarApi registered).

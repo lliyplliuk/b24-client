@@ -76,6 +76,9 @@ signals:
     void notificationRemoved(const QString &id);
     void notificationActionFinished(const QString &operation);
     void notificationButtonsAnswered(const QString &id);
+    // A button of a notification was answered; module is its notify_module ("calendar"), empty when the
+    // notification is not in the loaded pages. The domain of that module reads its state again.
+    void notificationConfirmed(const QString &module);
     void notificationSettingsLoaded(const QVariantMap &settings, const QString &updated = {});
     void sendByEnterChanged();
     void notificationReceived(const Notification &notification);

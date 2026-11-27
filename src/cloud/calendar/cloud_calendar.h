@@ -51,17 +51,14 @@ public:
     // Invitations waiting for an answer (updateCounters -> counters.invitation.value). The answer comes
     // with invitationCountChanged; setMeetingStatus and pull update_user_counters update it as well, and an
     // account change resets it to 0 (with the signal, so the badge clears).
-    void requestInvitationCount();
-    int invitationCount() const { return m_invitations; }
+    void requestInvitationCount() override;
+    int invitationCount() const override { return m_invitations; }
 
     QLatin1String moduleId() const override { return id; }
     DomainApi *api() override { return this; }
     void reset() override;
     void registerOperations(OperationCatalog &catalog) override;
     void registerPull(PullRouter &router) override;
-
-signals:
-    void invitationCountChanged(int count);
 
 private:
     using Fields = PortalHttp::Fields;

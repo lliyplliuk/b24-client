@@ -62,7 +62,18 @@ public:
     // Deletes the calendar with its events: eventsRemoved and eventsChanged follow with calendarsChanged.
     virtual QString deleteCalendar(const QString &calendarId);
 
+    // Invitations waiting for an answer (the badge of the rail entry). requestInvitationCount() answers
+    // with invitationCountChanged when the count differs from invitationCount(); a domain without
+    // invitations keeps 0 and never signals.
+    virtual void requestInvitationCount();
+    virtual int invitationCount() const { return 0; }
+    // An invitation was answered outside the views (the buttons of a portal notification): the count
+    // and the events are read again. The answer itself is the notification's business, not repeated here.
+    virtual void invitationAnsweredElsewhere();
+
 signals:
+    // The count of invitations without an answer changed (also to 0 when the account changes).
+    void invitationCountChanged(int count);
     void calendarsLoaded(const QString &requestId, const QVector<bx::CalendarSection> &calendars);
     void eventsLoaded(const QString &requestId, const bx::CalendarRange &range, const QVector<bx::CalendarEvent> &events);
     // A read failed; detail is for the user.
