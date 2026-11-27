@@ -1,0 +1,139 @@
+#pragma once
+
+#include "core/calendar/calendar_api.h"
+#include "core/models.h"
+
+#include <QDateTime>
+#include <QDialog>
+#include <QVector>
+
+#include <functional>
+
+class QCheckBox;
+class QComboBox;
+class QDateEdit;
+class QLabel;
+class QLineEdit;
+class QPushButton;
+class QSpinBox;
+class QTimeEdit;
+class QVBoxLayout;
+
+namespace bx::ui {
+
+class EntityPicker;
+class TaskDescriptionEditor;
+
+// Form to create an event or change one: name, start and end or the whole day, the time zone (one, or
+// separate zones of the start and the end), calendar, colour, attendees (the shared EntityPicker),
+// place as text or a meeting room, reminders, importance, privacy, meeting options and the description
+// (the task description editor). The recurrence rule is only shown here; its editor comes later.
+// A change of a recurring event asks "это / это и следующие / все" inside the form. A refusal of the
+// portal (busy attendee, busy room…) is shown in the form, which stays open for another try; success
+// closes it. The window goes into the shared dialog frame (DialogChrome), like the task card.
+class EventForm final : public QDialog {
+    Q_OBJECT
+public:
+    using PeopleSearch = std::function<void(const QString &requestId, const QString &query)>;
+
+    // The length of a new event when only its start is known (the grid's slot, «Создать»).
+    static constexpr int kNewEventSeconds = 3600;
+
+    // event: a draft from newDraft() (editing false) or the occurrence being changed (editing true).
+    // calendars: what the calendar panel knows; the form offers the ones the user may write to, and
+    // the meeting rooms (CalendarOwnership::Room) for the place.
+    EventForm(CalendarApi &api, const QVector<bx::CalendarSection> &calendars, const CalendarEvent &event,
+              bool editing, QWidget *parent = nullptr);
+
+    // A new event at start (a grid's slot or day): an hour long, or that one day; in zone (IANA id, the
+    // user's zone); in the first own calendar the user may write to.
+    static CalendarEvent newDraft(const QDateTime &start, bool allDay, const QVector<bx::CalendarSection> &calendars,
+                                  const QString &zone);
+    // Calendars an event can be put into: writable, not meeting rooms.
+    static QVector<bx::CalendarSection> writableCalendars(const QVector<bx::CalendarSection> &calendars);
+
+    void setPeopleSearch(PeopleSearch search);
+    void setPeopleResults(const QString &requestId, const QVector<Person> &people);
+
+    bool isEditing() const { return m_editing; }
+    EntityPicker *attendees() const { return m_attendees; }
+    const CalendarEvent &original() const { return m_original; }
+    // The event as the fields describe it now: what «Сохранить» sends.
+    CalendarEvent collect() const;
+    QString errorText() const;
+    bool isChoosingScope() const;
+    bool isSaving() const { return !m_request.isEmpty(); }
+    // «Сохранить»: checks the fields, then creates, changes, or asks the scope of a recurring change.
+    void save();
+
+signals:
+    // The domain took the event; the form closes right after.
+    void saved(bx::CalendarAction action);
+
+private:
+    void buildUi();
+    QWidget *field(const QString &caption, QWidget *value, const QString &name = {});
+    QWidget *timeBlock();
+    QWidget *zoneBlock();
+    QWidget *placeBlock();
+    QWidget *reminderBlock();
+    QWidget *optionsBlock();
+    void fill();
+    void updateAllDay();
+    void updateRoom();
+    void shiftEnd();
+    void renderReminders();
+    void addReminder();
+    QString validate(const CalendarEvent &event) const;
+    void send(RecurrenceScope scope);
+    void showError(const QString &text);
+    void showScope(bool shown);
+    void setSaving(bool saving);
+    QDateTime startMoment() const;
+    QDateTime endMoment() const;
+
+    CalendarApi &m_api;
+    QVector<bx::CalendarSection> m_calendars;
+    CalendarEvent m_original;
+    const bool m_editing;
+    QVector<CalendarReminder> m_reminders;
+    QString m_request;
+    QDateTime m_lastStart; // wall time of the start fields, for moving the end along with the start
+
+    QLineEdit *m_name = nullptr;
+    QCheckBox *m_allDay = nullptr;
+    QDateEdit *m_startDate = nullptr;
+    QTimeEdit *m_startTime = nullptr;
+    QDateEdit *m_endDate = nullptr;
+    QTimeEdit *m_endTime = nullptr;
+    QWidget *m_zoneBlock = nullptr;
+    QComboBox *m_zone = nullptr;
+    QPushButton *m_splitZones = nullptr;
+    QWidget *m_endZoneBlock = nullptr;
+    QComboBox *m_endZone = nullptr;
+    QComboBox *m_calendar = nullptr;
+    QComboBox *m_color = nullptr;
+    EntityPicker *m_attendees = nullptr;
+    QLineEdit *m_location = nullptr;
+    QComboBox *m_room = nullptr;
+    QWidget *m_reminderList = nullptr;
+    QVBoxLayout *m_reminderRows = nullptr;
+    QSpinBox *m_reminderCount = nullptr;
+    QComboBox *m_reminderUnit = nullptr;
+    QCheckBox *m_important = nullptr;
+    QCheckBox *m_private = nullptr;
+    QCheckBox *m_notify = nullptr;
+    QCheckBox *m_open = nullptr;
+    QCheckBox *m_hideGuests = nullptr;
+    QCheckBox *m_allowInvite = nullptr;
+    QCheckBox *m_reinvite = nullptr;
+    QLabel *m_recurrence = nullptr;
+    TaskDescriptionEditor *m_description = nullptr;
+    QLabel *m_error = nullptr;
+    QLabel *m_status = nullptr;
+    QWidget *m_scope = nullptr;
+    QPushButton *m_save = nullptr;
+    QPushButton *m_cancel = nullptr;
+};
+
+} // namespace bx::ui

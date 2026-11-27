@@ -350,6 +350,11 @@ QWidget *EventCard::links()
         });
         actions->addWidget(chat);
     }
+    if (m_event.canEdit && !m_deleted && !m_stale) {
+        auto *edit = button(u"eventEdit"_s, tr("Изменить"), this);
+        connect(edit, &QPushButton::clicked, this, [this] { emit editRequested(m_event); });
+        actions->addWidget(edit);
+    }
     actions->addStretch(1);
     layout->addLayout(actions);
     return box;

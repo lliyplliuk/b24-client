@@ -1,7 +1,7 @@
 #include "ui/new_chat_dialog.h"
 
 #include "core/backend.h"
-#include "ui/task_people_input.h"
+#include "ui/entity_picker.h"
 
 #include <QDialogButtonBox>
 #include <QLineEdit>
@@ -12,7 +12,7 @@ namespace bx::ui {
 
 NewChatDialog::NewChatDialog(Backend *backend, QWidget *parent)
     : QDialog(parent),
-      m_people(new TaskPeopleInput(QStringLiteral("Участники чата"), true, this)),
+      m_people(new EntityPicker(QStringLiteral("Участники чата"), true, this)),
       m_title(new QLineEdit(this))
 {
     setWindowTitle(QStringLiteral("Новый чат"));
@@ -39,7 +39,7 @@ NewChatDialog::NewChatDialog(Backend *backend, QWidget *parent)
     m_people->setSearchHandler([backend](const QString &id, const QString &query) {
         backend->searchPeople(id, query);
     });
-    connect(backend, &Backend::peopleFound, m_people, &TaskPeopleInput::setResults);
+    connect(backend, &Backend::peopleFound, m_people, &EntityPicker::setResults);
     connect(backend, &Backend::failed, this, [this](const QString &key, const QString &) {
         const auto op = parseOperation(key);
         if (op.kind == OperationKind::SearchPeople)

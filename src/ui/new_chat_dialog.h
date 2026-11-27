@@ -9,7 +9,7 @@ namespace bx {
 class Backend;
 
 namespace ui {
-class TaskPeopleInput;
+class EntityPicker;
 
 class NewChatDialog final : public QDialog {
 public:
@@ -19,7 +19,7 @@ public:
     void showSuggestions();
 
 private:
-    TaskPeopleInput *m_people;
+    EntityPicker *m_people;
     QLineEdit *m_title;
 };
 } // namespace ui

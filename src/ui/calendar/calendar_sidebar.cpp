@@ -1,7 +1,7 @@
 #include "ui/calendar/calendar_sidebar.h"
 
 #include "ui/glyph_button.h"
-#include "ui/task_people_input.h"
+#include "ui/entity_picker.h"
 #include "ui/theme.h"
 #include "ui/widget_role.h"
 
@@ -88,6 +88,11 @@ QString ownershipTitle(CalendarOwnership ownership)
 }
 
 } // namespace
+
+QIcon CalendarSidebar::colorIcon(const QString &color)
+{
+    return dotIcon(QColor(color));
+}
 
 QStringList CalendarSidebar::colorChoices()
 {
@@ -248,10 +253,10 @@ void CalendarSidebar::buildUi()
     });
     connect(keep, &QPushButton::clicked, this, &CalendarSidebar::closeBlocks);
 
-    // A colleague's calendar: the shared people input (the same one tasks and chats use).
+    // A colleague's calendar: the shared EntityPicker (the same one tasks, chats and the event form use).
     m_peopleBlock = block(QStringLiteral("calendarPeopleBlock"), this);
     auto *peopleLayout = new QVBoxLayout(m_peopleBlock);
-    m_people = new TaskPeopleInput(QStringLiteral("Календарь коллеги"), false, m_peopleBlock);
+    m_people = new EntityPicker(QStringLiteral("Календарь коллеги"), false, m_peopleBlock);
     peopleLayout->addWidget(m_people);
     m_people->onChange = [this] {
         if (m_people->people().isEmpty())

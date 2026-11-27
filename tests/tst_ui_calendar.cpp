@@ -5,6 +5,7 @@
 #include "ui/calendar/calendar_panel.h"
 #include "ui/calendar/calendar_section.h"
 #include "ui/calendar/event_card.h"
+#include "ui/calendar/event_form.h"
 #include "ui/navigator.h"
 #include "ui/section_host.h"
 #include "ui/universal/agenda_list.h"
@@ -15,11 +16,13 @@
 #include <QAbstractButton>
 #include <QAccessible>
 #include <QAccessibleActionInterface>
+#include <QDateEdit>
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QTest>
+#include <QTimeEdit>
 #include <QVBoxLayout>
 
 using namespace bx;
@@ -828,6 +831,91 @@ private slots:
         emit section.panel()->eventOpenRequested(planning); // closed: a new card
         QCOMPARE(openCards().size(), 2);
         section.resetAccount(true); // another account: its cards go
+        QTRY_COMPARE(openCards().size(), 0);
+    }
+
+    void createButtonOffersTheNextWholeHour()
+    {
+        StubCalendar api;
+        ui::CalendarPanel panel(&api, testCulture(), nullptr, fixedClock(QTime(11, 20)));
+        panel.show();
+        QSignalSpy created(&panel, &ui::CalendarPanel::eventCreateRequested);
+        auto *create = named<QAbstractButton>(&panel, QStringLiteral("Создать событие"));
+        QVERIFY(create);
+        create->click();
+        QCOMPARE(created.size(), 1);
+        QCOMPARE(created.first().at(0).toDateTime(), QDateTime(kThursday, QTime(12, 0)));
+        QCOMPARE(created.first().at(1).toBool(), false);
+    }
+
+    void gridAndToolbarOpenTheFormWithTheTime()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        StubCalendar api;
+        backend->domains().add(&api);
+        StubHost host;
+        QWidget window;
+        auto *layout = new QVBoxLayout(&window);
+        ui::CalendarSection section(ui::SectionContext{backend.get(), false, &window, &host});
+        layout->addWidget(section.widget());
+        window.show();
+        section.panel()->reload(true);
+        const QVector<bx::CalendarSection> calendars{
+            {QStringLiteral("s-my"), QStringLiteral("Мой календарь"), QStringLiteral("#9dcf00"), QStringLiteral("user"),
+             QStringLiteral("1"), CalendarOwnership::Own, true, true}};
+        emit api.calendarsLoaded(api.calendarRequests.last(), calendars);
+
+        // A double click on Tuesday 14:00 in the grid (CalendarPanel::eventCreateRequested).
+        emit section.panel()->eventCreateRequested(QDateTime(QDate(2026, 11, 24), QTime(14, 0)), false);
+        QCOMPARE(section.forms().size(), 1);
+        auto *form = section.forms().first();
+        QVERIFY(!form->isEditing());
+        QCOMPARE(form->window()->parentWidget(), &window);
+        QCOMPARE(form->findChild<QDateEdit *>(QStringLiteral("eventFormStartDate"))->date(), QDate(2026, 11, 24));
+        QCOMPARE(form->findChild<QTimeEdit *>(QStringLiteral("eventFormStartTime"))->time(), QTime(14, 0));
+        QCOMPARE(form->findChild<QTimeEdit *>(QStringLiteral("eventFormEndTime"))->time(), QTime(15, 0));
+        const auto draft = form->collect();
+        QCOMPARE(draft.start, QDateTime(QDate(2026, 11, 24), QTime(14, 0)));
+        QCOMPARE(draft.sectionId, QStringLiteral("s-my"));
+        form->close();
+        QTRY_COMPARE(section.forms().size(), 0);
+
+        // A day's double click: an all-day event on that day.
+        emit section.panel()->eventCreateRequested(QDate(2026, 11, 25).startOfDay(), true);
+        QCOMPARE(section.forms().size(), 1);
+        QVERIFY(section.forms().first()->collect().allDay);
+        QCOMPARE(section.forms().first()->collect().start.date(), QDate(2026, 11, 25));
+
+        // «Создать» in the toolbar opens one more.
+        named<QAbstractButton>(section.widget(), QStringLiteral("Создать событие"))->click();
+        QCOMPARE(section.forms().size(), 2);
+        section.resetAccount(true); // another account: its forms go
+        QTRY_COMPARE(section.forms().size(), 0);
+    }
+
+    void cardEditOpensTheFormForTheEvent()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        StubCalendar api;
+        backend->domains().add(&api);
+        StubHost host;
+        QWidget window;
+        auto *layout = new QVBoxLayout(&window);
+        ui::CalendarSection section(ui::SectionContext{backend.get(), false, &window, &host});
+        layout->addWidget(section.widget());
+        window.show();
+        auto planning = occurrence("1", "Планёрка", kThursday, QTime(10, 0), 30);
+        planning.canEdit = true;
+        emit section.panel()->eventOpenRequested(planning);
+        QCOMPARE(openCards().size(), 1);
+        auto *edit = openCards().first()->findChild<QPushButton *>(QStringLiteral("eventEdit"));
+        QVERIFY(edit);
+        edit->click();
+        QCOMPARE(section.forms().size(), 1);
+        QVERIFY(section.forms().first()->isEditing());
+        QCOMPARE(section.forms().first()->original(), planning);
+        section.resetAccount(true);
+        QTRY_COMPARE(section.forms().size(), 0);
         QTRY_COMPARE(openCards().size(), 0);
     }
 

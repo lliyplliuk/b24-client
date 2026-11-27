@@ -11,9 +11,12 @@ namespace bx::ui {
 class TaskSelectionField;
 class PeopleSuggestions;
 
-class TaskPeopleInput final : public QWidget {
+// The shared choice of people (tasks, chats, the calendar sidebar, the event form): a search over the
+// people directory with pills for the chosen ones. Today it picks users only; departments, groups,
+// CRM items and rooms through ui.entityselector join here later (architecture, У1 EntityPicker).
+class EntityPicker final : public QWidget {
 public:
-    TaskPeopleInput(const QString &caption, bool multiple, QWidget *parent);
+    EntityPicker(const QString &caption, bool multiple, QWidget *parent);
     void setPeople(const QVector<TaskPerson> &people);
     void setConfirmedPeople(const QVector<TaskPerson> &people, bool followPortal = false);
     const QVector<TaskPerson> &people() const;

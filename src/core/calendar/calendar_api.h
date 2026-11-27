@@ -75,6 +75,8 @@ signals:
     // The only way a card learns of a deletion; an event missing from a read may just have moved.
     void eventsRemoved(const QStringList &identityKeys);
     void actionFinished(const QString &requestId, bx::CalendarAction action);
+    // detail is for the user; a refused Create or Update carries calendarRefusalText of the portal's code
+    // (calendar_refusal.h), so "участник занят" and "переговорная занята" read the same from every domain.
     void actionFailed(const QString &requestId, bx::CalendarAction action, const QString &detail);
 
 protected:

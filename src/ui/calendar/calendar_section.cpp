@@ -6,11 +6,13 @@
 #include "ui/calendar/calendar_panel.h"
 #include "ui/calendar/calendar_sidebar.h"
 #include "ui/calendar/event_card.h"
+#include "ui/calendar/event_form.h"
 #include "ui/section_host.h"
 #include "ui/section_registry.h"
 #include "ui/workspace_directory.h"
 
 #include <QHBoxLayout>
+#include <QTimeZone>
 
 namespace bx::ui {
 
@@ -25,8 +27,9 @@ CalendarSection::CalendarSection(const SectionContext &context)
     , m_host(context.host)
     , m_api(context.backend->domains().get<CalendarApi>())
     , m_root(new QWidget(context.parent))
+    , m_culture(CalendarCulture::system())
 {
-    const auto culture = CalendarCulture::system();
+    const auto culture = m_culture;
     m_sidebar = new CalendarSidebar(m_api, culture, m_root);
     m_panel = new CalendarPanel(m_api, culture, m_root);
     auto *layout = new QHBoxLayout(m_root);
@@ -43,6 +46,7 @@ CalendarSection::CalendarSection(const SectionContext &context)
     restoreView();
     connect(m_panel, &CalendarPanel::viewModeChanged, this, &CalendarSection::saveView);
     connect(m_panel, &CalendarPanel::eventOpenRequested, this, &CalendarSection::openEvent);
+    connect(m_panel, &CalendarPanel::eventCreateRequested, this, &CalendarSection::createEvent);
 }
 
 QWidget *CalendarSection::widget() const
@@ -72,6 +76,10 @@ void CalendarSection::resetAccount(bool)
         if (card)
             card->close();
     m_cards.clear();
+    for (const auto &form : std::as_const(m_forms))
+        if (form)
+            form->close();
+    m_forms.clear();
     m_panel->resetAccount();
     restoreView();
 }
@@ -98,7 +106,37 @@ void CalendarSection::openEvent(const CalendarEvent &event)
     auto *card = new EventCard(event, *m_api, m_host ? m_host->navigator() : nullptr, m_backend, m_panel->window());
     card->setAttribute(Qt::WA_DeleteOnClose);
     m_cards.insert(key, card);
+    connect(card, &EventCard::editRequested, this, [this](const CalendarEvent &shown) { openForm(shown, true); });
     card->show();
+}
+
+void CalendarSection::createEvent(const QDateTime &start, bool allDay)
+{
+    // A new event is in the user's zone: the one the views show.
+    const auto zone = m_culture.zone.isValid() ? QString::fromUtf8(m_culture.zone.id())
+                                               : QString::fromUtf8(QTimeZone::systemTimeZoneId());
+    openForm(EventForm::newDraft(start, allDay, m_panel->calendars(), zone), false);
+}
+
+void CalendarSection::openForm(const CalendarEvent &event, bool editing)
+{
+    auto *form = new EventForm(*m_api, m_panel->calendars(), event, editing, m_panel->window());
+    form->setAttribute(Qt::WA_DeleteOnClose);
+    Backend *backend = m_backend;
+    form->setPeopleSearch([backend](const QString &id, const QString &query) { backend->searchPeople(id, query); });
+    connect(backend, &Backend::peopleFound, form, &EventForm::setPeopleResults);
+    m_forms.removeIf([](const QPointer<EventForm> &open) { return open.isNull(); });
+    m_forms.append(form);
+    form->show();
+}
+
+QList<EventForm *> CalendarSection::forms() const
+{
+    QList<EventForm *> open;
+    for (const auto &form : m_forms)
+        if (form && form->isVisible())
+            open.append(form.data());
+    return open;
 }
 
 void CalendarSection::restoreView()

@@ -36,6 +36,8 @@ add_library(bxcore STATIC
     src/core/calendar/calendar_api.cpp
     src/core/calendar/demo_calendar.h
     src/core/calendar/demo_calendar.cpp
+    src/core/calendar/calendar_refusal.h
+    src/core/calendar/calendar_refusal.cpp
     src/core/backend.h
     src/core/session.h
     src/signin/session_capture.h
@@ -310,7 +312,7 @@ add_library(bxwidgets STATIC
     src/ui/task_edit_form.cpp
     src/ui/task_fields.cpp
     src/ui/task_gantt_view.cpp
-    src/ui/task_people_input.cpp
+    src/ui/entity_picker.cpp
     src/ui/task_picker_choice_delegate.cpp
     src/ui/task_picker_choices.cpp
     src/ui/task_picker_summary.cpp
@@ -355,6 +357,8 @@ add_library(bxwidgets STATIC
     src/ui/calendar/event_text.cpp
     src/ui/calendar/event_card.h
     src/ui/calendar/event_card.cpp
+    src/ui/calendar/event_form.h
+    src/ui/calendar/event_form.cpp
 )
 target_link_libraries(bxwidgets PUBLIC bxcore Qt6::Widgets)
 

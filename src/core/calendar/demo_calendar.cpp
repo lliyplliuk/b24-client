@@ -1,5 +1,7 @@
 #include "core/calendar/demo_calendar.h"
 
+#include "core/calendar/calendar_refusal.h"
+
 #include <QRegularExpression>
 #include <QTimeZone>
 #include <QTimer>
@@ -129,7 +131,7 @@ void DemoCalendar::seed(const QDate &today, const QVector<Person> &people)
                               QTime(12, 0), 30),
                         colleague, {attendee(me, AttendeeStatus::Pending), attendee(lead, AttendeeStatus::Accepted)});
     sync.location = QStringLiteral("Переговорная «Байкал»");
-    sync.locationId = QStringLiteral("calendar_baikal");
+    sync.locationId = roomLocationId(QStringLiteral("s-room-baikal"));
     sync.meeting.allowInvite = true;
     sync.videoCallUrl = QUrl(QStringLiteral("https://demo.bitrix24.example/video/sync"));
     weekly(sync, {Qt::Tuesday, Qt::Thursday});
@@ -221,6 +223,9 @@ QString DemoCalendar::createEvent(const CalendarEvent &draft)
             return QStringLiteral("Выберите свой календарь");
         if (!draft.start.isValid() || !draft.end.isValid() || draft.end < draft.start)
             return QStringLiteral("Неверное время события");
+        if (roomBusy(draft, {}))
+            return calendarRefusalText(QString::fromLatin1(calendar_refusal::kLocationBusy));
+        // Every field of the draft is kept as it came (zones, reminders, room, meeting options…).
         auto event = draft;
         event.id = nextEventId();
         event.parentId.clear();
@@ -251,6 +256,7 @@ QString DemoCalendar::applyUpdate(const CalendarEvent &occurrence, const Calenda
     // Every reached occurrence moves by the same amount and gets the new length.
     const qint64 shift = occurrence.start.secsTo(changed.start);
     const qint64 length = changed.start.secsTo(changed.end);
+    QVector<CalendarEvent> results;
     for (int index : found) {
         const auto old = m_events[index];
         auto updated = changed;
@@ -270,9 +276,26 @@ QString DemoCalendar::applyUpdate(const CalendarEvent &occurrence, const Calenda
                                                                : QDateTime();
         updated.start = old.start.addSecs(shift);
         updated.end = updated.start.addSecs(length);
-        m_events[index] = updated;
+        if (roomBusy(updated, occurrence.seriesId())) {
+            return calendarRefusalText(QString::fromLatin1(found.size() > 1 ? calendar_refusal::kLocationBusyRecurrence
+                                                                            : calendar_refusal::kLocationBusy));
+        }
+        results.append(updated);
     }
+    // Nothing changes until every reached occurrence fits.
+    for (int i = 0; i < found.size(); ++i)
+        m_events[found[i]] = results[i];
     return {};
+}
+
+bool DemoCalendar::roomBusy(const CalendarEvent &event, const QString &ownSeries) const
+{
+    if (event.locationId.isEmpty() || event.allDay)
+        return false;
+    return std::any_of(m_events.begin(), m_events.end(), [&](const CalendarEvent &other) {
+        return other.locationId == event.locationId && other.seriesId() != ownSeries && !other.allDay
+               && other.start < event.end && event.start < other.end;
+    });
 }
 
 QString DemoCalendar::deleteEvent(const CalendarEvent &occurrence, RecurrenceScope scope)

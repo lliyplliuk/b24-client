@@ -278,6 +278,29 @@ private slots:
         QVERIFY(find(card, "eventAccept") == nullptr);
     }
 
+    void editIsOfferedOnlyToWhoMayChangeTheEvent()
+    {
+        StubCalendar api;
+        {
+            EventCard guest(invitation(), api, nullptr); // an invitation: the attendee's copy, not editable
+            QVERIFY(!find(guest, "eventEdit"));
+        }
+        auto mine = invitation();
+        mine.canEdit = true;
+        mine.myStatus = AttendeeStatus::Host;
+        EventCard card(mine, api, nullptr);
+        QSignalSpy edit(&card, &EventCard::editRequested);
+        auto *button = find(card, "eventEdit");
+        QVERIFY(button);
+        button->click();
+        QCOMPARE(edit.size(), 1);
+        QCOMPARE(edit.first().first().value<CalendarEvent>().id, mine.id);
+
+        // A deleted event offers nothing to change.
+        emit api.eventsRemoved({mine.identityKey()});
+        QVERIFY(!find(card, "eventEdit"));
+    }
+
     void openChatCallsNavigator()
     {
         StubCalendar api;

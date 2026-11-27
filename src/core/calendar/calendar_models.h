@@ -35,6 +35,10 @@ struct CalendarSection {
     bool operator==(const CalendarSection &other) const;
 };
 
+// CalendarEvent::locationId of a meeting room: "calendar_<id of the room's calendar>", as editEntry
+// sends `location`.
+QString roomLocationId(const QString &roomCalendarId);
+
 // MEETING_STATUS / ATTENDEE_LIST.status: Y, N, Q, H. Unknown — the portal sent something else.
 enum class AttendeeStatus { Unknown, Accepted, Declined, Pending, Host };
 

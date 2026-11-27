@@ -71,6 +71,10 @@ void CalendarPanel::buildUi()
     auto *toolbar = new QHBoxLayout;
     toolbar->setContentsMargins(16, 12, 16, 10);
     toolbar->setSpacing(6);
+    auto *create = toolButton(QStringLiteral("Создать"), QStringLiteral("Создать событие"), this);
+    create->setObjectName(QStringLiteral("primary"));
+    toolbar->addWidget(create);
+    toolbar->addSpacing(8);
     auto *today = toolButton(QStringLiteral("Сегодня"), QStringLiteral("Сегодня"), this);
     auto *back = toolButton(QStringLiteral("‹"), QStringLiteral("Назад"), this);
     auto *forward = toolButton(QStringLiteral("›"), QStringLiteral("Вперёд"), this);
@@ -96,6 +100,7 @@ void CalendarPanel::buildUi()
         toolbar->addWidget(button);
     }
 
+    connect(create, &QPushButton::clicked, this, [this] { emit eventCreateRequested(nextHour(), false); });
     connect(today, &QPushButton::clicked, this, &CalendarPanel::goToday);
     connect(back, &QPushButton::clicked, this, [this] { setPeriod(m_period.previous()); });
     connect(forward, &QPushButton::clicked, this, [this] { setPeriod(m_period.next()); });
@@ -258,6 +263,14 @@ void CalendarPanel::goToday()
         return;
     }
     setPeriod(target);
+}
+
+QDateTime CalendarPanel::nextHour() const
+{
+    const auto now = m_culture.zone.isValid() ? m_clock().toTimeZone(m_culture.zone) : m_clock().toLocalTime();
+    const QTime hour(now.time().hour(), 0);
+    const auto start = m_culture.zone.isValid() ? QDateTime(now.date(), hour, m_culture.zone) : QDateTime(now.date(), hour);
+    return start.addSecs(3600);
 }
 
 bool CalendarPanel::clockRunning() const

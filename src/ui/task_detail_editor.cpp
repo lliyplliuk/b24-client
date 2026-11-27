@@ -343,9 +343,9 @@ void TaskDetailEditor::addField(Field field, const QString &caption, QWidget *co
     m_editors->addWidget(control);
 }
 
-TaskPeopleInput *TaskDetailEditor::addPeopleField(Field field, const QString &caption, bool multiple)
+EntityPicker *TaskDetailEditor::addPeopleField(Field field, const QString &caption, bool multiple)
 {
-    auto *picker = new TaskPeopleInput(caption, multiple, this);
+    auto *picker = new EntityPicker(caption, multiple, this);
     picker->onChange = [this] { updateApply(); };
     if (field == Field::Assignee) {
         picker->onExplicitSelection = [this] {
@@ -442,7 +442,7 @@ void TaskDetailEditor::start(Field field)
     m_active = field;
     m_autoSubmitAttempted = false;
     QWidget *focus = nullptr;
-    TaskPeopleInput *peoplePicker = nullptr;
+    EntityPicker *peoplePicker = nullptr;
     switch (field) {
     case Field::Creator:
         m_creator->setPeople({{m_task.creatorId, m_task.createdBy, m_task.creatorAvatarUrl}});

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/models.h"
-#include "ui/task_people_input.h"
+#include "ui/entity_picker.h"
 
 #include <QWidget>
 
@@ -58,7 +58,7 @@ private:
         QWidget *editor;
     };
     void addField(Field field, const QString &caption, QWidget *control);
-    TaskPeopleInput *addPeopleField(Field field, const QString &caption, bool multiple = false);
+    EntityPicker *addPeopleField(Field field, const QString &caption, bool multiple = false);
     QComboBox *combo(const QString &caption);
     QComboBox *addCombo(Field field, const QString &caption);
 
@@ -91,9 +91,9 @@ private:
     QStackedWidget *m_editors = nullptr;
     QPushButton *m_cancel = nullptr;
     QPushButton *m_apply = nullptr;
-    TaskPeopleInput *m_creator = nullptr;
-    TaskPeopleInput *m_assignee = nullptr;
-    TaskPeopleInput *m_observers = nullptr;
+    EntityPicker *m_creator = nullptr;
+    EntityPicker *m_assignee = nullptr;
+    EntityPicker *m_observers = nullptr;
     QDateTimeEdit *m_deadline = nullptr;
     QLineEdit *m_deadlineReason = nullptr;
     QCheckBox *m_noDeadline = nullptr;

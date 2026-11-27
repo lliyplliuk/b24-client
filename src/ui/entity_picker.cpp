@@ -1,4 +1,4 @@
-#include "ui/task_people_input.h"
+#include "ui/entity_picker.h"
 
 #include "ui/people_suggestions.h"
 #include "ui/task_selection_field.h"
@@ -11,7 +11,7 @@
 
 namespace bx::ui {
 
-TaskPeopleInput::TaskPeopleInput(const QString &caption, bool multiple, QWidget *parent)
+EntityPicker::EntityPicker(const QString &caption, bool multiple, QWidget *parent)
     : QWidget(parent), m_multiple(multiple)
 {
     auto *layout = new QVBoxLayout(this);
@@ -73,7 +73,7 @@ TaskPeopleInput::TaskPeopleInput(const QString &caption, bool multiple, QWidget 
     });
 }
 
-void TaskPeopleInput::setPeople(const QVector<TaskPerson> &people)
+void EntityPicker::setPeople(const QVector<TaskPerson> &people)
 {
     m_people = people;
     setConfirmedPeople(people);
@@ -82,7 +82,7 @@ void TaskPeopleInput::setPeople(const QVector<TaskPerson> &people)
     renderSelection();
 }
 
-void TaskPeopleInput::setConfirmedPeople(const QVector<TaskPerson> &people, bool followPortal)
+void EntityPicker::setConfirmedPeople(const QVector<TaskPerson> &people, bool followPortal)
 {
     m_confirmedPeople = people;
     if (followPortal) {
@@ -100,42 +100,42 @@ void TaskPeopleInput::setConfirmedPeople(const QVector<TaskPerson> &people, bool
     renderPills();
 }
 
-const QVector<TaskPerson> &TaskPeopleInput::people() const
+const QVector<TaskPerson> &EntityPicker::people() const
 {
     return m_people;
 }
 
-QLineEdit *TaskPeopleInput::input() const
+QLineEdit *EntityPicker::input() const
 {
     return m_input;
 }
 
-void TaskPeopleInput::dismiss()
+void EntityPicker::dismiss()
 {
     m_suggestions->dismiss();
 }
 
-void TaskPeopleInput::setSearchHandler(const std::function<void(const QString &, const QString &)> &handler)
+void EntityPicker::setSearchHandler(const std::function<void(const QString &, const QString &)> &handler)
 {
     m_suggestions->setSearchHandler(handler);
 }
 
-void TaskPeopleInput::setResults(const QString &id, const QVector<Person> &people)
+void EntityPicker::setResults(const QString &id, const QVector<Person> &people)
 {
     m_suggestions->setResults(id, people);
 }
 
-bool TaskPeopleInput::showRequestError(const QString &id)
+bool EntityPicker::showRequestError(const QString &id)
 {
     return m_suggestions->showRequestError(id);
 }
 
-void TaskPeopleInput::showInitialSuggestions()
+void EntityPicker::showInitialSuggestions()
 {
     m_suggestions->search({});
 }
 
-void TaskPeopleInput::setAvatarSource(const RequisiteAvatarSource &source, std::function<void()> visibleChanged)
+void EntityPicker::setAvatarSource(const RequisiteAvatarSource &source, std::function<void()> visibleChanged)
 {
     m_source = source;
     m_suggestions->setAvatarIcon([this](const Person &person) {
@@ -149,26 +149,26 @@ void TaskPeopleInput::setAvatarSource(const RequisiteAvatarSource &source, std::
     m_selection->refreshIcons();
 }
 
-QList<QUrl> TaskPeopleInput::visibleAvatarUrls() const
+QList<QUrl> EntityPicker::visibleAvatarUrls() const
 {
     auto urls = m_selection->visibleAvatarUrls();
     urls.append(m_suggestions->visibleAvatarUrls());
     return urls;
 }
 
-void TaskPeopleInput::refreshAvatars()
+void EntityPicker::refreshAvatars()
 {
     m_selection->refreshIcons();
     m_suggestions->refreshAvatars();
 }
 
-void TaskPeopleInput::fitSuggestions()
+void EntityPicker::fitSuggestions()
 {
     m_suggestions->fitEmbeddedResults();
     fitSelectionToPopup();
 }
 
-void TaskPeopleInput::fitSelectionToPopup()
+void EntityPicker::fitSelectionToPopup()
 {
     if (m_multiple) {
         constexpr int popupChrome = 100;
@@ -177,7 +177,7 @@ void TaskPeopleInput::fitSelectionToPopup()
     }
 }
 
-void TaskPeopleInput::notifyLayoutChanged()
+void EntityPicker::notifyLayoutChanged()
 {
     layout()->invalidate();
     updateGeometry();
@@ -185,12 +185,12 @@ void TaskPeopleInput::notifyLayoutChanged()
         onLayoutChanged();
 }
 
-bool TaskPeopleInput::containsPerson(const QVector<TaskPerson> &people, const QString &id)
+bool EntityPicker::containsPerson(const QVector<TaskPerson> &people, const QString &id)
 {
     return std::any_of(people.cbegin(), people.cend(), [&id](const TaskPerson &person) { return person.id == id; });
 }
 
-void TaskPeopleInput::renderPills()
+void EntityPicker::renderPills()
 {
     QVector<TaskSelectionField::Entry> entries;
     for (const auto &person : m_people) {
@@ -202,7 +202,7 @@ void TaskPeopleInput::renderPills()
     m_selection->setSelection(entries);
 }
 
-void TaskPeopleInput::renderSelection()
+void EntityPicker::renderSelection()
 {
     renderPills();
     m_suggestions->refreshChecks();

@@ -1,4 +1,5 @@
 #include "core/calendar/demo_calendar.h"
+#include "core/calendar/calendar_refusal.h"
 
 #include <QSet>
 #include <QSignalSpy>
@@ -192,6 +193,85 @@ private slots:
         QVERIFY(created->id != QStringLiteral("ignored"));
         QVERIFY(!created->id.isEmpty());
         QCOMPARE(created->start, draft.start);
+    }
+
+    void createdEventKeepsEveryFieldOfTheForm()
+    {
+        DemoCalendar calendar(kToday, kPeople);
+        CalendarEvent draft;
+        draft.sectionId = QStringLiteral("s-work");
+        draft.name = QStringLiteral("Разбор релиза");
+        draft.start = QDateTime(kToday, QTime(16, 0), QTimeZone("Europe/Moscow"));
+        draft.end = QDateTime(kToday, QTime(18, 0), QTimeZone("Asia/Yekaterinburg"));
+        draft.timeZone = QStringLiteral("Europe/Moscow");
+        draft.endTimeZone = QStringLiteral("Asia/Yekaterinburg");
+        draft.color = QStringLiteral("#ff5752");
+        draft.location = QStringLiteral("Переговорная «Байкал»");
+        draft.locationId = roomLocationId(QStringLiteral("s-room-baikal"));
+        draft.attendees = {{QStringLiteral("2"), QStringLiteral("Ирина"), AttendeeStatus::Pending}};
+        draft.attendeeCodes = {QStringLiteral("U2"), QStringLiteral("DR12")};
+        draft.reminders = {{CalendarReminder::Kind::Hours, 2, {}, {}}, {CalendarReminder::Kind::Days, 1, {}, {}}};
+        draft.importance = EventImportance::High;
+        draft.isPrivate = true;
+        draft.meeting.notify = false;
+        draft.meeting.hideGuests = true;
+        draft.meeting.allowInvite = true;
+        draft.description = QStringLiteral("[b]План[/b]");
+
+        QSignalSpy done(&calendar, &CalendarApi::actionFinished);
+        QVERIFY(finished(done, calendar.createEvent(draft), CalendarAction::Create));
+        const auto after = load(calendar, kWeek);
+        const auto created = std::find_if(after.begin(), after.end(),
+                                          [](const CalendarEvent &e) { return e.name == QStringLiteral("Разбор релиза"); });
+        QVERIFY(created != after.end());
+        QCOMPARE(created->start, draft.start);
+        QCOMPARE(created->end, draft.end);
+        QCOMPARE(created->timeZone, draft.timeZone);
+        QCOMPARE(created->endTimeZone, draft.endTimeZone);
+        QCOMPARE(created->color, draft.color);
+        QCOMPARE(created->location, draft.location);
+        QCOMPARE(created->locationId, draft.locationId);
+        QCOMPARE(created->attendeeCodes, draft.attendeeCodes);
+        QCOMPARE(created->attendees.size(), 1);
+        QVERIFY(created->isMeeting);
+        QCOMPARE(created->reminders, draft.reminders);
+        QCOMPARE(created->importance, EventImportance::High);
+        QVERIFY(created->isPrivate);
+        QCOMPARE(created->meeting, draft.meeting);
+        QCOMPARE(created->description, draft.description);
+    }
+
+    void aBusyRoomRefusesTheEvent()
+    {
+        DemoCalendar calendar(kToday, kPeople);
+        // The demo's support sync takes «Байкал» on Tuesdays and Thursdays at 12:00 for half an hour.
+        const auto week = load(calendar, kWeek);
+        const auto sync = std::find_if(week.begin(), week.end(), [](const CalendarEvent &e) {
+            return e.locationId == roomLocationId(QStringLiteral("s-room-baikal"));
+        });
+        QVERIFY(sync != week.end());
+        CalendarEvent draft;
+        draft.sectionId = QStringLiteral("s-my");
+        draft.name = QStringLiteral("Своя встреча");
+        draft.start = sync->start.addSecs(15 * 60);
+        draft.end = draft.start.addSecs(3600);
+        draft.location = QStringLiteral("Переговорная «Байкал»");
+        draft.locationId = sync->locationId;
+
+        QSignalSpy failed(&calendar, &CalendarApi::actionFailed);
+        QSignalSpy changed(&calendar, &CalendarApi::eventsChanged);
+        const auto request = calendar.createEvent(draft);
+        QVERIFY(failed.wait(1000));
+        QCOMPARE(failed.first().value(0).toString(), request);
+        QCOMPARE(failed.first().value(2).toString(),
+                 calendarRefusalText(QString::fromLatin1(calendar_refusal::kLocationBusy)));
+        QCOMPARE(changed.count(), 0);
+
+        // Another time, or no room: accepted.
+        QSignalSpy done(&calendar, &CalendarApi::actionFinished);
+        draft.start = sync->end;
+        draft.end = draft.start.addSecs(3600);
+        QVERIFY(finished(done, calendar.createEvent(draft), CalendarAction::Create));
     }
 
     void creatingWithoutCalendarFails()

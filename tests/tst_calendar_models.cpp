@@ -1,4 +1,5 @@
 #include "core/calendar/calendar_models.h"
+#include "core/calendar/calendar_refusal.h"
 
 #include <QTest>
 #include <QTimeZone>
@@ -222,6 +223,32 @@ private slots:
         QVERIFY(CalendarRange({QDate(2026, 11, 20), QDate(2026, 11, 25)}).overlaps(trip));
         QVERIFY(!CalendarRange({QDate(2026, 11, 27), QDate(2026, 11, 28)}).overlaps(trip));
         QVERIFY(!CalendarRange({QDate(2026, 11, 20), QDate(2026, 11, 24)}).overlaps(trip));
+    }
+
+    void refusalCodesReadAsPlainReasons()
+    {
+        QCOMPARE(calendarRefusalText(QStringLiteral("edit_entry_location_busy"), QStringLiteral("LOCATION_BUSY")),
+                 QStringLiteral("Переговорная занята в это время"));
+        QCOMPARE(calendarRefusalText(QStringLiteral("edit_entry_location_busy_recurrence")),
+                 QStringLiteral("Переговорная занята в одно из повторений события"));
+        QCOMPARE(calendarRefusalText(QStringLiteral("edit_entry_max_attendees_reached")),
+                 QStringLiteral("Слишком много участников для одного события"));
+        QCOMPARE(calendarRefusalText(QStringLiteral("edit_entry_access_denied")),
+                 QStringLiteral("Нет прав на изменение события"));
+        // The busy attendee is named by the portal's message: it follows the reason.
+        QCOMPARE(calendarRefusalText(QStringLiteral("edit_entry_user_busy"), QStringLiteral("Ирина Петрова")),
+                 QStringLiteral("Участник занят в это время: Ирина Петрова"));
+        QCOMPARE(calendarRefusalText(QStringLiteral("edit_entry_user_busy")), QStringLiteral("Участник занят в это время"));
+        // Unknown codes: the portal's message, or a general text.
+        QCOMPARE(calendarRefusalText(QStringLiteral("edit_entry_save"), QStringLiteral("Ошибка сохранения")),
+                 QStringLiteral("Ошибка сохранения"));
+        QCOMPARE(calendarRefusalText(QStringLiteral("something_new")), QStringLiteral("Не удалось сохранить событие"));
+        QCOMPARE(calendarRefusalText({}), QStringLiteral("Не удалось сохранить событие"));
+    }
+
+    void roomLocationIdNamesTheRoomCalendar()
+    {
+        QCOMPARE(roomLocationId(QStringLiteral("4")), QStringLiteral("calendar_4"));
     }
 };
 

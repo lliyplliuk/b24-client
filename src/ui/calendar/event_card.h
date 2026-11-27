@@ -37,6 +37,11 @@ public:
     void setLinkOpener(std::function<void(const QUrl &)> opener);
     const CalendarEvent &event() const { return m_event; }
 
+signals:
+    // «Изменить»: shown to whoever may change the event (CalendarEvent::canEdit: the organizer or the
+    // calendar's owner, as the portal's permissions say), not on a deleted or stale card.
+    void editRequested(const bx::CalendarEvent &event);
+
 private:
     enum class Reply { Idle, ChoosingScope, Sending, Failed };
 

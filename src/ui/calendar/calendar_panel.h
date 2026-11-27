@@ -63,6 +63,7 @@ signals:
     // The view mode changed (the switch, «ещё N» opening a day): the section remembers it.
     void viewModeChanged(bx::ui::CalendarViewMode mode);
     void eventOpenRequested(const bx::CalendarEvent &event);
+    // A double click on a free slot or day of a grid (its time), or «Создать» (the next whole hour).
     void eventCreateRequested(const QDateTime &start, bool allDay);
     // The calendars as the panel knows them: read, or changed by setCalendarVisible.
     void calendarsUpdated(const QVector<bx::CalendarSection> &calendars);
@@ -72,6 +73,8 @@ private:
     void requestEvents();
     void requestMore(bool past);
     void goToday();
+    // The start «Создать» offers: the next whole hour in the viewer's zone.
+    QDateTime nextHour() const;
     bool isList() const { return m_period.mode() == CalendarViewMode::List; }
     void requestCalendars();
     void onEventsLoaded(const QString &requestId, const CalendarRange &range, const QVector<CalendarEvent> &events);

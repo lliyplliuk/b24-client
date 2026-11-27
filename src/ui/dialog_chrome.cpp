@@ -261,6 +261,7 @@ public:
         if (!dialog || !dialog->isWindow() || qobject_cast<QFileDialog *>(dialog))
             return false;
         if (type == QEvent::Polish && (dialog->objectName() == QLatin1String("taskCardDialog") ||
+                                     dialog->objectName() == QLatin1String("calendarEventForm") ||
                                      dialog->objectName() == QLatin1String("chatPhotoViewer"))) {
             if (auto *layout = dialog->layout(); layout && !layout->menuBar()) {
                 // On Wayland the platform decoration is outside the painted client frame. The title bar

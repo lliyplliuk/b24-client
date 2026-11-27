@@ -4,6 +4,7 @@
 #include "core/models.h"
 #include "ui/calendar/calendar_culture.h"
 
+#include <QIcon>
 #include <QSet>
 #include <QWidget>
 
@@ -18,7 +19,7 @@ class QVBoxLayout;
 
 namespace bx::ui {
 
-class TaskPeopleInput;
+class EntityPicker;
 
 // The calendar section's left panel: a month mini-calendar and the calendars grouped as mine, shared,
 // rooms and colleagues', each with its colour and a «show» checkbox. It never reads the calendars: the
@@ -34,6 +35,8 @@ public:
 
     // The colours an own calendar can take: tokens of the theme palette, "#rrggbb".
     static QStringList colorChoices();
+    // The round swatch of a colour as the calendar rows show it (the event form's colour list too).
+    static QIcon colorIcon(const QString &color);
 
     void setCalendars(const QVector<bx::CalendarSection> &calendars);
     void setPeopleSearch(PeopleSearch search);
@@ -87,7 +90,7 @@ private:
     QFrame *m_confirm = nullptr;
     QLabel *m_confirmText = nullptr;
     QFrame *m_peopleBlock = nullptr;
-    TaskPeopleInput *m_people = nullptr;
+    EntityPicker *m_people = nullptr;
 };
 
 } // namespace bx::ui

@@ -138,6 +138,11 @@ bool CalendarEvent::operator==(const CalendarEvent &other) const
            && chatId == other.chatId && attachments == other.attachments && canEdit == other.canEdit;
 }
 
+QString roomLocationId(const QString &roomCalendarId)
+{
+    return QStringLiteral("calendar_") + roomCalendarId;
+}
+
 QString calendarInstanceKey(const QString &seriesId, const QDateTime &occurrenceStart)
 {
     // UTC seconds: the same moment written in any zone gives the same key.

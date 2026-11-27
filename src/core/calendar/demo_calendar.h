@@ -36,6 +36,8 @@ private:
     // Occurrences of occurrence's series that scope reaches, as indexes into m_events.
     QVector<int> reach(const CalendarEvent &occurrence, RecurrenceScope scope) const;
     QString applyUpdate(const CalendarEvent &occurrence, const CalendarEvent &changed, RecurrenceScope scope);
+    // A meeting room holds one event at a time: whether another series has it at an overlapping time.
+    bool roomBusy(const CalendarEvent &event, const QString &ownSeries) const;
     QString finish(CalendarAction action, const std::function<QString()> &apply);
     // withEvents: the action also changed events (a deleted calendar takes its events along).
     QString finishCalendars(CalendarAction action, const std::function<QString()> &apply, bool withEvents = false);
