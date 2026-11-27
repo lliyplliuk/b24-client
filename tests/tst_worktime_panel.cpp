@@ -1,5 +1,6 @@
 #include "core/demo_backend.h"
 #include "ui/main_window.h"
+#include "workspace_sections.h"
 #include "ui/worktime_panel.h"
 
 #include <QFileDialog>
@@ -463,7 +464,7 @@ private slots:
     void opensFromRailWithAltFourAndHasCompactLayout()
     {
         WorktimeFixture fixture;
-        MainWindow window(&fixture);
+        MainWindow window(&fixture, bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);

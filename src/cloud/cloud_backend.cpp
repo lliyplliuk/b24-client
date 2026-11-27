@@ -1,6 +1,10 @@
 #include "cloud/cloud_backend.h"
+#include "cloud/chats_module.h"
 #include "cloud/cloud_chat_metadata.h"
 #include "cloud/cloud_rows.h"
+#include "cloud/notifications_module.h"
+#include "cloud/projects_module.h"
+#include "cloud/tasks_module.h"
 
 #include "signin/session_capture.h"
 #include "signin/session_restore.h"
@@ -26,7 +30,6 @@ Q_LOGGING_CATEGORY(sessionLog, "bitrix24.session")
 const QString recentOp = operationKey(OperationKind::Chats);
 const QString taskRecentOp = operationKey(OperationKind::TaskChats);
 const QString pushOp = operationKey(OperationKind::Push);
-const QString chatIdentityOp = operationKey(OperationKind::ChatHistoryIdentity);
 const QString sessionRecoveryOp = operationKey(OperationKind::SessionRecovery);
 const QString sessionKeepaliveOp = operationKey(OperationKind::SessionKeepalive);
 const QString csrfRefreshOp = operationKey(OperationKind::CsrfRefresh);
@@ -40,6 +43,10 @@ CloudBackend::CloudBackend(Session session, bool allowLoopback, QObject *parent)
       m_chats(*this, *this, *this, *this, *this, m_timeline, m_portalHttp, this), m_notices(*this, m_timeline, m_portalHttp, this),
       m_pull(*this, m_portalHttp, this)
 {
+    addModule(std::make_unique<ChatsModule>(m_chats));
+    addModule(std::make_unique<TasksModule>(m_tasks));
+    addModule(std::make_unique<ProjectsModule>(m_projects));
+    addModule(std::make_unique<NotificationsModule>(m_notices));
     connect(&m_notices, &NotificationsService::notificationsLoaded, this, &Backend::notificationsLoaded);
     connect(&m_notices, &NotificationsService::notificationHistoryPageStateChanged, this, &Backend::notificationHistoryPageStateChanged);
     connect(&m_notices, &NotificationsService::notificationsFound, this, &Backend::notificationsFound);
@@ -118,7 +125,7 @@ CloudBackend::CloudBackend(Session session, bool allowLoopback, QObject *parent)
     m_historyCatchup.setObjectName(QStringLiteral("active-history-catchup"));
     m_historyCatchup.setParent(this);
     connect(&m_historyCatchup, &QTimer::timeout, this, [this] {
-        m_timeline.invalidateOpenViews(m_activeSection == 0);
+        m_timeline.invalidateOpenViews(areaVisible(area::chats));
         scheduleRefresh();
     });
     m_sessionKeepalive.setInterval(15 * 60 * 1000);
@@ -129,11 +136,9 @@ CloudBackend::CloudBackend(Session session, bool allowLoopback, QObject *parent)
               {QStringLiteral("limit"), QStringLiteral("1")}},
              sessionKeepaliveOp, [](const QJsonValue &) {});
     });
-    connect(this, &Backend::failed, this, [this](const QString &operation, const QString &) {
-        if (operation == chatIdentityOp)
-            m_chats.resumeHistoriesWithIdentity();
-        m_notices.handleOperationFailure(operation);
-        m_tasks.handleOperationFailure(operation);
+    connect(this, &Backend::failed, this, [this](const QString &operation, const QString &detail) {
+        for (const auto &module : m_modules)
+            module->operationFailed(operation, detail);
     });
     connect(&m_pull, &PullChannel::failed, this, &Backend::failed);
     connect(&m_pull, &PullChannel::offline, this, [this] {
@@ -168,6 +173,12 @@ CloudBackend::CloudBackend(Session session, bool allowLoopback, QObject *parent)
 CloudBackend::~CloudBackend()
 {
     stop();
+}
+
+void CloudBackend::addModule(std::unique_ptr<CloudModule> module)
+{
+    Q_ASSERT(module);
+    m_modules.push_back(std::move(module));
 }
 
 QString CloudBackend::displayName() const
@@ -218,11 +229,11 @@ void CloudBackend::resetAccountScopedState()
     ++m_portalStatusRevision;
     m_lastPortalStatusPushTime = 0;
 
-    m_tasks.reset();
-    const bool projectCountsChanged = m_projects.reset();
+    const bool projectCountsChanged = m_projects.hasUnreadCounts();
+    for (const auto &module : m_modules)
+        module->reset();
 
     clearRasterAssets();
-    m_chats.reset();
     m_chatAnchors.clear();
     m_chatAnchorCount = 0;
     m_pendingAnchorEvents.clear();
@@ -237,13 +248,11 @@ void CloudBackend::resetAccountScopedState()
     m_portalHttp.resetHistoryRetries();
     updateHistoryCatchup();
 
-    m_notices.resetSettings();
     resetChatCounters();
     if (projectCountsChanged)
         emit projectUnreadCountsChanged({}, false);
     publishUnreadChatCount();
     m_notificationsDirty = false;
-    m_notices.reset();
 
     m_portalHttp.reset(pending);
 }
@@ -262,7 +271,7 @@ void CloudBackend::setForeground(bool foreground)
         return;
     const bool wasWatching = canAutoRefreshChats();
     m_foreground = foreground;
-    if (foreground && m_activeSection == 1)
+    if (foreground && areaVisible(area::projects))
         m_projects.publishProjectUnreadCounts();
     if (foreground && m_started)
         invalidateActiveView();
@@ -288,21 +297,21 @@ void CloudBackend::updateChatViewActivity(bool wasWatching)
         m_portalHttp.invalidateHistory(false);
         m_portalHttp.invalidateHistory(true);
     } else if (!m_foreground && m_started) {
-        m_timeline.invalidateOpenViews(m_activeSection == 0);
+        m_timeline.invalidateOpenViews(areaVisible(area::chats));
         scheduleRefresh();
     }
     updateHistoryCatchup();
 }
 
-void CloudBackend::setActiveSection(int section)
+void CloudBackend::setVisibleAreas(const QSet<QString> &areas)
 {
-    if (m_activeSection == section)
+    if (m_visibleAreas == areas)
         return;
-    m_activeSection = section;
-    if (section != 0)
+    m_visibleAreas = areas;
+    if (!areaVisible(area::chats))
         m_portalHttp.invalidateHistory(false);
-    if (section == 1)
-        m_projects.refreshUnreadCounts();
+    for (const auto &module : m_modules)
+        module->visibleAreasChanged(m_visibleAreas);
     scheduleRefresh();
     updateHistoryCatchup();
 }
@@ -317,7 +326,7 @@ void CloudBackend::clearOpenHistory(bool task)
 
 void CloudBackend::updateHistoryCatchup(bool restart)
 {
-    const bool watchingChat = m_activeSection == 0 && !m_timeline.activeDialog().isEmpty();
+    const bool watchingChat = areaVisible(area::chats) && !m_timeline.activeDialog().isEmpty();
     // A task card can be open over any workspace section.
     const bool watchingTask = !m_timeline.activeTask().isEmpty();
     const bool shouldRun = m_started && canAutoRefreshChats() && !m_authExpired && (watchingChat || watchingTask);
@@ -453,15 +462,11 @@ bool CloudBackend::refreshCsrf(Session candidate, quint64 revision)
 
 void CloudBackend::invalidateActiveView()
 {
-    switch (m_activeSection) {
-    case 1:
+    if (areaVisible(area::projects))
         m_projects.invalidateOpenBoard();
-        break;
-    case 2:
+    if (areaVisible(area::notifications))
         m_notificationsDirty = true;
-        break;
-    }
-    m_timeline.invalidateOpenViews(m_activeSection == 0);
+    m_timeline.invalidateOpenViews(areaVisible(area::chats));
     scheduleRefresh();
 }
 
@@ -469,8 +474,9 @@ void CloudBackend::scheduleRefresh()
 {
     if (!m_started || !canAutoRefreshChats() || m_authExpired || m_refresh.isActive())
         return;
-    const bool sectionDirty = m_activeSection == 0 ? m_timeline.isRecentDirty() || m_timeline.isHistoryDirty(false)
-        : m_foreground && (m_activeSection == 1 ? m_projects.boardDirty() : m_activeSection == 2 && m_notificationsDirty);
+    const bool sectionDirty = (areaVisible(area::chats) && (m_timeline.isRecentDirty() || m_timeline.isHistoryDirty(false)))
+        || (m_foreground && ((areaVisible(area::projects) && m_projects.boardDirty())
+                             || (areaVisible(area::notifications) && m_notificationsDirty)));
     if (sectionDirty || m_timeline.isHistoryDirty(true))
         m_refresh.start(250);
 }
@@ -482,16 +488,17 @@ void CloudBackend::refreshDirtyViews()
     const auto canRequest = [this](const QString &operation) {
         return !m_portalHttp.atCapacity() && !m_portalHttp.contains(operation);
     };
-    if (m_activeSection == 0) {
+    if (areaVisible(area::chats)) {
         const bool taskChats = m_timeline.showingTaskChats();
         if (canRequest(taskChats ? taskRecentOp : recentOp) && m_timeline.takeRecentDirty())
             m_chats.loadRecentChats(taskChats);
         const auto &dialog = m_timeline.activeDialog();
         if (!dialog.isEmpty() && canRequest(operationKey(OperationKind::Chat, dialog)) && m_timeline.takeHistoryDirty(false))
             requestChatMessages(dialog);
-    } else if (m_foreground && m_activeSection == 1) {
+    }
+    if (m_foreground && areaVisible(area::projects))
         m_projects.refreshDirtyBoard();
-    } else if (m_foreground && m_activeSection == 2 && m_notificationsDirty && canRequest(m_notices.historyRequestKey())) {
+    if (m_foreground && areaVisible(area::notifications) && m_notificationsDirty && canRequest(m_notices.historyRequestKey())) {
         m_notificationsDirty = false;
         requestNotifications();
     }
@@ -641,7 +648,7 @@ bool CloudBackend::isCurrentHistory(bool task, const QString &key, const QString
 {
     return canAutoRefreshChats() && !dialog.isEmpty()
         && (task ? m_timeline.activeTask() == key && m_timeline.taskDialog(key) == dialog
-                 : m_activeSection == 0 && m_timeline.activeDialog() == dialog);
+                 : areaVisible(area::chats) && m_timeline.activeDialog() == dialog);
 }
 
 QString CloudBackend::settingsScope() const

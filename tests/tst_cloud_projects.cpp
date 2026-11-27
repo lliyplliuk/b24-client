@@ -695,7 +695,7 @@ void TestCloudProjects::aggregatesUnreadProjectTasksWithoutOpeningTheirChatList(
     QVERIFY(fixture.requestsFor(batchPath).isEmpty());
     const auto taskList = QStringLiteral("/rest/tasks.task.list.json");
     QVERIFY(fixture.requestsFor(taskList).isEmpty());
-    backend.setActiveSection(1);
+    backend.setVisibleAreas({area::projects});
     const auto counts = [&changes] {
         return changes.isEmpty() ? QHash<QString, qint64>{} : changes.last().at(0).value<QHash<QString, qint64>>();
     };
@@ -745,13 +745,13 @@ void TestCloudProjects::aggregatesUnreadProjectTasksWithoutOpeningTheirChatList(
     QCOMPARE(counts().value(QStringLiteral("17")), 12);
     QVERIFY(!counts().contains(QStringLiteral("18")));
 
-    backend.setActiveSection(0);
+    backend.setVisibleAreas({area::chats});
     fixture.pushIm(QStringLiteral("project-aggregate-read-away"), QStringLiteral("readMessageChat"),
         {{"chatId", 174}, {"dialogId", "chat174"}, {"counter", 0}, {"lastId", 801}});
     // Reading messages doesn't clear chat173's separate manual unread mark.
     QTRY_COMPARE(backend.unreadChatCount().value_or(-1), 73);
     QCOMPARE(counts().value(QStringLiteral("19")), 7);
-    backend.setActiveSection(1);
+    backend.setVisibleAreas({area::projects});
     QTRY_COMPARE(counts().value(QStringLiteral("17")), 12);
     QVERIFY(!counts().contains(QStringLiteral("19")));
     QCOMPARE(fixture.requestsFor(batchPath).size(), 1);

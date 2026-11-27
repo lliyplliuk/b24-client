@@ -718,7 +718,7 @@ void ProjectsService::loadLinkProject(const QString &id, const QString &operatio
     });
 }
 
-bool ProjectsService::reset()
+void ProjectsService::reset()
 {
     m_loadingProjects = false;
     ++m_boardPageGeneration;
@@ -744,10 +744,8 @@ bool ProjectsService::reset()
     m_projectUnreadMovedTasks.clear();
     m_projectUnreadMoveAttempts.clear();
     m_projectUnreadPending = false;
-    const bool countsChanged = !m_projectUnreadCounts.isEmpty() || m_projectUnreadComplete;
     m_projectUnreadCounts.clear();
     m_projectUnreadComplete = false;
-    return countsChanged;
 }
 
 } // namespace bx

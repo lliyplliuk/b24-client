@@ -1,5 +1,5 @@
 #include "cloud/cloud_backend.h"
-#include "cloud/cloud_notification_links.h"
+#include "core/notification_targets.h"
 #include "core/notification_targets.h"
 
 #include <QHostAddress>

@@ -7,6 +7,7 @@
 #include <QByteArray>
 #include <QHash>
 #include <QObject>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QUrl>
@@ -40,6 +41,9 @@ public:
     }
     virtual void start() = 0;
     virtual void stop() = 0;
+    // What the workspace shows now, as string area ids (core/visible_areas.h): a backend may
+    // refresh and watch only what is visible. An empty set means nothing is shown.
+    virtual void setVisibleAreas(const QSet<QString> &areas) { Q_UNUSED(areas) }
 
     // Bounded, on-demand reads (see core/tunables.h for the bound values).
     virtual void requestChatFolders() { emit chatFoldersRequested(); }

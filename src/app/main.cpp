@@ -1,6 +1,7 @@
 #include "app/autostart.h"
 #include "app/desktop_notification.h"
 #include "app/incoming_call_presenter.h"
+#include "app/sections.h"
 #include "app/silent_session_restore.h"
 #include "chromesignin/chrome_signin.h"
 #include "cloud/cloud_backend.h"
@@ -421,6 +422,8 @@ WorkspaceResult runWorkspace(QApplication &app, const QIcon &icon, Backend &back
                      [&connectionOnline](bool online) { connectionOnline = online; });
 
     QMenu trayMenu;
+    ui::SectionRegistry sections;
+    bx::app::registerSections(sections);
     QPointer<MainWindow> window;
     bool loggedOut = false;
     enum class Recovery { None, WaitingForWindow, Browser, Identity, Manual };
@@ -537,9 +540,7 @@ WorkspaceResult runWorkspace(QApplication &app, const QIcon &icon, Backend &back
             return;
         const bool creating = !window;
         if (creating) {
-            if (cloud)
-                cloud->setActiveSection(0);
-            window = new MainWindow(&backend, readOnly);
+            window = new MainWindow(&backend, sections, readOnly);
             if (updates)
                 window->setClientUpdateFeed(updates);
             window->setLogoutAvailable(!logoutPortal.isEmpty());
@@ -566,7 +567,6 @@ WorkspaceResult runWorkspace(QApplication &app, const QIcon &icon, Backend &back
             window->setSessionRecoveryAvailable(recovery == Recovery::Manual);
             window->setAttribute(Qt::WA_DeleteOnClose);
             if (cloud) {
-                QObject::connect(window, &MainWindow::activeSectionChanged, cloud, &CloudBackend::setActiveSection);
                 QObject::connect(window, &MainWindow::historyClosed, cloud, &CloudBackend::clearOpenHistory);
                 QObject::connect(window, &QObject::destroyed, cloud, [cloud] {
                     cloud->setForeground(false);

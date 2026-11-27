@@ -1298,7 +1298,7 @@ void TestCloudNotifications::desktopBannersCatchUpFromHistory()
     backend.setForeground(false);
     backend.setWorkspaceVisible(true);
     if (task)
-        backend.setActiveSection(1);
+        backend.setVisibleAreas({area::projects});
     backend.start();
     QTRY_VERIFY(!connection.isEmpty());
     const auto requestHistory = [&] {

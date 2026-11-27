@@ -404,7 +404,7 @@ bool CloudBackend::handleAnchorPull(const QString &command, const QJsonObject &p
 
 void CloudBackend::notifyAnchorAvailable(qint64 chatId)
 {
-    const auto ordinary = m_activeSection == 0 ? m_timeline.activeDialog() : QString{};
+    const auto ordinary = areaVisible(area::chats) ? m_timeline.activeDialog() : QString{};
     const auto task = m_timeline.activeTaskDialog();
     for (const auto &dialog : {ordinary, task}) {
         if (dialog.isEmpty())
@@ -510,7 +510,7 @@ void CloudBackend::applyReadHistory(const QString &dialog, const QJsonObject &re
 void CloudBackend::readVisibleChat(const QString &dialog, const QStringList &incoming, const QStringList &visible,
                                     const QString &task)
 {
-    const bool selected = task.isEmpty() ? m_activeSection == 0 && dialog == m_timeline.activeDialog()
+    const bool selected = task.isEmpty() ? areaVisible(area::chats) && dialog == m_timeline.activeDialog()
         : task == m_timeline.activeTask() && dialog == m_timeline.taskDialog(task);
     if (!m_started || !m_foreground || m_authExpired || dialog.isEmpty() || !selected)
         return;

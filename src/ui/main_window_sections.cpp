@@ -26,9 +26,9 @@ void MainWindow::buildSections(QWidget *parent)
     }
 
     // The panels that predate sections still talk to each other and to the shell directly.
-    m_chatPanel = qobject_cast<ChatPanel *>(sectionWidget(QStringLiteral("chats")));
-    m_projectsPanel = qobject_cast<ProjectsPanel *>(sectionWidget(QStringLiteral("projects")));
-    m_events = qobject_cast<NotificationsPanel *>(sectionWidget(QStringLiteral("notifications")));
+    m_chatPanel = qobject_cast<ChatPanel *>(sectionWidget(area::chats));
+    m_projectsPanel = qobject_cast<ProjectsPanel *>(sectionWidget(area::projects));
+    m_events = qobject_cast<NotificationsPanel *>(sectionWidget(area::notifications));
     Q_ASSERT(m_chatPanel && m_projectsPanel && m_events);
     connect(m_chatPanel, &ChatPanel::historyClosed, this, &MainWindow::historyClosed);
     connect(m_chatPanel, &ChatPanel::dialogChanged, this, [this] { m_projectsPanel->cancelPendingMessageProject(); });
@@ -71,6 +71,14 @@ QWidget *MainWindow::sectionWidget(const QString &id) const
 bool MainWindow::currentSectionIs(const QString &id) const
 {
     return m_currentSection == m_registry.indexOf(id);
+}
+
+QSet<QString> MainWindow::sectionAreas(int index) const
+{
+    const auto &descriptors = m_registry.descriptors();
+    if (index < 0 || index >= descriptors.size())
+        return {};
+    return {descriptors.at(index).id};
 }
 
 void MainWindow::applyRailState(int index)

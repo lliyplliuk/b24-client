@@ -255,7 +255,7 @@ void TestCloudPull::refreshesOnlyActiveViewsAndKeepsInflightInvalidations()
     QTRY_COMPARE(history.size(), 2);
     QCOMPARE(fixture.requestsFor(chatLoad).size(), 2);
 
-    backend.setActiveSection(2);
+    backend.setVisibleAreas({area::notifications});
     fixture.pushMessage(QStringLiteral("inactive"), QStringLiteral("903"));
     QVERIFY(fixture.waitForPullDelivery());
     CloudTestAccess::refreshNow(backend);
@@ -263,7 +263,7 @@ void TestCloudPull::refreshesOnlyActiveViewsAndKeepsInflightInvalidations()
     QCOMPARE(fixture.requestsFor(chatLoad).size(), 2);
     const auto recentBeforeSwitch = recent.size();
 
-    backend.setActiveSection(0);
+    backend.setVisibleAreas({area::chats});
     QTRY_COMPARE(fixture.requestsFor(chatLoad).size(), 3);
     QTRY_COMPARE(recent.size(), recentBeforeSwitch + 1);
 }
@@ -346,7 +346,7 @@ void TestCloudPull::catchesUpWhenAnActiveChatStopsReceivingPush()
     backend.setForeground(true);
     QTRY_COMPARE(history.size(), 3);
     QVERIFY(timer->isActive());
-    backend.setActiveSection(2);
+    backend.setVisibleAreas({area::notifications});
     QVERIFY(!timer->isActive());
 }
 
@@ -369,7 +369,7 @@ void TestCloudPull::refreshesVisibleInactiveHistory()
     backend.setForeground(false);
     backend.setWorkspaceVisible(true);
     if (task)
-        backend.setActiveSection(1);
+        backend.setVisibleAreas({area::projects});
     backend.start();
     QTRY_COMPARE(online.size(), 1);
     if (task) {

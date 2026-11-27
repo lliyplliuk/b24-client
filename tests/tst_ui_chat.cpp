@@ -43,7 +43,7 @@ private slots:
                           {QStringLiteral("37"), QStringLiteral("Иван"), {}, {}}};
         if (existing)
             backend.chats = {{QStringLiteral("42"), QStringLiteral("Ирина")}};
-        MainWindow window(&backend);
+        MainWindow window(&backend, bx::test::workspaceSections());
         window.show();
         auto *panel = window.findChild<ChatPanel *>();
         auto *button = findAccessible<QPushButton>(&window, QStringLiteral("Новый чат"));
@@ -125,7 +125,7 @@ private slots:
     void newChatShortcutSwitchesFromProjects()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
         auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
@@ -159,7 +159,7 @@ private slots:
         backend->accountScope = QStringLiteral("fixture/old-chat-account");
         backend->people = {{QStringLiteral("42"), QStringLiteral("Ирина"), {}, {}},
                            {QStringLiteral("37"), QStringLiteral("Иван"), {}, {}}};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         auto *panel = window.findChild<ChatPanel *>();
         auto *button = findAccessible<QPushButton>(&window, QStringLiteral("Новый чат"));
@@ -213,7 +213,7 @@ private slots:
         backend->chats.append(task); // Legacy portals also return tasks in the ordinary section.
         backend->taskChats = {task};
         backend->provideTaskBadges = true;
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         auto *rows = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
@@ -255,14 +255,14 @@ private slots:
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         ChatFolder folder{QStringLiteral("folder1"), QStringLiteral("Проекты"), {QStringLiteral("c-1")}};
         {
-            MainWindow window(backend.get());
+            MainWindow window(backend.get(), bx::test::workspaceSections());
             auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
             QVERIFY(tabs);
             emit backend->chatFoldersLoaded({folder});
             tabs->setState(ui::ChatViewBar::FirstFolder, false);
         }
         {
-            MainWindow window(backend.get());
+            MainWindow window(backend.get(), bx::test::workspaceSections());
             auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
             QVERIFY(tabs);
             QCOMPARE(tabs->view(), int(ui::ChatViewBar::All));
@@ -272,7 +272,7 @@ private slots:
             QCOMPARE(tabs->viewTitle(ui::ChatViewBar::FirstFolder + 1), folder.title);
         }
         backend->origin = QUrl(QStringLiteral("https://another.example.test"));
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         QVERIFY(tabs);
         emit backend->chatFoldersLoaded({folder});
@@ -283,14 +283,14 @@ private slots:
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         {
-            MainWindow window(backend.get());
+            MainWindow window(backend.get(), bx::test::workspaceSections());
             auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
             QVERIFY(tabs);
             tabs->setState(ui::ChatViewBar::Personal, true);
         }
         const auto origin = backend->origin;
         backend->origin = QUrl();
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         QVERIFY(tabs);
         QCOMPARE(tabs->view(), int(ui::ChatViewBar::All));
@@ -327,7 +327,7 @@ private slots:
         backend->chats = {ordinary, duplicate};
         backend->taskChats = {task, otherTask};
 
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         auto *rail = window.findChild<QListWidget *>(QStringLiteral("sections"));
@@ -413,7 +413,7 @@ private slots:
         system.system = true;
         backend->messages = {earlier, latest, incoming, system};
         backend->taskMessages = {earlier, latest, incoming};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -529,7 +529,7 @@ private slots:
     {
         DemoBackend demo;
         demo.start();
-        MainWindow window(&demo);
+        MainWindow window(&demo, bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -575,7 +575,7 @@ private slots:
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         backend->demoMode = false;
         backend->accountScope = QStringLiteral("fixture/task-chat-search-first");
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 720);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -625,7 +625,7 @@ private slots:
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         backend->chats.clear();
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         QVERIFY(tabs);
         QSignalSpy closed(&window, &MainWindow::historyClosed);
@@ -653,7 +653,7 @@ private slots:
         backend->messages = {photo, reply};
         backend->taskMessages = {photo, reply};
         backend->stages[0].tasks[0].chatDialogId = QStringLiteral("chat51");
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -751,7 +751,7 @@ private slots:
         personal.title = QStringLiteral("Вера Смирнова");
         const auto taskDialog = QStringLiteral("chat51");
         backend->stages.first().tasks.first().chatDialogId = taskDialog;
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         QApplication::setActiveWindow(&window);
         auto *typing = findAccessible<QLabel>(&window, QStringLiteral("Индикатор набора сообщения"));
@@ -831,7 +831,7 @@ private slots:
         taskChat.title = QStringLiteral("Чат задачи");
         taskChat.taskId = QStringLiteral("501");
         backend->taskChats = {taskChat};
-        MainWindow window(backend.get(), readOnly);
+        MainWindow window(backend.get(), bx::test::workspaceSections(), readOnly);
         window.show();
         QApplication::setActiveWindow(&window);
         auto *chats = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
@@ -911,7 +911,7 @@ private slots:
             backend->people.append({QString::number(50 + i), QStringLiteral("Сотрудник %1").arg(i), {}, {}});
         backend->people.append({QStringLiteral("60"), QStringLiteral("Ольга Волкова"), {}, offscreen});
 
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(900, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -964,7 +964,7 @@ private slots:
         backend->projectStageChoices = {{QStringLiteral("601"), QStringLiteral("Работа"), {}, {}},
                                         {QStringLiteral("602"), QStringLiteral("Готово"), {}, {}}};
         backend->moreProjects = {{QStringLiteral("103"), QStringLiteral("Проект с новой страницы"), {}}};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -1038,7 +1038,7 @@ private slots:
     void refreshesTheSelectedHistoryFirstAndKeepsItsDraft()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
         auto *input = findAccessible<QPlainTextEdit>(&window, QStringLiteral("Текст сообщения"));
@@ -1067,7 +1067,7 @@ private slots:
     void searchesChatsAndMessagesWithoutPushOverwrite()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -1191,7 +1191,7 @@ private slots:
         pinnedProject.name = QStringLiteral("Поддержка");
         pinnedProject.pinned = true;
         backend->projects.append(pinnedProject);
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(720, 500);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -1309,7 +1309,7 @@ private slots:
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         int savedWidth = 0;
         {
-            MainWindow window(backend.get());
+            MainWindow window(backend.get(), bx::test::workspaceSections());
             window.resize(960, 650);
             window.show();
             auto *splitter = window.findChild<QSplitter *>(QStringLiteral("chatDirectorySplitter"));
@@ -1325,7 +1325,7 @@ private slots:
             savedWidth = splitter->sizes().first();
             QCOMPARE(settings.value(key).toInt(), savedWidth);
         }
-        MainWindow restored(backend.get());
+        MainWindow restored(backend.get(), bx::test::workspaceSections());
         restored.resize(960, 650);
         restored.show();
         auto *splitter = restored.findChild<QSplitter *>(QStringLiteral("chatDirectorySplitter"));
@@ -1341,7 +1341,7 @@ private slots:
     void emojiPanelAnchorsToBothComposers()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -1414,7 +1414,7 @@ private slots:
         QFETCH(bool, changeAccount);
         backend->accountScope = QStringLiteral("fixture/upload-A");
         backend->holdUpload = true;
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         QApplication::setActiveWindow(&window);
         auto *fileButton = findAccessible<QPushButton>(&window, QStringLiteral("Прикрепить файл в чат"));
@@ -1564,7 +1564,7 @@ private slots:
         };
 
         {
-            MainWindow window(backend.get());
+            MainWindow window(backend.get(), bx::test::workspaceSections());
             window.show();
             auto *chats = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
             auto *profile = findAccessible<QPushButton>(&window, QStringLiteral("Настройки профиля"));
@@ -1606,7 +1606,7 @@ private slots:
             QVERIFY(contains(chats, group.id));
         }
 
-        MainWindow restored(backend.get());
+        MainWindow restored(backend.get(), bx::test::workspaceSections());
         restored.show();
         auto *chats = findAccessible<QListWidget>(&restored, QStringLiteral("Недавние чаты"));
         auto *profile = findAccessible<QPushButton>(&restored, QStringLiteral("Настройки профиля"));
@@ -1628,7 +1628,7 @@ private slots:
         QVERIFY(!check->isChecked());
         check->click();
         QVERIFY(!contains(chats, dismissed.id));
-        MainWindow unscoped(backend.get());
+        MainWindow unscoped(backend.get(), bx::test::workspaceSections());
         auto *unscopedChats = findAccessible<QListWidget>(&unscoped, QStringLiteral("Недавние чаты"));
         QVERIFY(unscopedChats);
         QVERIFY(!contains(unscopedChats, dismissed.id));
@@ -1643,7 +1643,7 @@ private slots:
     void pastedChatPictureWaitsInComposer()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         auto *input = findAccessible<QPlainTextEdit>(&window, QStringLiteral("Текст сообщения"));
@@ -1681,7 +1681,7 @@ private slots:
         auto secondTask = backend->stages.first().tasks.first();
         secondTask.id = QStringLiteral("502");
         backend->stages.first().tasks.append(secondTask);
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         const auto activeTaskCard = [&]() -> ui::TaskCardDialog * {
@@ -1863,7 +1863,7 @@ private slots:
             chat.unread = 2;
             backend->taskChats.append(chat);
         }
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
@@ -1966,7 +1966,7 @@ private slots:
             chat.unread = i < selectedRow || (i == selectedRow && !initiallyRead) ? 2 : 0;
             backend->taskChats.append(chat);
         }
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
@@ -2048,7 +2048,7 @@ private slots:
             chat.unread = 2;
             backend->taskChats.append(chat);
         }
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
@@ -2133,7 +2133,7 @@ private slots:
         task.title = QStringLiteral("Задача первого портала");
         task.taskChat = true;
         backend->taskChats = {task};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         auto *tabs = findAccessible<ui::ChatViewBar>(&window, QStringLiteral("Список чатов"));
         auto *search = findAccessible<QLineEdit>(&window, QStringLiteral("Поиск чатов"));
@@ -2183,7 +2183,7 @@ private slots:
         unreadChat.title = QStringLiteral("Непрочитанный чат");
         unreadChat.unread = 3;
         backend->chats = {backend->chats.first(), unreadChat};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -2215,7 +2215,7 @@ private slots:
         backend->chats[0].unread = 0;
         backend->chats[0].markedUnread = false;
         backend->chats[0].kind = QStringLiteral("chat");
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
@@ -2240,7 +2240,7 @@ private slots:
     void chatViewSelectorMenuAndUnreadToggleAreKeyboardReachable()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         QVERIFY(tabs);
@@ -2270,7 +2270,7 @@ private slots:
     void chatViewBarFitsLongFolderTitleAndKeepsButtonsVisible()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(900, 650);
         window.show();
         auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
@@ -2299,7 +2299,7 @@ private slots:
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         backend->chats[0].unread = 127;
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         QVERIFY(tabs);
@@ -2314,7 +2314,7 @@ private slots:
     void chatDirectoryHeaderTabOrderAndKeyboardMenu()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         QApplication::setActiveWindow(&window);
         auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
@@ -2348,7 +2348,7 @@ private slots:
         unreadChat.title = QStringLiteral("Непрочитанный чат");
         unreadChat.unread = 3;
         backend->chats = {backend->chats.first(), unreadChat};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
@@ -2378,7 +2378,7 @@ private slots:
         chatPreferences().setValue(key, QStringLiteral("unread"));
         chatPreferences().remove(unreadKey);
         {
-            MainWindow window(backend.get());
+            MainWindow window(backend.get(), bx::test::workspaceSections());
             auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
             QVERIFY(tabs);
             QCOMPARE(tabs->view(), int(ui::ChatViewBar::All));
@@ -2386,13 +2386,13 @@ private slots:
             tabs->setState(ui::ChatViewBar::Groups, true);
         }
         {
-            MainWindow window(backend.get());
+            MainWindow window(backend.get(), bx::test::workspaceSections());
             auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
             QCOMPARE(tabs->view(), int(ui::ChatViewBar::Groups));
             QVERIFY(tabs->unreadOnly());
             tabs->setState(ui::ChatViewBar::Groups, false);
         }
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         QCOMPARE(tabs->view(), int(ui::ChatViewBar::Groups));
         QVERIFY(!tabs->unreadOnly());
@@ -2419,7 +2419,7 @@ private slots:
             else
                 emit backend->chatFoldersUnavailable();
         });
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         auto *refresh = findAccessible<QPushButton>(&window, QStringLiteral("Обновить чат (F5)"));
         QVERIFY(tabs && refresh);
@@ -2438,14 +2438,14 @@ private slots:
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         const ChatFolder folder{QStringLiteral("sales"), QStringLiteral("Продажи"), {QStringLiteral("c-1")}};
         {
-            MainWindow previous(backend.get());
+            MainWindow previous(backend.get(), bx::test::workspaceSections());
             auto *tabs = previous.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
             QVERIFY(tabs);
             emit backend->chatFoldersLoaded({folder});
             tabs->setState(ui::ChatViewBar::FirstFolder, false);
         }
         QSignalSpy requests(backend.get(), &Backend::chatFoldersRequested);
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         auto *refresh = findAccessible<QPushButton>(&window, QStringLiteral("Обновить чат (F5)"));
         QVERIFY(tabs && refresh);

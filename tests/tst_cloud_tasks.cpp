@@ -51,7 +51,7 @@ void TestCloudTasks::readsTaskCardOpenedOutsideProjects()
     backend.start();
     backend.requestTaskChats();
     backend.requestChatMessages(QStringLiteral("chat73"));
-    backend.setActiveSection(2);
+    backend.setVisibleAreas({area::notifications});
     backend.requestTaskMessages(QStringLiteral("42"));
     QTRY_COMPARE(history.size(), 1);
     const auto unread = [&list] {
@@ -236,7 +236,7 @@ void TestCloudTasks::createsTaskWithOneNativeShareAndReloadsTheSource()
     QSignalSpy history(&backend, &Backend::chatMessagesLoaded);
     QSignalSpy connection(&backend, &Backend::connectionChanged);
     backend.start();
-    backend.setActiveSection(0);
+    backend.setVisibleAreas({area::chats});
     const auto dialog = QStringLiteral("chat91");
     const auto message = QStringLiteral("701");
     const auto method = QStringLiteral("/rest/im.message.share.json");

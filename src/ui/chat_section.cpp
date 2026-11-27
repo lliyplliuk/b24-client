@@ -3,6 +3,7 @@
 #include "ui/chat_panel.h"
 #include "ui/legacy_section_host.h"
 #include "ui/section_registry.h"
+#include "core/visible_areas.h"
 
 namespace bx::ui {
 
@@ -75,7 +76,7 @@ void ChatSection::connectionChanged(bool, bool restored)
 
 void registerChatSection(SectionRegistry &registry)
 {
-    registry.add({QStringLiteral("chats"), QStringLiteral("Чаты"), {}, Glyph::Chat,
+    registry.add({QString(area::chats), QStringLiteral("Чаты"), {}, Glyph::Chat,
                   [](const SectionContext &context) { return new ChatSection(context); }});
 }
 

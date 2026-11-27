@@ -1,6 +1,7 @@
 #include "app/autostart.h"
 #include "core/demo_backend.h"
 #include "ui/main_window.h"
+#include "workspace_sections.h"
 
 #include <QCheckBox>
 #include <QDialog>
@@ -140,7 +141,7 @@ private slots:
         });
         qputenv("XDG_CONFIG_HOME", config.path().toUtf8());
         bx::DemoBackend backend;
-        bx::MainWindow window(&backend);
+        bx::MainWindow window(&backend, bx::test::workspaceSections());
         QPushButton *profile = nullptr;
         for (auto *button : window.findChildren<QPushButton *>()) {
             if (button->accessibleName() == QStringLiteral("Настройки профиля"))

@@ -10,8 +10,7 @@
 #include "ui/workspace_directory.h"
 #include "ui/workspace_presentation.h"
 #include "ui/workspace_style.h"
-#include "ui/sections.h"
-#include "cloud/cloud_notification_links.h"
+#include "core/notification_targets.h"
 #include "core/notification_targets.h"
 #include "core/operations.h"
 
@@ -38,14 +37,12 @@ namespace bx {
 
 using workspace::label;
 
-MainWindow::MainWindow(Backend *backend, bool readOnly, QWidget *parent, PublicLinkRequest publicLinkRequest,
-                       const ui::SectionRegistry *sections)
-    : QMainWindow(parent), m_backend(backend), m_readOnly(readOnly), m_online(backend->isDemo())
+MainWindow::MainWindow(Backend *backend, const ui::SectionRegistry &sections, bool readOnly, QWidget *parent,
+                       PublicLinkRequest publicLinkRequest)
+    : QMainWindow(parent), m_backend(backend), m_readOnly(readOnly), m_online(backend->isDemo()), m_registry(sections)
 {
-    if (sections)
-        m_registry = *sections;
-    else
-        ui::registerSections(m_registry);
+    // The rail opens on the first section; the backend learns it before the panels make requests.
+    m_backend->setVisibleAreas(sectionAreas(0));
     m_messageFiles = std::make_unique<ui::MessageFiles>(backend, [this](bool posterChanged) {
         if (posterChanged)
             m_messagePreviews->refreshChatMediaRows();
@@ -101,7 +98,7 @@ MainWindow::MainWindow(Backend *backend, bool readOnly, QWidget *parent, PublicL
 
     m_tasks = std::make_unique<TaskCardController>(m_backend, m_chatPanel, m_projectsPanel,
         m_messagePreviews.get(), TaskCardController::Workspace{
-            [this] { return writable(); }, [this] { return currentSectionIs(QStringLiteral("projects")); },
+            [this] { return writable(); }, [this] { return currentSectionIs(area::projects); },
             [this](const QUrl &url) { return m_avatars.object(url); },
             [this](const QUrl &url) { requestAvatar(url); },
             [this](QListWidget *list, bool links) { bindMessageFiles(list, links); },
@@ -325,8 +322,7 @@ void MainWindow::onSectionChanged(int index)
     }
     m_currentSection = index;
     m_stack->setCurrentIndex(index);
-    // CloudBackend still reads this as 0 = chats, 1 = projects (guarded by tst_ui_sections) until И2 replaces it with visible areas.
-    emit activeSectionChanged(index);
+    m_backend->setVisibleAreas(sectionAreas(index));
     setStatus(QString());
     refreshCurrentSection(false);
     if (auto *section = currentSection())
@@ -440,7 +436,7 @@ QString MainWindow::taskLinkFor(const QString &taskId) const
 
 void MainWindow::openTaskCard(const QString &taskId)
 {
-    m_tasks->openTaskCardForProject(taskId, currentSectionIs(QStringLiteral("projects"))
+    m_tasks->openTaskCardForProject(taskId, currentSectionIs(area::projects)
         ? m_projectsPanel->currentProjectId() : QString());
 }
 

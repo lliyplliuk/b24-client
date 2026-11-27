@@ -92,7 +92,7 @@ private slots:
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         backend->holdNotifications = true;
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
         auto *status = findAccessible<QLabel>(&window, QStringLiteral("Состояние уведомлений"));
@@ -144,7 +144,7 @@ private slots:
         chatNotice.targets.first().taskChat = false;
         backend->notifications = {taskNotice, chatNotice};
 
-        MainWindow window(backend.get(), true);
+        MainWindow window(backend.get(), bx::test::workspaceSections(), true);
         window.show();
         auto *sections = window.findChild<QListWidget *>(QStringLiteral("sections"));
         QVERIFY(sections);
@@ -194,7 +194,7 @@ private slots:
                 archived.markup = QStringLiteral("[URL=/tasks/task/view/999/]Старая задача[/URL]");
             backend->notifications.append(std::move(archived));
         }
-        MainWindow window(backend.get(), true);
+        MainWindow window(backend.get(), bx::test::workspaceSections(), true);
         window.resize(1000, 750);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -297,7 +297,7 @@ private slots:
             notice.text = QString(5, QLatin1Char('\n')) + QStringLiteral("Подробности");
             backend->notifications.append(notice);
         }
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(900, 540);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -375,7 +375,7 @@ private slots:
         notice.text = QStringLiteral("Событие портала");
         notice.targets = {ordinary.targets.first()};
         backend->notifications = {ordinary, task, notice};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(900, 700);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -419,7 +419,7 @@ private slots:
         synthetic.text = QStringLiteral("Новое событие в чате задачи");
         synthetic.createdAt = QDateTime::currentDateTime().addDays(1);
         backend->notifications = {synthetic};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(900, 540);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -436,7 +436,7 @@ private slots:
         oldNotice.id = QStringLiteral("971");
         oldNotice.text = QStringLiteral("Событие первого аккаунта");
         backend->notifications = {oldNotice};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         QApplication::setActiveWindow(&window);
         auto *sections = window.findChild<QListWidget *>(QStringLiteral("sections"));
@@ -482,7 +482,7 @@ private slots:
             notice.read = true;
             backend->notifications.append(notice);
         }
-        MainWindow window(backend.get(), true);
+        MainWindow window(backend.get(), bx::test::workspaceSections(), true);
         window.resize(780, 500);
         window.show();
         auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
@@ -517,7 +517,7 @@ private slots:
             item.read = id == 970;
             backend->notifications.append(item);
         }
-        MainWindow window(backend.get(), true);
+        MainWindow window(backend.get(), bx::test::workspaceSections(), true);
         window.resize(780, 500);
         window.show();
         findAccessible<QListWidget>(&window, QStringLiteral("Разделы"))->setCurrentRow(2);
@@ -605,7 +605,7 @@ private slots:
         recent.createdAt = old.createdAt.addSecs(30);
         recent.read = false;
         backend->notifications = {old, recent};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         findAccessible<QListWidget>(&window, QStringLiteral("Разделы"))->setCurrentRow(2);
         auto *rows = findAccessible<QListWidget>(&window, QStringLiteral("Уведомления"));
@@ -683,7 +683,7 @@ private slots:
         decline.value = QStringLiteral("N");
         notice.buttons = {accept, decline};
         backend->notifications = {notice};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         emit backend->connectionChanged(true);
         auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
@@ -728,7 +728,7 @@ private slots:
         backend->demoMode = false;
         const auto muted = QStringLiteral("soundMuted");
         backend->noticeSettings = {{muted, false}};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         emit backend->connectionChanged(true);
         findAccessible<QListWidget>(&window, QStringLiteral("Разделы"))->setCurrentRow(2);
@@ -757,7 +757,7 @@ private slots:
     {
         const auto caption = QStringLiteral("Настройки уведомлений портала");
         DemoBackend demo;
-        MainWindow demoWindow(&demo);
+        MainWindow demoWindow(&demo, bx::test::workspaceSections());
         demoWindow.show();
         findAccessible<QListWidget>(&demoWindow, QStringLiteral("Разделы"))->setCurrentRow(2);
         auto *demoSettings = findAccessible<QPushButton>(&demoWindow, caption);
@@ -768,7 +768,7 @@ private slots:
         backend->demoMode = false;
         backend->noticeSettingsReadFails = true;
         backend->noticeSettings = {{QStringLiteral("soundMuted"), false}};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         emit backend->connectionChanged(true);
         findAccessible<QListWidget>(&window, QStringLiteral("Разделы"))->setCurrentRow(2);
@@ -813,7 +813,7 @@ private slots:
         notice.read = true;
         notice.targets = {{NotificationTargetKind::Person, QStringLiteral("19")}};
         backend->notifications = {notice};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
         auto *rows = findAccessible<QListWidget>(&window, QStringLiteral("Уведомления"));
@@ -852,7 +852,7 @@ private slots:
         second.id = QStringLiteral("1");
         second.targets = {{NotificationTargetKind::Person, QStringLiteral("19")}};
         backend->notifications = {first, second};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         QApplication::setActiveWindow(&window);
         auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
@@ -900,7 +900,7 @@ private slots:
                 {}, {}, QStringLiteral("Открыть чат"), true}),
         };
         backend->notifications.first().text += QStringLiteral(" [URL=javascript:alert(1)]Небезопасная ссылка[/URL]");
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);

@@ -49,7 +49,7 @@ private slots:
         message.forwardedAuthor = QStringLiteral("Сотрудник");
 
         LocalFileOpener player;
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
@@ -271,7 +271,7 @@ private slots:
         reply.text = QStringLiteral("Получила файл");
         backend->messages = {fileMessage, reply};
         backend->taskMessages = backend->messages;
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
@@ -362,7 +362,7 @@ private slots:
         backend->messages = {linked, message};
         backend->taskMessages = backend->messages;
 
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 790);
         window.show();
         const auto check = [](QListWidget *history) {
@@ -413,7 +413,7 @@ private slots:
             make(QStringLiteral("713"), unavailable, true), make(QStringLiteral("714"), incoming, false),
             make(QStringLiteral("715"), duplicate, true), forwardedMessage};
         QVector<QPair<QUrl, ui::PublicLinkPreviewFetcher::Completion>> requests;
-        MainWindow window(backend.get(), false, nullptr, [&](const QUrl &url, auto complete) {
+        MainWindow window(backend.get(), bx::test::workspaceSections(), false, nullptr, [&](const QUrl &url, auto complete) {
             requests.append({url, std::move(complete)});
             return true;
         });
@@ -540,7 +540,7 @@ private slots:
         person.text = QStringLiteral("[URL=/company/personal/user/19/]Анна Волкова[/URL]");
         backend->messages = {task, person};
 
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(950, 760);
         window.show();
         auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
@@ -593,7 +593,7 @@ private slots:
         backend->messages = {linked, message};
         backend->taskMessages = backend->messages;
 
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 790);
         window.show();
         QTRY_COMPARE(backend->linkPreviewRequests.size(), 1);
@@ -646,7 +646,7 @@ private slots:
         taskChat.taskId = QStringLiteral("501");
         backend->taskChats = {taskChat};
 
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(1020, 850);
         window.show();
         auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
@@ -733,7 +733,7 @@ private slots:
             backend->messages.append(std::move(message));
         }
 
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 790);
         window.show();
         auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
@@ -809,7 +809,7 @@ private slots:
         backend->taskMessages = {message(QStringLiteral("701"), link), message(QStringLiteral("702"), link),
                                  message(QStringLiteral("703"), internal)};
 
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 790);
         window.show();
         QTRY_COMPARE(backend->externalLinkPreviewRequests.size(), 1);
@@ -887,7 +887,7 @@ private slots:
             file.originalPreviewUrl = file.downloadUrl;
         backend->messages.first().files = {file};
 
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(900, 600);
         window.show();
         auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
@@ -944,7 +944,7 @@ private slots:
         other.previewUrl = QUrl(QStringLiteral("https://example.bitrix24.ru/disk/showFile/801/"));
         backend->messages.first().files = {file, other};
 
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(900, 600);
         window.show();
         QTRY_COMPARE(backend->imageRequests.size(), 2);
@@ -1011,7 +1011,7 @@ private slots:
                 backend->messageImages.insert(file.downloadUrl, bytes);
         }
         const auto photo = message.files.last();
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(1000, 760);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -1178,7 +1178,7 @@ private slots:
         quoted.forwardedAuthor = QStringLiteral("Михаил");
         backend->messages.append(quoted);
 
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 790);
         window.show();
         auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
@@ -1401,7 +1401,7 @@ private slots:
         QVERIFY(thumbnail.save(&buffer, "PNG"));
         backend->messageImages.insert(preview.file.previewUrl, bytes);
         backend->mediaAssets = {first, second, last, preview};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         QApplication::setActiveWindow(&window);
         emit backend->connectionChanged(true);

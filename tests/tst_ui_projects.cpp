@@ -49,7 +49,7 @@ private slots:
         stage.tasks.first().creatorAvatarUrl = creator;
         stage.tasks.first().assigneeAvatarUrl = assignee;
         const auto stageName = stage.name;
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -147,7 +147,7 @@ private slots:
         };
 
         {
-            MainWindow window(backend.get());
+            MainWindow window(backend.get(), bx::test::workspaceSections());
             window.resize(960, 650);
             window.show();
             QApplication::setActiveWindow(&window);
@@ -233,7 +233,7 @@ private slots:
         }
 
         backend->accountScope = account;
-        MainWindow reopened(backend.get());
+        MainWindow reopened(backend.get(), bx::test::workspaceSections());
         reopened.resize(960, 650);
         reopened.show();
         auto *sections = findAccessible<QListWidget>(&reopened, QStringLiteral("Разделы"));
@@ -296,7 +296,7 @@ private slots:
             backend->stages.append(next);
         }
 
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -367,7 +367,7 @@ private slots:
     {
         DemoBackend demo;
         demo.start();
-        QPointer<MainWindow> window = new MainWindow(&demo);
+        QPointer<MainWindow> window = new MainWindow(&demo, bx::test::workspaceSections());
         window->setAttribute(Qt::WA_DeleteOnClose);
         window->resize(960, 650);
         window->show();
@@ -455,7 +455,7 @@ private slots:
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         backend->projectToolsFixture = true;
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(1020, 690);
         window.show();
         auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
@@ -491,7 +491,7 @@ private slots:
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         backend->stages[1].color = QStringLiteral("22cc99");
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -532,7 +532,7 @@ private slots:
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         backend->stages.append({QStringLiteral("search-only"), QStringLiteral("Без этапа"), {}});
         backend->stages.append({QStringLiteral("0"), QStringLiteral("Этап не назначен"), {}});
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(1060, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -602,7 +602,7 @@ private slots:
 
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         backend->stages.append({QStringLiteral("synthetic"), QStringLiteral("Без этапа"), {}});
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(1080, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -650,7 +650,7 @@ private slots:
     void listViewShowsFilteredTasks()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -694,7 +694,7 @@ private slots:
     void projectSearchResumesAfterLeavingTheSection()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         auto *sections = window.findChild<QListWidget *>(QStringLiteral("sections"));
@@ -733,7 +733,7 @@ private slots:
         second.name = QStringLiteral("Проверить склад");
         backend->timelineTasks = {first, second};
         backend->timelineLimited = true;
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -789,7 +789,7 @@ private slots:
             backend->stages.append({QString::number(600 + i), QStringLiteral("Этап %1").arg(i), {}});
         backend->stages.last().hasMoreTasks = true;
 
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -935,7 +935,7 @@ private slots:
         int chatWidth = 0;
         int savedWidth = 0;
         {
-            MainWindow window(backend.get());
+            MainWindow window(backend.get(), bx::test::workspaceSections());
             window.resize(960, 650);
             window.show();
             auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
@@ -959,7 +959,7 @@ private slots:
             QCOMPARE(settings.value(projectKey).toInt(), savedWidth);
             QCOMPARE(settings.value(chatKey).toInt(), chatWidth);
         }
-        MainWindow restored(backend.get());
+        MainWindow restored(backend.get(), bx::test::workspaceSections());
         const auto wideWindow = qMax(960, chatWidth + 550);
         restored.resize(wideWindow, 650);
         restored.show();
@@ -986,7 +986,7 @@ private slots:
         const QString name = stage.name;
         const QString darkName = backend->stages.last().name;
         backend->stages.append({QStringLiteral("603"), QStringLiteral("Без цвета"), {}});
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -1032,7 +1032,7 @@ private slots:
         QCOMPARE(title->text(), QStringLiteral("Несохранённое название"));
         manager->reject();
 
-        MainWindow readOnly(backend.get(), true);
+        MainWindow readOnly(backend.get(), bx::test::workspaceSections(), true);
         readOnly.resize(720, 500);
         readOnly.show();
         QApplication::setActiveWindow(&readOnly);
@@ -1047,7 +1047,7 @@ private slots:
     void createsTaskProjectAndManagesStages()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -1140,7 +1140,7 @@ private slots:
         second.id = QStringLiteral("102");
         second.name = QStringLiteral("Второй проект");
         backend->projects = {backend->projects.first(), second};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -1202,7 +1202,7 @@ private slots:
         backend->projects.append({QStringLiteral("102"), QStringLiteral("Склад"), {}});
         backend->projects[1].pinned = true;
         backend->projects.append({QStringLiteral("103"), QStringLiteral("Проверка"), {}});
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(850, 630);
         window.show();
         auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
@@ -1287,7 +1287,7 @@ private slots:
     void projectTaskChatPaneStartsOnTheTaskView()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
@@ -1316,7 +1316,7 @@ private slots:
         backend->holdProjectTaskChats = true;
         backend->projects.first().pinned = true;
         backend->projects.append({QStringLiteral("102"), QStringLiteral("Склад"), {}});
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
@@ -1437,7 +1437,7 @@ private slots:
         task.editRights.project = true;
         backend->projects.append({target, QStringLiteral("Склад"), {}});
         backend->holdTaskUpdate = true;
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         window.onConnectionChanged(true);
@@ -1508,7 +1508,7 @@ private slots:
         notice.targets = {{NotificationTargetKind::Project, second.id, {}, {}, QStringLiteral("Открыть проект")}};
         backend->notifications = {notice};
 
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -1563,7 +1563,7 @@ private slots:
             backend->projects.append({QString::number(i), QStringLiteral("Проект %1").arg(i), {}});
         backend->moreProjects = {{QStringLiteral("128"), QStringLiteral("Следующая страница"), {}}};
         backend->holdProjectMore = true;
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -1647,7 +1647,7 @@ private slots:
         second.id = QStringLiteral("102");
         second.name = QStringLiteral("Очень длинное название второго проекта для узкой панели");
         backend->projects = {backend->projects.first(), second};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(720, 500);
         window.show();
         QApplication::setActiveWindow(&window);

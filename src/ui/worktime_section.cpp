@@ -2,6 +2,7 @@
 
 #include "ui/section_host.h"
 #include "ui/section_registry.h"
+#include "core/visible_areas.h"
 #include "ui/worktime_panel.h"
 
 #include <QGuiApplication>
@@ -122,7 +123,7 @@ void WorktimeSection::updateRail()
 
 void registerWorktimeSection(SectionRegistry &registry)
 {
-    registry.add({QStringLiteral("worktime"), QStringLiteral("Время"), {}, Glyph::Clock,
+    registry.add({QString(area::worktime), QStringLiteral("Время"), {}, Glyph::Clock,
                   [](const SectionContext &context) { return new WorktimeSection(context); }});
 }
 

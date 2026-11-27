@@ -1,12 +1,11 @@
-#include "cloud/cloud_rows.h"
-#include "cloud/cloud_notification_links.h"
-
 #include "core/notification_targets.h"
+#include "core/json_text.h"
 #include "core/origin_guard.h"
 #include "core/message_markup.h"
 
 #include <QDir>
 #include <QJsonArray>
+#include <QJsonObject>
 #include <QRegularExpression>
 #include <QUrlQuery>
 #include <algorithm>
@@ -222,7 +221,7 @@ std::optional<NotificationTarget> structuredTaskTarget(const QJsonObject &params
     QString taskId;
     for (const auto &source : {params, component}) {
         for (const auto *key : {"TASK_ID", "taskId", "task_id"}) {
-            taskId = portalTaskIdentifier(cloud_rows::string(source.value(QLatin1String(key))));
+            taskId = portalTaskIdentifier(jsonText(source.value(QLatin1String(key))));
             if (!taskId.isEmpty())
                 break;
         }
@@ -239,7 +238,7 @@ std::optional<NotificationTarget> structuredTaskTarget(const QJsonObject &params
     QString projectId;
     for (const auto &source : {params, component}) {
         for (const auto *key : {"GROUP_ID", "groupId", "group_id"}) {
-            projectId = portalTaskIdentifier(cloud_rows::string(source.value(QLatin1String(key))));
+            projectId = portalTaskIdentifier(jsonText(source.value(QLatin1String(key))));
             if (!projectId.isEmpty())
                 break;
         }
@@ -451,13 +450,13 @@ std::optional<NotificationTarget> incomingMessageTarget(const QJsonObject &param
                                                         bool allowMissingMessageId)
 {
     const auto message = params.value(QStringLiteral("message")).toObject();
-    const auto messageId = portalTaskIdentifier(cloud_rows::string(message.value(QStringLiteral("id"))));
+    const auto messageId = portalTaskIdentifier(jsonText(message.value(QStringLiteral("id"))));
     const auto rawDialog = params.value(QStringLiteral("dialogId"));
-    auto dialog = rawDialog.isDouble() ? portalTaskIdentifier(cloud_rows::string(rawDialog)) : dialogIdentifier(rawDialog.toString());
-    auto chatId = portalTaskIdentifier(cloud_rows::string(params.value(QStringLiteral("chatId"))));
-    auto messageChat = portalTaskIdentifier(cloud_rows::string(message.value(QStringLiteral("chatId"))));
+    auto dialog = rawDialog.isDouble() ? portalTaskIdentifier(jsonText(rawDialog)) : dialogIdentifier(rawDialog.toString());
+    auto chatId = portalTaskIdentifier(jsonText(params.value(QStringLiteral("chatId"))));
+    auto messageChat = portalTaskIdentifier(jsonText(message.value(QStringLiteral("chatId"))));
     if (messageChat.isEmpty())
-        messageChat = portalTaskIdentifier(cloud_rows::string(message.value(QStringLiteral("chat_id"))));
+        messageChat = portalTaskIdentifier(jsonText(message.value(QStringLiteral("chat_id"))));
     if (!messageChat.isEmpty() && !chatId.isEmpty() && messageChat != chatId)
         return std::nullopt;
     if (chatId.isEmpty())

@@ -3,6 +3,7 @@
 #include "ui/legacy_section_host.h"
 #include "ui/notifications_panel.h"
 #include "ui/section_registry.h"
+#include "core/visible_areas.h"
 
 namespace bx::ui {
 
@@ -91,7 +92,7 @@ void NotificationsSection::windowStateChanged()
 
 void registerNotificationsSection(SectionRegistry &registry)
 {
-    registry.add({QStringLiteral("notifications"), QStringLiteral("Уведомления"), QStringLiteral("События"),
+    registry.add({QString(area::notifications), QStringLiteral("Уведомления"), QStringLiteral("События"),
                   Glyph::Notices, [](const SectionContext &context) { return new NotificationsSection(context); }});
 }
 

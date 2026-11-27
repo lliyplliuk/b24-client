@@ -1,6 +1,6 @@
 #include "ui/notifications_panel.h"
 
-#include "cloud/cloud_notification_links.h"
+#include "core/notification_targets.h"
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>

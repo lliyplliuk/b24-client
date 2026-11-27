@@ -1369,7 +1369,7 @@ void TestCloudChats::immediatelyUpdatesLiveRecentAndProtectsItFromOldSnapshots()
     QSignalSpy tasks(&backend, &Backend::taskChatsLoaded);
     QSignalSpy online(&backend, &Backend::connectionChanged);
     backend.setForeground(false);
-    backend.setActiveSection(1);
+    backend.setVisibleAreas({area::projects});
     backend.start();
     backend.requestRecentChats();
     backend.requestTaskChats();
@@ -1457,7 +1457,7 @@ void TestCloudChats::dropsLivePreviewWhenTheLastMessageIsDeletedOrEdited()
     QSignalSpy ordinary(&backend, &Backend::recentChatsLoaded);
     QSignalSpy online(&backend, &Backend::connectionChanged);
     backend.setForeground(true);
-    backend.setActiveSection(0);
+    backend.setVisibleAreas({area::chats});
     backend.start();
     backend.requestRecentChats();
     QTRY_COMPARE(online.size(), 1);
@@ -2019,7 +2019,7 @@ void TestCloudChats::refreshesTaskChatAfterProjectChange()
     const auto dialog = QStringLiteral("chat73");
     backend.start();
     QTRY_COMPARE(online.size(), 1);
-    backend.setActiveSection(section);
+    backend.setVisibleAreas({section == 1 ? QString(area::projects) : QString(area::chats)});
     if (section == 1) {
         backend.requestProjectBoard(QStringLiteral("17"));
         QTRY_COMPARE(board.size(), 1);

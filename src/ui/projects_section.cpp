@@ -3,6 +3,7 @@
 #include "ui/legacy_section_host.h"
 #include "ui/projects_panel.h"
 #include "ui/section_registry.h"
+#include "core/visible_areas.h"
 
 namespace bx::ui {
 
@@ -64,7 +65,7 @@ void ProjectsSection::accountScopeChanged()
 
 void registerProjectsSection(SectionRegistry &registry)
 {
-    registry.add({QStringLiteral("projects"), QStringLiteral("Проекты"), {}, Glyph::Projects,
+    registry.add({QString(area::projects), QStringLiteral("Проекты"), {}, Glyph::Projects,
                   [](const SectionContext &context) { return new ProjectsSection(context); }});
 }
 

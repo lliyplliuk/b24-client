@@ -33,7 +33,8 @@ class ProjectsService final : public QObject {
 public:
     ProjectsService(ProjectsHost &host, PortalHttp &http, QObject *parent) : QObject(parent), m_host(host), m_portalHttp(http) {}
     // The backend publishes cleared unread counts after resetting its chat counter snapshot.
-    [[nodiscard]] bool reset();
+    void reset();
+    bool hasUnreadCounts() const { return !m_projectUnreadCounts.isEmpty() || m_projectUnreadComplete; }
     void invalidateOpenBoard() { m_boardDirty = !m_openBoard.isEmpty(); }
     void handleTaskPull(const QJsonObject &fields, const QString &groupId, const QString &taskId, qint64 remembered);
     bool boardDirty() const { return m_boardDirty; }

@@ -15,7 +15,7 @@ private slots:
     void lateHistorySignalsAfterTaskCardCloses()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.openTaskCard(QStringLiteral("501"));
         auto *controller = window.findChild<TaskCardController *>();
         QVERIFY(controller && controller->card());
@@ -32,7 +32,7 @@ private slots:
     void taskCardShowsNumberAndCopiesNumberAndLink()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -106,7 +106,7 @@ private slots:
         task.assigneeId = QStringLiteral("11");
         task.assignee = QStringLiteral("Анна");
         backend->people = {{QStringLiteral("14"), QStringLiteral("Вера"), {}, {}}};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
@@ -231,7 +231,7 @@ private slots:
     void taskCardSavesEditAndSendsMessage()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -398,7 +398,7 @@ private slots:
         backend->people = {{QStringLiteral("12"), QStringLiteral("Анна"), {}, {}},
                            {QStringLiteral("14"), QStringLiteral("Вера"), {}, {}}};
         backend->holdTaskUpdate = true;
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -706,7 +706,7 @@ private slots:
                            {QStringLiteral("25"), QStringLiteral("Владислав"), {}, {}},
                            {QStringLiteral("26"), QStringLiteral("Татьяна"), {}, {}}};
         const auto initialCount = backend->people.size();
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         window.openTaskCard(task.id);
@@ -929,7 +929,7 @@ private slots:
                                {QStringLiteral("75"), QStringLiteral("Иван Соколов"), {}}};
         task.observers = {QStringLiteral("Анна Петрова"), QStringLiteral("Иван Соколов")};
         backend->projects.first().avatarUrl = project;
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         window.openTaskCard(task.id);
@@ -990,7 +990,7 @@ private slots:
         QVERIFY(jpeg.save(&buffer, "JPEG", 92));
         backend->messageImages.insert(photo.previewUrl, bytes);
 
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 690);
         window.show();
         window.openTaskCard(task.id);
@@ -1031,7 +1031,7 @@ private slots:
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         backend->holdTaskDetails = true;
         backend->accountScope = QStringLiteral("fixture/task-summary-first");
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 690);
         window.show();
         window.onConnectionChanged(true);
@@ -1129,7 +1129,7 @@ private slots:
             QVERIFY(image.save(&buffer, "PNG"));
             backend->messageImages.insert(photo.previewUrl, bytes);
         }
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 690);
         window.show();
         auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
@@ -1219,7 +1219,7 @@ private slots:
         backend->holdTaskUpdate = true;
         const auto taskId = QStringLiteral("501");
         auto &task = backend->stages.first().tasks.first();
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
         QVERIFY(sections);
@@ -1292,7 +1292,7 @@ private slots:
         backend->accountScope = QStringLiteral("fixture/existing-attachment-first");
         backend->holdTaskAttachment = true;
         const auto task = backend->stages.first().tasks.first();
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         window.openTaskCard(task.id);
         auto *card = window.findChild<QDialog *>(QStringLiteral("taskCardDialog"));
@@ -1362,7 +1362,7 @@ private slots:
         if (platform != QLatin1String("xcb") && !platform.startsWith(QLatin1String("wayland")))
             QSKIP("Requires a native window manager with enough room to maximize");
         std::unique_ptr<FixtureBackend> backend(makeFixture());
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(970, 650);
         window.show();
         window.openTaskCard(QStringLiteral("501"));
@@ -1392,7 +1392,7 @@ private slots:
         const auto key = QStringLiteral("ui/taskCardDetailsWidth");
         settings.remove(key);
         std::unique_ptr<FixtureBackend> backend(makeFixture());
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 690);
         window.show();
         auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
@@ -1462,7 +1462,7 @@ private slots:
         backend->accountScope = QStringLiteral("fixture/task-attachment-first");
         backend->holdTaskCreation = true;
         backend->holdTaskAttachment = true;
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 740);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -1591,7 +1591,7 @@ private slots:
         backend->accountScope = QStringLiteral("fixture/task-defaults-first");
         backend->stages.first().tasks.first().projectId = QStringLiteral("101");
         backend->stages.prepend({QStringLiteral("0"), QStringLiteral("Без стадии"), {}});
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         QApplication::setActiveWindow(&window);
         QTest::keyClick(&window, Qt::Key_2, Qt::AltModifier);
@@ -1681,7 +1681,7 @@ private slots:
                            {QStringLiteral("13"), QStringLiteral("Вера"), {}, {}},
                            {QStringLiteral("14"), QStringLiteral("Борис"), {}, {}},
                            {QStringLiteral("15"), QStringLiteral("Ольга"), {}, {}}};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(860, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -1800,7 +1800,7 @@ private slots:
         backend->stages.first().tasks.first().description = QStringLiteral("[B]Описание рабочей задачи[/B]");
         backend->notifications = {{QStringLiteral("n-1"), {}, QStringLiteral("[B]Новая задача[/B]"),
             QStringLiteral("[I]Описание[/I]"), {}, false}};
-        MainWindow window(backend.get(), true);
+        MainWindow window(backend.get(), bx::test::workspaceSections(), true);
         window.show();
         QApplication::setActiveWindow(&window);
         auto *chatList = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
@@ -1863,7 +1863,7 @@ private slots:
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         backend->holdMessageSends = true;
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         const auto taskId = QStringLiteral("501");
@@ -1907,7 +1907,7 @@ private slots:
     {
         DemoBackend demo;
         demo.start();
-        MainWindow window(&demo);
+        MainWindow window(&demo, bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -1965,7 +1965,7 @@ private slots:
     {
         DemoBackend demo;
         demo.start();
-        MainWindow window(&demo);
+        MainWindow window(&demo, bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);

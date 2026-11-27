@@ -7,6 +7,7 @@
 #include "ui/history_list.h"
 #include "ui/loading_clock.h"
 #include "ui/main_window.h"
+#include "workspace_sections.h"
 #include "ui/portal_dnd_control.h"
 #include "ui/reaction_palette.h"
 #include "ui/task_dialogs.h"
@@ -130,6 +131,7 @@ public:
     bool portalSendByEnter() const override { return portalEnter; }
     bool isDemo() const override { return demoMode; }
     QString settingsScope() const override { return accountScope; }
+    void setVisibleAreas(const QSet<QString> &areas) override { visibleAreaChanges.append(areas); }
     QUrl origin = QUrl(QStringLiteral("https://example.bitrix24.ru"));
     QUrl portalOrigin() const override { return origin; }
     void start() override {}
@@ -266,6 +268,7 @@ public:
     QString messageActionValue;
     QVector<Chat> chats;
     QString accountScope;
+    QList<QSet<QString>> visibleAreaChanges;
     bool demoMode = true;
     QVector<Chat> taskChats;
     QByteArray avatarBytes;

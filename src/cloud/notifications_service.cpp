@@ -1,6 +1,6 @@
 #include "cloud/notifications_service.h"
 #include "cloud/cloud_chat_metadata.h"
-#include "cloud/cloud_notification_links.h"
+#include "core/notification_targets.h"
 #include "cloud/cloud_rows.h"
 #include "core/notification_targets.h"
 #include "core/origin_guard.h"

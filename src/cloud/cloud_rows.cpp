@@ -1,4 +1,5 @@
 #include "cloud/cloud_rows.h"
+#include "core/json_text.h"
 #include "core/tunables.h"
 
 #include <QJsonArray>
@@ -50,9 +51,7 @@ QString taskFileId(const QString &raw)
 
 QString string(const QJsonValue &value)
 {
-    if (value.isDouble())
-        return QString::number(value.toInteger());
-    return value.toString();
+    return jsonText(value);
 }
 
 QString field(const QJsonObject &object, std::initializer_list<const char *> keys)

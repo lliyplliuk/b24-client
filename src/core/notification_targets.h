@@ -70,6 +70,8 @@ QVector<NotificationTarget> notificationTargets(const QUrl &portal, const QStrin
 std::optional<NotificationTarget> portalLinkTarget(const QUrl &portal, const QUrl &url);
 std::optional<NotificationTarget> portalLinkPreviewTarget(const QUrl &portal, const QUrl &url);
 QString notificationDisplayText(const QString &notificationMarkup);
+// Fills the display title and excerpt the notification list shows.
+void prepareNotificationDisplay(Notification &notice);
 void decodeNotificationContent(Notification &notification, const QUrl &portal, const QString &text,
                                const QJsonObject &params, const QString &authorId = {}, const QString &authorName = {},
                                const QStringList &tags = {});

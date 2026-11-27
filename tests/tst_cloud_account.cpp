@@ -1,5 +1,8 @@
 #include "cloud_fixture.h"
 
+#include "cloud/cloud_module.h"
+#include "core/visible_areas.h"
+
 #include <QSignalSpy>
 #include <QTest>
 #include <algorithm>
@@ -24,7 +27,54 @@ private slots:
     void discardsCachedChatDataFromPreviousAccount();
     void discardsPendingProjectsAndPullCursorFromPreviousAccount();
     void settlesPendingSendOnAccountChange();
+    void drivesRegisteredModulesThroughResetFailuresAndVisibleAreas();
 };
+
+namespace {
+
+struct ModuleLog {
+    int resets = 0;
+    QStringList failures;
+    QList<QSet<QString>> areas;
+};
+
+class ProbeModule final : public CloudModule {
+public:
+    explicit ProbeModule(ModuleLog &log) : m_log(log) {}
+    QLatin1String moduleId() const override { return QLatin1String("probe"); }
+    void reset() override { ++m_log.resets; }
+    void visibleAreasChanged(const QSet<QString> &areas) override { m_log.areas.append(areas); }
+    void operationFailed(const QString &operation, const QString &) override { m_log.failures.append(operation); }
+
+private:
+    ModuleLog &m_log;
+};
+
+} // namespace
+
+void TestCloudAccount::drivesRegisteredModulesThroughResetFailuresAndVisibleAreas()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    ModuleLog log;
+    {
+        CloudBackend backend(fixture.session(), true);
+        backend.addModule(std::make_unique<ProbeModule>(log));
+
+        emit backend.failed(QStringLiteral("probe:1"), QStringLiteral("сбой"));
+        QCOMPARE(log.failures, QStringList{QStringLiteral("probe:1")});
+
+        backend.setVisibleAreas({area::chats});
+        QVERIFY(log.areas.isEmpty());
+        backend.setVisibleAreas({area::projects});
+        backend.setVisibleAreas({});
+        QCOMPARE(log.areas, (QList<QSet<QString>>{{area::projects}, {}}));
+
+        backend.stop();
+        QCOMPARE(log.resets, 1);
+    }
+    QCOMPARE(log.resets, 2);
+}
 
 void TestCloudAccount::discardsConcurrentChatAndNoticeRepliesOnAccountChange()
 {

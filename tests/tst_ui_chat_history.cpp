@@ -143,7 +143,7 @@ private slots:
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         backend->demoMode = false;
         backend->portalEnter = false;
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         emit backend->connectionChanged(true);
         auto *profile = findAccessible<QPushButton>(&window, QStringLiteral("Настройки профиля"));
@@ -178,7 +178,7 @@ private slots:
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         backend->demoMode = false;
         backend->portalEnter = followPortal ? !ctrl : ctrl;
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         emit backend->connectionChanged(true);
         backend->accountScope = QStringLiteral("composer-account");
@@ -251,7 +251,7 @@ private slots:
         taskMessage.text = QStringLiteral("[B]Готово[/B]\nОк");
         backend->taskMessages = {taskMessage};
         backend->stages.first().tasks.first().chatDialogId = QStringLiteral("chat67");
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -555,7 +555,7 @@ private slots:
             QCOMPARE(backend->messageActionValue, code);
         };
         {
-            MainWindow window(backend.get());
+            MainWindow window(backend.get(), bx::test::workspaceSections());
             window.show();
             QApplication::setActiveWindow(&window);
             emit backend->connectionChanged(true);
@@ -591,7 +591,7 @@ private slots:
             checkFirst(window, heart);
         }
         {
-            MainWindow window(backend.get());
+            MainWindow window(backend.get(), bx::test::workspaceSections());
             window.show();
             QApplication::setActiveWindow(&window);
             emit backend->connectionChanged(true);
@@ -620,7 +620,7 @@ private slots:
         backend->messages.first().id = QStringLiteral("701");
         backend->messages.first().outgoing = true;
         backend->messages.first().reactions = {{QStringLiteral("like"), 2, true}};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         emit backend->connectionChanged(true);
@@ -690,7 +690,7 @@ private slots:
         backend->messages = {message, neighbour};
         backend->taskMessages = backend->messages;
         backend->stages.first().tasks.first().chatDialogId = dialog;
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         emit backend->connectionChanged(true);
@@ -776,7 +776,7 @@ private slots:
         taskMessage.id = QStringLiteral("801");
         backend->taskMessages = {taskMessage};
         backend->stages.first().tasks.first().chatDialogId = QStringLiteral("chat67");
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         emit backend->connectionChanged(true);
@@ -981,7 +981,7 @@ private slots:
         backend->taskMessages = {message(400)};
         backend->pinnedMessages.insert(dialog, {message(90)});
         backend->pinnedMessages.insert(taskDialog, {message(95)});
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         const auto rowId = [](QListWidget *history, int row) {
@@ -1055,7 +1055,7 @@ private slots:
     void closingTaskCardAndSwitchingChatsReportTheirOwnHistory()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
         auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
@@ -1119,7 +1119,7 @@ private slots:
             backend->messages.append(message(id));
         backend->linkedMessages = {message(501)};
         backend->taskMessages = {message(601)};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -1217,7 +1217,7 @@ private slots:
             taskMessage.text = QStringLiteral("Сообщение в задаче");
             backend->taskMessages.append(taskMessage);
         }
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(930, 555);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -1286,7 +1286,7 @@ private slots:
         message.text = QStringLiteral("Новое сообщение");
         message.unread = true;
         backend->messages = {message};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(930, 555);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -1323,7 +1323,7 @@ private slots:
         }
         backend->stages.first().tasks.first().chatDialogId = QStringLiteral("chat67");
         backend->taskMessages = {backend->messages.at(1), backend->messages.at(2)};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(930, 555);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -1375,7 +1375,7 @@ private slots:
         Message taskMessage = backend->messages.last();
         taskMessage.id = QStringLiteral("801");
         backend->taskMessages = {taskMessage};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(930, 555);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -1448,7 +1448,7 @@ private slots:
         const auto taskPin = message(QStringLiteral("52"), QStringLiteral("Закрепление задачи"));
         backend->pinnedMessages.insert(contact.id, {first, second});
         backend->pinnedMessages.insert(taskChat.id, {taskPin});
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(940, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -1548,7 +1548,7 @@ private slots:
         backend->stages.first().tasks.first().chatDialogId = QStringLiteral("chat67");
         backend->pinnedMessages.insert(QStringLiteral("c-1"), {localPin, history.first()});
         backend->pinnedMessages.insert(QStringLiteral("chat67"), {localPin});
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(940, 570);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -1613,7 +1613,7 @@ private slots:
         backend->taskMessages = backend->messages;
         backend->taskMessages.first().id = QStringLiteral("801");
         backend->stages.first().tasks.first().chatDialogId = QStringLiteral("chat51");
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -1709,7 +1709,7 @@ private slots:
         other.id = QStringLiteral("chat42");
         other.title = QStringLiteral("Другой чат");
         backend->chats.append(other);
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(880, 600);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -1831,7 +1831,7 @@ private slots:
         message.seenByOthers = true;
         backend->messages = {message};
         backend->taskMessages = backend->messages;
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 790);
         window.show();
         QVERIFY(backend->viewedReceipts.isEmpty());
@@ -1875,7 +1875,7 @@ private slots:
         own.id = QStringLiteral("2");
         own.outgoing = true;
         backend->messages.append(own);
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
@@ -1921,7 +1921,7 @@ private slots:
                         QDateTime::currentDateTime()};
         backend->messages = backend->taskMessages = {message};
         backend->stages.first().tasks.first().chatDialogId = QStringLiteral("chat73");
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(810, 620);
         window.show();
         emit backend->connectionChanged(true);
@@ -2001,7 +2001,7 @@ private slots:
         const Message next{QStringLiteral("702"), QStringLiteral("Михаил"), QStringLiteral("Новое сообщение"),
                            QDateTime::currentDateTime().addSecs(1)};
         backend->messages = {target};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(800, 620);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -2110,7 +2110,7 @@ private slots:
             backend->taskChats = {chat};
             backend->provideTaskBadges = true;
         }
-        MainWindow window(backend.get(), true);
+        MainWindow window(backend.get(), bx::test::workspaceSections(), true);
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -2212,7 +2212,7 @@ private slots:
                 message.text = QStringLiteral("https://example.bitrix24.ru/tasks/task/view/%1/").arg(i == 3 ? 52 : 53);
             messages.append(message);
         }
-        MainWindow window(backend.get(), true);
+        MainWindow window(backend.get(), bx::test::workspaceSections(), true);
         window.resize(960, 600);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -2275,7 +2275,7 @@ private slots:
             history.append(message);
         }
 
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);

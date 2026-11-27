@@ -3,7 +3,8 @@
 #include "ui/section.h"
 #include "ui/section_rail_painter.h"
 #include "ui/section_registry.h"
-#include "ui/sections.h"
+#include "app/sections.h"
+#include "core/visible_areas.h"
 
 using namespace bx;
 using namespace bx::test;
@@ -99,7 +100,7 @@ private slots:
     void builtInSectionsKeepTheirRailOrder()
     {
         ui::SectionRegistry registry;
-        ui::registerSections(registry);
+        app::registerSections(registry);
         QStringList ids;
         for (const auto &descriptor : registry.descriptors())
             ids.append(descriptor.id);
@@ -107,19 +108,31 @@ private slots:
                                    QStringLiteral("notifications"), QStringLiteral("worktime")}));
     }
 
-    void keepsChatsAndProjectsAtTheIndicesTheCloudStillReads()
+    void reportsTheShownSectionAsAVisibleAreaById()
     {
-        // CloudBackend reads activeSectionChanged(int) as 0 = chats, 1 = projects until И2 replaces it with visibleAreas.
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        ProbeLog log;
         ui::SectionRegistry registry;
-        ui::registerSections(registry);
-        QCOMPARE(registry.indexOf(QStringLiteral("chats")), 0);
-        QCOMPARE(registry.indexOf(QStringLiteral("projects")), 1);
+        QVERIFY(registry.add(probe(QStringLiteral("probe"), log)));
+        app::registerSections(registry);
+
+        MainWindow window(backend.get(), registry);
+        // The rail opens on the first registered section, whatever it is.
+        QCOMPARE(backend->visibleAreaChanges, (QList<QSet<QString>>{{QStringLiteral("probe")}}));
+        window.show();
+        QApplication::setActiveWindow(&window);
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+
+        QTest::keyClick(&window, Qt::Key_3, Qt::AltModifier);
+        QCOMPARE(backend->visibleAreaChanges.last(), QSet<QString>{area::projects});
+        QTest::keyClick(&window, Qt::Key_2, Qt::AltModifier);
+        QCOMPARE(backend->visibleAreaChanges.last(), QSet<QString>{area::chats});
     }
 
     void sectionsStopFollowingTheBackendWithTheirPanels()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
-        auto window = std::make_unique<MainWindow>(backend.get());
+        auto window = std::make_unique<MainWindow>(backend.get(), bx::test::workspaceSections());
         window->show();
         auto *stack = window->findChild<QStackedWidget *>();
         QVERIFY(stack && stack->count() == 4);
@@ -143,10 +156,10 @@ private slots:
         ProbeLog log;
         ProbeSection *section = nullptr;
         ui::SectionRegistry registry;
-        ui::registerSections(registry);
+        app::registerSections(registry);
         QVERIFY(registry.add(probe(QStringLiteral("probe"), log, &section)));
 
-        MainWindow window(backend.get(), false, nullptr, {}, &registry);
+        MainWindow window(backend.get(), registry);
         window.show();
         QApplication::setActiveWindow(&window);
         QVERIFY(QTest::qWaitForWindowActive(&window));

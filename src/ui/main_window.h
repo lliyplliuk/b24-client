@@ -5,6 +5,7 @@
 #include "ui/notifications_panel.h"
 #include "ui/public_link_preview.h"
 #include "ui/section_registry.h"
+#include "core/visible_areas.h"
 
 #include <QCache>
 #include <QMainWindow>
@@ -36,9 +37,10 @@ class MainWindow final : public QMainWindow, private ui::LegacySectionHost {
     Q_OBJECT
 public:
     using PublicLinkRequest = std::function<bool(const QUrl &, ui::PublicLinkPreviewFetcher::Completion)>;
-    // Without a registry the workspace shows the sections of ui::registerSections().
-    explicit MainWindow(Backend *backend, bool readOnly = false, QWidget *parent = nullptr,
-                        PublicLinkRequest publicLinkRequest = {}, const ui::SectionRegistry *sections = nullptr);
+    // The workspace shows the sections of the given registry, in its order; the application
+    // builds it at its composition root (app/sections.h), tests build their own.
+    explicit MainWindow(Backend *backend, const ui::SectionRegistry &sections, bool readOnly = false,
+                        QWidget *parent = nullptr, PublicLinkRequest publicLinkRequest = {});
     ~MainWindow() override;
 
     // Открытие карточки задачи (окно-модальный диалог).
@@ -53,7 +55,6 @@ public:
     bool closeWorkspace();
 
 signals:
-    void activeSectionChanged(int section);
     void logoutRequested();
     void sessionRecoveryRequested();
     void historyClosed(bool task);
@@ -81,6 +82,7 @@ private:
     ui::Section *currentSection() const;
     QWidget *sectionWidget(const QString &id) const;
     bool currentSectionIs(const QString &id) const;
+    QSet<QString> sectionAreas(int index) const;
     void applyRailState(int index);
     QString railTooltip(int row) const;
     // ui::LegacySectionHost

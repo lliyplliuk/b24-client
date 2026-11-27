@@ -29,7 +29,7 @@ private slots:
         backend->workdayStatus.state = WorkdayState::Running;
         backend->workdayStatus.elapsedSeconds = 71 * 60 + 59;
 
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         QApplication::setActiveWindow(&window);
         auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
@@ -125,7 +125,7 @@ private slots:
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         backend->holdMessageSends = true;
         backend->holdTaskUpdate = true;
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
@@ -227,7 +227,7 @@ private slots:
         auto other = backend->chats.first();
         other.id = QStringLiteral("chat42");
         backend->chats.append(other);
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         auto *chats = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
         auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
@@ -304,7 +304,7 @@ private slots:
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         int savedWidth = 0;
         {
-            MainWindow window(backend.get());
+            MainWindow window(backend.get(), bx::test::workspaceSections());
             window.resize(1750, 700);
             window.show();
             auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
@@ -323,7 +323,7 @@ private slots:
             QCOMPARE(settings.value(key).toInt(), savedWidth);
         }
         {
-            MainWindow restored(backend.get());
+            MainWindow restored(backend.get(), bx::test::workspaceSections());
             restored.resize(1750, 700);
             restored.show();
             auto *sections = findAccessible<QListWidget>(&restored, QStringLiteral("Разделы"));
@@ -351,7 +351,7 @@ private slots:
         backend->holdNotifications = true;
         backend->accountScope = QStringLiteral("fixture/first-account");
         ClientUpdateFeed feed;
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.setClientUpdateFeed(&feed);
         auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
         auto *notices = findAccessible<QListWidget>(&window, QStringLiteral("Уведомления"));
@@ -465,7 +465,7 @@ private slots:
         auto &message = backend->messages.first();
         message.system = true;
         message.text = QStringLiteral("Создана [URL=/workgroups/group/101/tasks/task/view/501/]задача[/URL]");
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(930, 630);
         window.show();
         auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
@@ -521,7 +521,7 @@ private slots:
             QDesktopServices::unsetUrlHandler(QStringLiteral("http"));
             QDesktopServices::unsetUrlHandler(QStringLiteral("javascript"));
         });
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         auto *projects = findAccessible<QListWidget>(&window, QStringLiteral("Проекты"));
         QVERIFY(projects);
@@ -558,7 +558,7 @@ private slots:
         LocalFileOpener browser;
         QDesktopServices::setUrlHandler(QStringLiteral("https"), &browser, "open");
         const auto restore = qScopeGuard([] { QDesktopServices::unsetUrlHandler(QStringLiteral("https")); });
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         backend->requestProjects();
 
@@ -587,7 +587,7 @@ private slots:
         LocalFileOpener browser;
         QDesktopServices::setUrlHandler(QStringLiteral("https"), &browser, "open");
         const auto restore = qScopeGuard([] { QDesktopServices::unsetUrlHandler(QStringLiteral("https")); });
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         const auto href = QStringLiteral("/extranet/workgroups/group/5/?view=details#activity");
         const auto url = backend->portalOrigin().resolved(QUrl(href));
@@ -625,7 +625,7 @@ private slots:
         LocalFileOpener intercepted;
         QDesktopServices::setUrlHandler(QStringLiteral("https"), &intercepted, "open");
         const auto restoreBrowser = qScopeGuard([] { QDesktopServices::unsetUrlHandler(QStringLiteral("https")); });
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(960, 630);
         window.show();
         auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
@@ -698,7 +698,7 @@ private slots:
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         backend->messages.first().text = QStringLiteral("[USER=19 REPLACE]Анна[/USER] проверила задачу");
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(930, 630);
         window.show();
         auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
@@ -731,7 +731,7 @@ private slots:
         message.id = QStringLiteral("502");
         message.text = QStringLiteral("[USER=19 REPLACE]Анна[/USER] проверила задачу");
         backend->taskMessages = {message};
-        MainWindow window(backend.get());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
         window.resize(970, 650);
         window.show();
         window.openTaskCard(QStringLiteral("501"));
@@ -809,7 +809,7 @@ private slots:
     void logoutIsVisibleAtCompactWidthAndWorksFromKeyboard()
     {
         DemoBackend demo;
-        MainWindow window(&demo);
+        MainWindow window(&demo, bx::test::workspaceSections());
         window.resize(720, 500);
         window.show();
         QApplication::setActiveWindow(&window);

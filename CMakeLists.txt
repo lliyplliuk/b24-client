@@ -32,6 +32,21 @@ add_library(bxcore STATIC
     src/core/demo_backend.h
     src/core/demo_backend.cpp
     src/core/demo_backend_media.cpp
+    src/core/notification_targets.h
+    src/core/notification_targets.cpp
+    src/core/json_text.h
+    src/core/visible_areas.h
+)
+qt_add_resources(bxcore "demo_media" PREFIX "/demo" BASE assets
+    FILES assets/demo/voice.ogg assets/demo/clip.mp4 assets/icons/128.png)
+target_include_directories(bxcore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(bxcore PUBLIC Qt6::Core Qt6::Network Qt6::WebSockets)
+if(WIN32)
+    target_compile_definitions(bxcore PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
+endif()
+
+# --- cloud library: portal transport, services, pull; the ui never links it --
+add_library(bxcloud STATIC
     src/cloud/cloud_backend.h
     src/cloud/portal_http.h
     src/cloud/portal_http.cpp
@@ -61,7 +76,6 @@ add_library(bxcore STATIC
     src/cloud/cloud_message_downloads.cpp
     src/cloud/cloud_message_decoder.cpp
     src/cloud/cloud_avatars.cpp
-    src/cloud/cloud_notification_links.cpp
     src/cloud/notifications_service.h
     src/cloud/notifications_service.cpp
     src/cloud/notification_popups.cpp
@@ -77,14 +91,18 @@ add_library(bxcore STATIC
     src/cloud/chats_service_polls.cpp
     src/cloud/cloud_portal_status.cpp
     src/cloud/cloud_worktime.cpp
+    src/cloud/cloud_module.h
+    src/cloud/cloud_module_host.h
+    src/cloud/chats_module.h
+    src/cloud/chats_module.cpp
+    src/cloud/tasks_module.h
+    src/cloud/tasks_module.cpp
+    src/cloud/projects_module.h
+    src/cloud/projects_module.cpp
+    src/cloud/notifications_module.h
+    src/cloud/notifications_module.cpp
 )
-qt_add_resources(bxcore "demo_media" PREFIX "/demo" BASE assets
-    FILES assets/demo/voice.ogg assets/demo/clip.mp4 assets/icons/128.png)
-target_include_directories(bxcore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(bxcore PUBLIC Qt6::Core Qt6::Network Qt6::WebSockets)
-if(WIN32)
-    target_compile_definitions(bxcore PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
-endif()
+target_link_libraries(bxcloud PUBLIC bxcore)
 
 # --- application ----------------------------------------------------------
 add_library(bxwidgets STATIC
@@ -162,7 +180,6 @@ add_library(bxwidgets STATIC
     src/ui/section_descriptor.h
     src/ui/section_host.h
     src/ui/section_registry.cpp
-    src/ui/sections.cpp
     src/ui/legacy_section_host.h
     src/ui/chat_section.cpp
     src/ui/projects_section.cpp
@@ -228,6 +245,10 @@ add_library(bxwidgets STATIC
 )
 target_link_libraries(bxwidgets PUBLIC bxcore Qt6::Widgets)
 
+# --- composition root: the list of workspace sections ---------------------
+add_library(bxsections STATIC src/app/sections.h src/app/sections.cpp)
+target_link_libraries(bxsections PUBLIC bxwidgets)
+
 add_library(bxchromesignin STATIC
     src/chromesignin/chrome_signin.h
     src/chromesignin/chrome_signin_internal.h
@@ -240,7 +261,7 @@ target_link_libraries(bxchromesignin PUBLIC bxcore)
 add_executable(bitrix24-client src/app/main.cpp src/app/desktop_notification.cpp
     src/app/incoming_call_presenter.cpp src/app/incoming_call_sound.cpp assets/application.qrc)
 set_target_properties(bitrix24-client PROPERTIES AUTORCC ON)
-target_link_libraries(bitrix24-client PRIVATE bxwidgets bxchromesignin)
+target_link_libraries(bitrix24-client PRIVATE bxsections bxcloud bxchromesignin)
 if(WIN32)
     target_sources(bitrix24-client PRIVATE src/app/windows_update.cpp)
 endif()
@@ -253,7 +274,7 @@ if(MSVC)
     target_compile_options(bxcore PUBLIC /utf-8)
 endif()
 
-foreach(target bxcore bxchromesignin)
+foreach(target bxcore bxcloud bxchromesignin)
     if(MSVC)
         target_compile_options(${target} PRIVATE /W3)
     else()
@@ -266,7 +287,7 @@ if(Qt6Test_FOUND)
     enable_testing()
     add_subdirectory(tests)
     add_executable(tst_autostart tests/tst_autostart.cpp)
-    target_link_libraries(tst_autostart PRIVATE bxwidgets Qt6::Test)
+    target_link_libraries(tst_autostart PRIVATE bxsections Qt6::Test)
     add_test(NAME tst_autostart COMMAND tst_autostart registration initialVisibility profileSetting desktopEntryOverrides)
     set_tests_properties(tst_autostart PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

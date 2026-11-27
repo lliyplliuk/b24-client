@@ -10,7 +10,7 @@ bx_add_test(tst_keyboard_buttons)
 bx_add_test(tst_demo_backend)
 bx_add_test(tst_origin_guard)
 add_library(pilot_fixture STATIC pilot_fixture.cpp pilot_fixture.h)
-target_link_libraries(pilot_fixture PUBLIC bxwidgets Qt6::Test)
+target_link_libraries(pilot_fixture PUBLIC bxsections Qt6::Test)
 
 foreach(section IN ITEMS chat chat_history chat_media special_messages voice_player notifications projects task_card shell sections)
     bx_add_test(tst_ui_${section})
@@ -18,7 +18,7 @@ foreach(section IN ITEMS chat chat_history chat_media special_messages voice_pla
 endforeach()
 
 add_library(cloud_fixture STATIC cloud_fixture.cpp cloud_fixture.h)
-target_link_libraries(cloud_fixture PUBLIC bxwidgets Qt6::Test)
+target_link_libraries(cloud_fixture PUBLIC bxcloud bxwidgets Qt6::Test)
 
 foreach(feature IN ITEMS http chats notifications projects tasks pull account)
     bx_add_test(tst_cloud_${feature})
@@ -27,6 +27,7 @@ endforeach()
 bx_add_test(tst_people_mentions)
 bx_add_test(tst_task_description_editor)
 bx_add_test(tst_worktime_panel)
+target_link_libraries(tst_worktime_panel PRIVATE bxsections)
 bx_add_test(tst_dialog_chrome)
 
 add_executable(tst_public_link_preview tst_public_link_preview.cpp ../src/ui/public_link_preview.cpp)
@@ -35,19 +36,19 @@ target_link_libraries(tst_public_link_preview PRIVATE Qt6::Gui Qt6::Network Qt6:
 add_test(NAME tst_public_link_preview COMMAND tst_public_link_preview)
 
 add_executable(tst_cloud_channels tst_cloud_channels.cpp)
-target_link_libraries(tst_cloud_channels PRIVATE bxcore Qt6::Test)
+target_link_libraries(tst_cloud_channels PRIVATE bxcloud Qt6::Test)
 add_test(NAME tst_cloud_channels COMMAND tst_cloud_channels)
 
 add_executable(tst_cloud_avatars tst_cloud_avatars.cpp)
-target_link_libraries(tst_cloud_avatars PRIVATE bxcore Qt6::Test)
+target_link_libraries(tst_cloud_avatars PRIVATE bxcloud Qt6::Test)
 add_test(NAME tst_cloud_avatars COMMAND tst_cloud_avatars)
 
 add_executable(tst_cloud_worktime tst_cloud_worktime.cpp)
-target_link_libraries(tst_cloud_worktime PRIVATE bxcore Qt6::Test)
+target_link_libraries(tst_cloud_worktime PRIVATE bxcloud Qt6::Test)
 add_test(NAME tst_cloud_worktime COMMAND tst_cloud_worktime)
 
 add_executable(tst_cloud_notification_links tst_cloud_notification_links.cpp)
-target_link_libraries(tst_cloud_notification_links PRIVATE bxcore Qt6::Test)
+target_link_libraries(tst_cloud_notification_links PRIVATE bxcloud Qt6::Test)
 add_test(NAME tst_cloud_notification_links COMMAND tst_cloud_notification_links)
 
 add_executable(tst_message_markup tst_message_markup.cpp)

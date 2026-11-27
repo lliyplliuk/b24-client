@@ -2,7 +2,7 @@
 #include "cloud/cloud_chat_metadata.h"
 #include "cloud/chat_timeline.h"
 #include "cloud/cloud_rows.h"
-#include "cloud/cloud_notification_links.h"
+#include "core/notification_targets.h"
 #include "core/notification_targets.h"
 #include "core/tunables.h"
 

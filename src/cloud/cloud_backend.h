@@ -1,5 +1,7 @@
 #pragma once
 
+#include "cloud/cloud_module.h"
+#include "cloud/cloud_module_host.h"
 #include "cloud/notifications_service.h"
 #include "cloud/projects_service.h"
 #include "cloud/pull_channel.h"
@@ -8,6 +10,7 @@
 #include "core/backend.h"
 #include "core/session.h"
 #include "core/tunables.h"
+#include "core/visible_areas.h"
 
 #include <QCache>
 #include <QElapsedTimer>
@@ -20,6 +23,7 @@
 #include <QTimer>
 #include <functional>
 #include <memory>
+#include <vector>
 
 class QNetworkReply;
 class QUrlQuery;
@@ -31,7 +35,8 @@ namespace signin { class SessionRestore; }
 
 class CloudBackend final : public Backend, private NotificationsHost, private PullHost, private PortalSession, private ProjectsHost,
                            private CloudServiceContext, private ChatActivityHost, private ChatHistoryHost,
-                           private ChatDirectoryHost, private ChatBadgeHost, private TaskChatHost, private TaskFileHost {
+                           private ChatDirectoryHost, private ChatBadgeHost, private TaskChatHost, private TaskFileHost,
+                           private CloudModuleHost {
     Q_OBJECT
 
 public:
@@ -137,7 +142,9 @@ public:
 
     void setForeground(bool foreground);
     void setWorkspaceVisible(bool visible);
-    void setActiveSection(int section);
+    void setVisibleAreas(const QSet<QString> &areas) override;
+    // Modules reset with the account and hear failures and visible areas in registration order.
+    void addModule(std::unique_ptr<CloudModule> module);
     void clearOpenHistory(bool task);
     void recoverSession(const Session &candidate, std::function<bool()> stillAllowed = {});
     void cancelSessionRecovery();
@@ -164,7 +171,7 @@ private:
     void loadChatTask(const QString &taskId, const QString &operation, std::function<void(QJsonObject)> onTask) override;
     bool chatForeground() const override { return m_foreground; }
     bool chatOnline() const override { return m_online; }
-    bool chatsSectionActive() const override { return m_activeSection == 0; }
+    bool chatsSectionActive() const override { return areaVisible(area::chats); }
     bool hasProjectChat(qint64 chatId) const override { return m_projects.containsChat(chatId); }
     bool hasChatCounter(qint64 chatId) const override { return m_chatCounterBadges.contains(chatId); }
     void publishProjectChatBadges(qint64 chatId) override { m_projects.publishProjectTaskChatBadges(chatId); }
@@ -185,9 +192,15 @@ private:
     void portalRequestFailed(const QString &operation, const QString &detail) override { emit failed(operation, detail); }
     QString currentUserId() const override { return m_userId; }
     QUrl projectFileUrl(const QString &value, qint64 size) const override { return registerMessageFileUrl(value, size, false); }
-    bool projectsVisible() const override { return m_activeSection == 1 && m_foreground; }
+    bool projectsVisible() const override { return areaVisible(area::projects) && m_foreground; }
     bool hasCounterSnapshot() const override { return m_haveCounterSnapshot; }
     QHash<qint64, int> chatMessageCounters() const override;
+
+    // CloudModuleHost
+    PortalHttp &http() override { return m_portalHttp; }
+    CloudServiceContext &context() override { return *this; }
+    const QSet<QString> &visibleAreas() const override { return m_visibleAreas; }
+    bool areaVisible(QLatin1String area) const { return m_visibleAreas.contains(area); }
 
     using Fields = PortalHttp::Fields;
     using Headers = PortalHttp::Headers;
@@ -365,7 +378,7 @@ private:
     std::function<void(bool)> m_sessionConfirmationCallback;
     bool m_foreground = true;
     bool m_workspaceVisible = false;
-    int m_activeSection = 0;
+    QSet<QString> m_visibleAreas{area::chats};
     bool m_notificationsDirty = false;
     QNetworkAccessManager m_http;
     PortalHttp m_portalHttp;
@@ -375,6 +388,7 @@ private:
     ChatsService m_chats;
     NotificationsService m_notices;
     PullChannel m_pull;
+    std::vector<std::unique_ptr<CloudModule>> m_modules;
     QTimer m_refresh;
     QTimer m_historyCatchup;
     QTimer m_sessionKeepalive;
