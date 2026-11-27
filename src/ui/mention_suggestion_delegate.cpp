@@ -1,4 +1,5 @@
 #include "ui/mention_suggestion_delegate.h"
+#include "ui/theme.h"
 
 #include <QPainter>
 
@@ -19,7 +20,7 @@ void MentionSuggestionDelegate::paint(QPainter *painter, const QStyleOptionViewI
     painter->setRenderHint(QPainter::Antialiasing);
     if (row.state.testFlag(QStyle::State_Selected) || row.state.testFlag(QStyle::State_MouseOver)) {
         painter->setPen(Qt::NoPen);
-        painter->setBrush(row.state.testFlag(QStyle::State_Selected) ? QColor("#dcecf0") : QColor("#f0f6f3"));
+        painter->setBrush(row.state.testFlag(QStyle::State_Selected) ? theme::palette().selected : QColor("#f0f6f3"));
         painter->drawRoundedRect(box, 6, 6);
     }
 
@@ -31,7 +32,7 @@ void MentionSuggestionDelegate::paint(QPainter *painter, const QStyleOptionViewI
     const int positionHeight = option.fontMetrics.height();
     const int top = text.top() + (text.height() - titleHeight - (position.isEmpty() ? 0 : positionHeight)) / 2;
     painter->setFont(row.font);
-    painter->setPen(QColor("#182d3b"));
+    painter->setPen(theme::palette().ink);
     painter->drawText(QRect(text.left(), top, text.width(), titleHeight), Qt::AlignVCenter | Qt::AlignLeft,
                       row.fontMetrics.elidedText(row.text, Qt::ElideRight, text.width()));
     if (!position.isEmpty()) {

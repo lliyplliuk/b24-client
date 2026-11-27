@@ -1,4 +1,5 @@
 #include "ui/connection_dialog.h"
+#include "ui/theme.h"
 
 #include "ui/workspace_style.h"
 
@@ -19,34 +20,34 @@ namespace bx {
 namespace {
 
 const auto connectionStyle = QStringLiteral(R"(
-    QDialog#connectionDialog { background: #fffefa; }
-    QLabel#connectionTitle { color: #182d3b; font-size: 28px; font-weight: 700; }
-    QLabel#connectionHint { color: #516674; }
-    QLabel#connectionCaption { color: #182d3b; font-weight: 650; }
+    QDialog#connectionDialog { background: @surface@; }
+    QLabel#connectionTitle { color: @ink@; font-size: 28px; font-weight: 700; }
+    QLabel#connectionHint { color: @muted@; }
+    QLabel#connectionCaption { color: @ink@; font-weight: 650; }
     QLabel#connectionFeedback { color: #21536a; background: #e7f1f1; border-radius: 10px; padding: 10px 12px; }
     QLabel#connectionFeedback[error="true"] { color: #912c31; background: #fbecec; }
     QLineEdit#connectionAddress {
-        color: #182d3b; background: #f7f8f3; border: 2px solid #dce4e4;
+        color: @ink@; background: #f7f8f3; border: 2px solid @border@;
         border-radius: 11px; min-height: 25px; padding: 10px 12px;
-        selection-color: #fff; selection-background-color: #215c70;
+        selection-color: @onAccent@; selection-background-color: @accent@;
     }
     QLineEdit#connectionAddress:hover { border-color: #9eb8be; }
-    QLineEdit#connectionAddress:focus { border-color: #3c8996; background: #fff; }
+    QLineEdit#connectionAddress:focus { border-color: #3c8996; background: @onAccent@; }
     QPushButton#connectionContinue {
-        color: #fff; background: #215c70; border: 2px solid #215c70;
+        color: @onAccent@; background: @accent@; border: 2px solid @accent@;
         border-radius: 11px; min-height: 25px; padding: 9px 14px;
         text-align: left; font-weight: 700;
     }
     QPushButton#connectionContinue:hover { background: #1a4e60; border-color: #1a4e60; }
     QPushButton#connectionContinue:pressed { background: #133f50; border-color: #133f50; }
     QPushButton#connectionContinue:focus { border-color: #7cbcba; }
-    QPushButton#connectionContinue:disabled { color: #516674; background: #e7eceb; border-color: #e7eceb; }
+    QPushButton#connectionContinue:disabled { color: @muted@; background: #e7eceb; border-color: #e7eceb; }
     QPushButton#connectionCancel {
-        color: #516674; background: transparent; border: 2px solid transparent;
+        color: @muted@; background: transparent; border: 2px solid transparent;
         border-radius: 9px; padding: 7px 8px;
     }
     QPushButton#connectionCancel:hover {
-        background: #edf2ef; color: #182d3b;
+        background: #edf2ef; color: @ink@;
     }
     QPushButton#connectionCancel:focus { border-color: #8db2b6; }
     QPushButton#connectionCancel:pressed { background: #dde7e5; }
@@ -151,7 +152,7 @@ ConnectionDialog::ConnectionDialog(const QUrl &prefill, QWidget *parent) : QDial
 {
     setObjectName(QStringLiteral("connectionDialog"));
     setWindowTitle(tr("Битрикс24"));
-    setStyleSheet(connectionStyle);
+    setStyleSheet(theme::expand(connectionStyle));
     setMinimumWidth(438);
 
     auto *layout = new QHBoxLayout(this);

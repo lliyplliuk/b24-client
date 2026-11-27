@@ -2,6 +2,7 @@
 
 #include "ui/glyph_button.h"
 #include "ui/task_dialog_controls.h"
+#include "ui/widget_role.h"
 #include <QAction>
 #include <QActionGroup>
 #include <QHBoxLayout>
@@ -31,6 +32,8 @@ ChatViewBar::ChatViewBar(QWidget *parent) : QWidget(parent)
     m_unreadButton->setCheckable(true);
     m_unreadBadge = new QLabel(m_unreadButton);
     m_unreadBadge->setObjectName(QStringLiteral("chatScopeUnreadBadge"));
+    theme::setRole(m_unreadBadge, theme::Role::Badge);
+    theme::setTone(m_unreadBadge, theme::Tone::Alert);
     m_unreadBadge->setAlignment(Qt::AlignCenter);
     m_unreadBadge->setAttribute(Qt::WA_TransparentForMouseEvents);
     m_unreadBadge->hide();

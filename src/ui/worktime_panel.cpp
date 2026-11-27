@@ -1,4 +1,5 @@
 #include "ui/worktime_panel.h"
+#include "ui/theme.h"
 
 #include "core/operations.h"
 
@@ -209,15 +210,15 @@ WorktimePanel::WorktimePanel(Backend *backend, WorktimeApi *worktime, QWidget *p
     m_table->setSelectionMode(QAbstractItemView::SingleSelection);
     m_table->setAlternatingRowColors(true);
     m_table->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
-    m_table->setStyleSheet(QStringLiteral(R"(
-        QTableView { background: #fffefa; alternate-background-color: #f7f8f3;
-                     color: #182d3b; border: 1px solid #dce4e4; gridline-color: #e3e9e6;
-                     selection-background-color: #d0e9e4; selection-color: #182d3b; }
+    m_table->setStyleSheet(theme::expand(QStringLiteral(R"(
+        QTableView { background: @surface@; alternate-background-color: #f7f8f3;
+                     color: @ink@; border: 1px solid @border@; gridline-color: #e3e9e6;
+                     selection-background-color: #d0e9e4; selection-color: @ink@; }
         QHeaderView { background: #f0f4ef; }
         QHeaderView::section { color: #214852; background: #e9f0ed; padding: 3px 7px;
-                               border: 0; border-bottom: 1px solid #dce4e4; }
+                               border: 0; border-bottom: 1px solid @border@; }
         QTableCornerButton::section { background: #e9f0ed; border: 0; }
-    )"));
+    )")));
     m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
     m_table->horizontalHeader()->setDefaultSectionSize(48);
     m_table->verticalHeader()->setDefaultSectionSize(32);
@@ -568,14 +569,14 @@ void WorktimePanel::changeWorkdayAt(WorkdayAction action)
     dialog.setObjectName(QStringLiteral("worktimeManualDialog"));
     dialog.setWindowTitle(trigger->text());
     dialog.setMinimumWidth(365);
-    dialog.setStyleSheet(QStringLiteral(R"(
+    dialog.setStyleSheet(theme::expand(QStringLiteral(R"(
         QDialog#worktimeManualDialog { background: #f1f2ed; }
         QDateTimeEdit, QLineEdit#workspaceEditor, QPlainTextEdit#workspaceEditor {
-            color: #182d3b; background: #fffefa; border: 1px solid #c8d5d4;
+            color: @ink@; background: @surface@; border: 1px solid @buttonBorder@;
             border-radius: 6px; padding: 5px 7px;
         }
-        QDateTimeEdit:focus, QLineEdit#workspaceEditor:focus, QPlainTextEdit#workspaceEditor:focus { border-color: #215c70; }
-    )"));
+        QDateTimeEdit:focus, QLineEdit#workspaceEditor:focus, QPlainTextEdit#workspaceEditor:focus { border-color: @accent@; }
+    )")));
     auto *layout = new QFormLayout(&dialog);
     layout->setContentsMargins(16, 14, 16, 14);
     layout->setSpacing(9);

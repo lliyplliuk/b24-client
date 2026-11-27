@@ -179,6 +179,8 @@ add_library(bxwidgets STATIC
     src/ui/workspace_row_style.cpp
     src/ui/workspace_rows.cpp
     src/ui/workspace_theme.cpp
+    src/ui/theme.cpp
+    src/ui/widget_role.cpp
     src/ui/avatar_badge.cpp
     src/ui/chat_composer.cpp
     src/ui/chat_image_previews.cpp

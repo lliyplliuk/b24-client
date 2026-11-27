@@ -4,6 +4,7 @@
 #include "ui/message_markup.h"
 #include "ui/row_painter.h"
 #include "ui/typography.h"
+#include "ui/widget_role.h"
 
 #include <QLabel>
 #include <QListWidget>
@@ -14,6 +15,12 @@ QLabel *label(const QString &text, const char *name, QWidget *parent)
 {
     auto *result = new QLabel(text, parent);
     result->setObjectName(QString::fromLatin1(name));
+    // Shared widget classes of the style sheet (theme::Role); the objectName stays for lookups.
+    const QLatin1String id(name);
+    if (id == QLatin1String("empty"))
+        theme::setRole(result, theme::Role::EmptyState);
+    else if (id == QLatin1String("stageCount"))
+        theme::setRole(result, theme::Role::Badge);
     result->setTextFormat(Qt::PlainText);
     result->setWordWrap(true);
     return result;

@@ -1,4 +1,5 @@
 #include "ui/task_description_editor.h"
+#include "ui/theme.h"
 
 #include "ui/task_description/input.h"
 #include "ui/task_description/bb_code.h"
@@ -31,10 +32,10 @@ TaskDescriptionEditor::TaskDescriptionEditor(QWidget *parent)
     layout->setSpacing(5);
     m_tools = new QWidget(this);
     m_tools->setObjectName(u"taskDescriptionTools"_s);
-    m_tools->setStyleSheet(u"#taskDescriptionTools {background:#edf3f2;border:1px solid #dce4e4;border-radius:8px;}"
-        "QToolButton {padding:4px 8px;color:#215c70;background:transparent;border-radius:5px;border:1px solid transparent;}"
-        "QToolButton:hover {background:#e1eff0;} QToolButton:checked {background:#dcecf0;border-color:#aec9ce;}"
-        "QToolButton:disabled {color:#81929b;}"_s);
+    m_tools->setStyleSheet(theme::expand(u"#taskDescriptionTools {background:#edf3f2;border:1px solid @border@;border-radius:8px;}"
+        "QToolButton {padding:4px 8px;color:@accent@;background:transparent;border-radius:5px;border:1px solid transparent;}"
+        "QToolButton:hover {background:#e1eff0;} QToolButton:checked {background:@selected@;border-color:#aec9ce;}"
+        "QToolButton:disabled {color:#81929b;}"_s));
     m_toolRow = new QHBoxLayout(m_tools);
     m_toolRow->setContentsMargins(5, 4, 5, 4);
     m_toolRow->setSpacing(3);
@@ -260,7 +261,7 @@ void TaskDescriptionEditor::insertLink()
     format.setAnchor(true);
     format.setAnchorHref(target);
     format.setFontUnderline(true);
-    format.setForeground(QColor(QStringLiteral("#215c70")));
+    format.setForeground(theme::palette().accent);
     auto cursor = m_input->textCursor();
     if (cursor.hasSelection()) {
         cursor.mergeCharFormat(format);

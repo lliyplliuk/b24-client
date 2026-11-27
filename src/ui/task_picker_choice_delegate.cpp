@@ -1,4 +1,5 @@
 #include "ui/task_picker_choice_delegate.h"
+#include "ui/theme.h"
 
 #include <QPainter>
 #include <QPainterPath>
@@ -36,7 +37,7 @@ void TaskPickerChoiceDelegate::paint(QPainter *painter, const QStyleOptionViewIt
     const int rightPadding = confirmed || draft ? 31 : 10;
     const QRect textRect(textLeft, box.top(), qMax(0, box.right() - rightPadding - textLeft), box.height());
     painter->setFont(row.font);
-    painter->setPen(QColor("#182d3b"));
+    painter->setPen(theme::palette().ink);
     painter->drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft,
                       row.fontMetrics.elidedText(row.text, Qt::ElideRight, textRect.width()));
     const QPointF mark(box.right() - 16, box.center().y());

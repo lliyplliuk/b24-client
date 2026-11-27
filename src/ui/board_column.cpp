@@ -1,6 +1,8 @@
 #include "ui/board_column.h"
+#include "ui/theme.h"
 #include "ui/board_drag_list.h"
 #include "core/models.h"
+#include "ui/widget_role.h"
 #include "ui/workspace_rows.h"
 
 #include <QLabel>
@@ -17,7 +19,7 @@ namespace {
 QString stageHeaderStyle(const QString &color)
 {
     const QColor supplied(QLatin1Char('#') + color);
-    const QColor background = supplied.isValid() ? supplied : QColor("#dce5e4");
+    const QColor background = supplied.isValid() ? supplied : theme::palette().badge;
     const auto linear = [](qreal channel) {
         return channel <= 0.04045 ? channel / 12.92 : std::pow((channel + 0.055) / 1.055, 2.4);
     };
@@ -39,6 +41,7 @@ BoardColumn::BoardColumn(BoardWidget *board, const Stage &stage, QWidget *parent
 {
     setAcceptDrops(true);
     setObjectName(QStringLiteral("column"));
+    theme::setRole(this, theme::Role::KanbanColumn);
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(7, 7, 13, 7);
     layout->setSpacing(6);

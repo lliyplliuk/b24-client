@@ -1,4 +1,5 @@
 #include "ui/notice_row_painter.h"
+#include "ui/theme.h"
 #include "ui/row_paint_primitives.h"
 #include "ui/link_preview_painter.h"
 #include "ui/glyphs.h"
@@ -169,7 +170,7 @@ void NoticeRowPainter::paintNotice(QPainter &p, const QStyleOptionViewItem &opti
         const QColor custom(button.background);
         const bool filled = custom.isValid();
         QColor background = filled ? custom : QColor("#f5faf7");
-        QColor ink = filled ? QColor(button.foreground).isValid() ? QColor(button.foreground) : QColor("#ffffff") : Accent;
+        QColor ink = filled ? QColor(button.foreground).isValid() ? QColor(button.foreground) : theme::palette().onAccent : Accent;
         if (!active) {
             background = QColor("#eef1f1");
             ink = ConversationMetaInk;

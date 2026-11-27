@@ -1,4 +1,5 @@
 #include "ui/section_rail_painter.h"
+#include "ui/theme.h"
 
 #include "ui/glyphs.h"
 #include "ui/workspace_style.h"
@@ -58,7 +59,7 @@ void SectionRailPainter::paint(QPainter *p, const QStyleOptionViewItem &option, 
         const int width = qMax(19, p->fontMetrics().horizontalAdvance(text) + 6);
         const QRect badge(row.right() - width, row.top(), width, 19);
         p->setPen(Qt::NoPen);
-        p->setBrush(QColor("#aa4c58"));
+        p->setBrush(theme::palette().danger);
         p->drawRoundedRect(badge, 7, 7);
         p->setPen(Qt::white);
         p->drawText(badge, Qt::AlignCenter, text);

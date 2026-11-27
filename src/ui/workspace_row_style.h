@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/keyboard_buttons.h"
+#include "ui/theme.h"
 
 #include <QColor>
 #include <QFont>
@@ -9,13 +10,13 @@
 
 namespace bx::workspace {
 
-inline const QColor Ink("#182d3b");
-inline const QColor Muted("#516674");
-inline const QColor Accent("#215c70");
-inline const QColor ConversationMetaInk("#3e5663");
-inline const QColor Surface("#fffefa");
-inline const QColor Selected("#dcecf0");
-inline const QColor Border("#dce4e4");
+inline const QColor Ink = theme::palette().ink;
+inline const QColor Muted = theme::palette().muted;
+inline const QColor Accent = theme::palette().accent;
+inline const QColor ConversationMetaInk = theme::palette().inkSoft;
+inline const QColor Surface = theme::palette().surface;
+inline const QColor Selected = theme::palette().selected;
+inline const QColor Border = theme::palette().border;
 
 constexpr int Id = Qt::UserRole;
 constexpr int Title = Qt::UserRole + 1;

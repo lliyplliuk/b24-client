@@ -1,4 +1,5 @@
 #include "ui/emoji_panel.h"
+#include "ui/theme.h"
 
 #include "ui/emoji_tile.h"
 #include "ui/glyph_button.h"
@@ -17,14 +18,14 @@ EmojiPanel::EmojiPanel(QWidget *host, QPushButton *anchor, QPlainTextEdit *input
 {
     setObjectName(QStringLiteral("emojiPanel"));
     setAccessibleName(QStringLiteral("Выбор эмодзи"));
-    setStyleSheet(QStringLiteral(R"(
-            QFrame#emojiPanel { background: #fffefa; border: 1px solid #aac6bd; border-radius: 11px; }
+    setStyleSheet(theme::expand(QStringLiteral(R"(
+            QFrame#emojiPanel { background: @surface@; border: 1px solid #aac6bd; border-radius: 11px; }
             QFrame#emojiPanel QPushButton#emojiCategory {
                 background: transparent; padding: 5px 9px; border: 1px solid transparent; font-size: 14px;
             }
             QFrame#emojiPanel QPushButton#emojiCategory:checked { background: #e2f0ea; color: #164c51; }
-            QFrame#emojiPanel QPushButton#emojiCategory:focus { border-color: #215c70; }
-        )"));
+            QFrame#emojiPanel QPushButton#emojiCategory:focus { border-color: @accent@; }
+        )")));
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(10, 8, 10, 10);
     root->setSpacing(6);

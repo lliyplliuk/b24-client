@@ -1,4 +1,5 @@
 #include "ui/stage_manager_dialog.h"
+#include "ui/theme.h"
 
 #include "ui/task_dialog_controls.h"
 #include "ui/workspace_presentation.h"
@@ -136,7 +137,7 @@ void StageManagerDialog::chooseColor()
         return;
     const auto &stage = m_data.at(row);
     const QColor initial(QLatin1Char('#') + stage.color);
-    auto *picker = new QColorDialog(initial.isValid() ? initial : QColor("#dce5e4"), this);
+    auto *picker = new QColorDialog(initial.isValid() ? initial : theme::palette().badge, this);
     picker->setAttribute(Qt::WA_DeleteOnClose);
     picker->setOption(QColorDialog::DontUseNativeDialog);
     picker->setWindowTitle(QStringLiteral("Цвет этапа"));

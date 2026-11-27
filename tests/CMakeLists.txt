@@ -13,7 +13,7 @@ bx_add_test(tst_origin_guard)
 add_library(pilot_fixture STATIC pilot_fixture.cpp pilot_fixture.h)
 target_link_libraries(pilot_fixture PUBLIC bxsections Qt6::Test)
 
-foreach(section IN ITEMS chat chat_history chat_media special_messages voice_player notifications projects task_card shell sections optional_sections)
+foreach(section IN ITEMS chat chat_history chat_media special_messages voice_player notifications projects task_card shell sections optional_sections theme_screens theme)
     bx_add_test(tst_ui_${section})
     target_link_libraries(tst_ui_${section} PRIVATE pilot_fixture)
 endforeach()

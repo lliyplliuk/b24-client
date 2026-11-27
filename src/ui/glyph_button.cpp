@@ -1,5 +1,7 @@
 #include "ui/glyph_button.h"
 
+#include "ui/theme.h"
+#include "ui/widget_role.h"
 #include "ui/workspace_style.h"
 
 namespace bx::ui {
@@ -8,6 +10,7 @@ GlyphButton::GlyphButton(Glyph glyph, const QString &name, QWidget *parent, bool
     : QPushButton(parent), m_glyph(glyph), m_primary(primary)
 {
     setAccessibleName(name);
+    theme::setRole(this, theme::Role::IconButton);
     setToolTip(name);
     setAutoDefault(false);
     setFixedSize(primary ? 40 : 36, 36);
@@ -25,13 +28,13 @@ void GlyphButton::paintEvent(QPaintEvent *)
     painter.setRenderHint(QPainter::Antialiasing);
     const bool active = isEnabled() && (isChecked() || isDown() || underMouse());
     const auto surface = m_primary
-        ? (isEnabled() ? (active ? QColor("#174658") : workspace::Accent) : QColor("#e6efeb"))
-        : (active ? QColor("#e2efe9") : QColor(Qt::transparent));
+        ? (isEnabled() ? (active ? theme::palette().iconPrimaryActive : workspace::Accent) : theme::palette().iconPrimaryDisabled)
+        : (active ? theme::palette().iconHover : QColor(Qt::transparent));
     painter.setPen(hasFocus() ? QPen(workspace::Accent, 1.4) : Qt::NoPen);
     painter.setBrush(surface);
-    painter.drawRoundedRect(rect().adjusted(2, 2, -2, -2), 8, 8);
+    painter.drawRoundedRect(rect().adjusted(2, 2, -2, -2), theme::radius::Badge, theme::radius::Badge);
     const auto color = isEnabled()
-        ? (m_primary ? QColor(Qt::white) : workspace::Accent) : QColor("#687e84");
+        ? (m_primary ? theme::palette().onAccent : workspace::Accent) : theme::palette().iconDisabledInk;
     paintGlyph(painter, m_glyph, QRectF((width() - 19) / 2.0, (height() - 19) / 2.0, 19, 19), color);
 }
 

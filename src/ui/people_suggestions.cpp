@@ -1,4 +1,5 @@
 #include "ui/people_suggestions.h"
+#include "ui/theme.h"
 
 #include "ui/loading_indicator.h"
 #include "ui/mention_suggestion_delegate.h"
@@ -15,10 +16,10 @@ PeopleSuggestions::PeopleSuggestions(QWidget *anchor, QWidget *embeddedParent)
       m_anchor(anchor), m_embedded(embeddedParent != nullptr)
 {
     setObjectName(QStringLiteral("peopleSuggestions"));
-    setStyleSheet(QStringLiteral(
-        "#peopleSuggestions {background:#fffefa;border:1px solid #c7dcd4;border-radius:8px;}"
-        "QListWidget {background:#fffefa;border:0;color:#182d3b;outline:none;}"
-        "QListWidget::item {padding:6px 8px;} QListWidget::item:selected {background:#dcecf0;color:#182d3b;}"));
+    setStyleSheet(theme::expand(QStringLiteral(
+        "#peopleSuggestions {background:@surface@;border:1px solid #c7dcd4;border-radius:8px;}"
+        "QListWidget {background:@surface@;border:0;color:@ink@;outline:none;}"
+        "QListWidget::item {padding:6px 8px;} QListWidget::item:selected {background:@selected@;color:@ink@;}")));
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(5, 5, 5, 5);
     m_list = new QListWidget(this);

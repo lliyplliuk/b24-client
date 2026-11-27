@@ -1,4 +1,5 @@
 #include "ui/task_description/input.h"
+#include "ui/theme.h"
 
 #include "ui/task_description/safe_document.h"
 #include "ui/task_description/bb_code.h"
@@ -154,7 +155,7 @@ QImage Input::tokenImage(const QString &label)
     painter.setPen(Qt::NoPen);
     painter.setBrush(QColor(u"#e1eff0"_s));
     painter.drawRoundedRect(chip.rect().adjusted(0, 0, -1, -1), 5, 5);
-    painter.setPen(QColor(u"#215c70"_s));
+    painter.setPen(theme::palette().accent);
     painter.setFont(font);
     painter.drawText(chip.rect(), Qt::AlignCenter, shortLabel);
     painter.end();

@@ -1,4 +1,5 @@
 #include "ui/dialog_chrome.h"
+#include "ui/theme.h"
 
 #include <QApplication>
 #include <QDialog>
@@ -19,7 +20,7 @@ namespace {
 
 const auto frameName = QStringLiteral("dialogContrastFrame");
 const auto headingName = QStringLiteral("dialogContrastHeading");
-const auto headingStyle = QStringLiteral("QLabel { background: #193742; color: #fffefa; font-weight: 700; }");
+const auto headingStyle = theme::expand(QStringLiteral("QLabel { background: @rail@; color: @surface@; font-weight: 700; }"));
 
 class DialogFrame final : public QWidget {
 public:
@@ -81,12 +82,12 @@ public:
     {
         setObjectName(QStringLiteral("dialogWindowTitleBar"));
         setAttribute(Qt::WA_StyledBackground);
-        setStyleSheet(QStringLiteral(R"(
-            QWidget#dialogWindowTitleBar { background: #193742; }
-            QToolButton { background: transparent; color: #fffefa; border: 0; border-radius: 4px; font-size: 20px; }
+        setStyleSheet(theme::expand(QStringLiteral(R"(
+            QWidget#dialogWindowTitleBar { background: @rail@; }
+            QToolButton { background: transparent; color: @surface@; border: 0; border-radius: 4px; font-size: 20px; }
             QToolButton:hover, QToolButton:focus { background: #345763; }
             QToolButton#dialogWindowClose:hover { background: #a23543; }
-        )"));
+        )")));
         auto *row = new QHBoxLayout(this);
         row->setContentsMargins(5, 4, 5, 4);
         row->setSpacing(2);

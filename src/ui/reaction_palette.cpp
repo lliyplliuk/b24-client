@@ -1,4 +1,5 @@
 #include "ui/reaction_palette.h"
+#include "ui/theme.h"
 
 #include "ui/workspace_style.h"
 #include "ui/typography.h"
@@ -28,9 +29,9 @@ ReactionPalette::ReactionPalette(const QStringList &own, const QVector<const Rea
 {
     setObjectName(QStringLiteral("reactionPalette"));
     setAccessibleName(QStringLiteral("Все реакции"));
-    setStyleSheet(QStringLiteral(R"(
-            QMenu#reactionPalette { background:#fffefa; border:1px solid #ccdbd5; border-radius:9px; padding:5px; }
-            QListWidget#reactionChoices { background:#fffefa; color:#182d3b; border:none; outline:none; }
+    setStyleSheet(theme::expand(QStringLiteral(R"(
+            QMenu#reactionPalette { background:@surface@; border:1px solid #ccdbd5; border-radius:9px; padding:5px; }
+            QListWidget#reactionChoices { background:@surface@; color:@ink@; border:none; outline:none; }
             QListWidget#reactionChoices::item { border:1px solid transparent; border-radius:7px; }
             QListWidget#reactionChoices::item:hover { background:#e7f1ed; }
             QListWidget#reactionChoices::item:selected { border-color:#54877a; background:#dcece6; }
@@ -40,7 +41,7 @@ ReactionPalette::ReactionPalette(const QStringList &own, const QVector<const Rea
             QListWidget#reactionChoices QScrollBar::sub-line:vertical { height:0; }
             QListWidget#reactionChoices QScrollBar::add-page:vertical,
             QListWidget#reactionChoices QScrollBar::sub-page:vertical { background:transparent; }
-        )"));
+        )")));
     m_list = new QListWidget(this);
     m_list->setObjectName(QStringLiteral("reactionChoices"));
     m_list->setAccessibleName(QStringLiteral("Выберите реакцию"));

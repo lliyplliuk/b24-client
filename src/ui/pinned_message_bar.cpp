@@ -1,4 +1,5 @@
 #include "ui/pinned_message_bar.h"
+#include "ui/theme.h"
 
 #include "ui/message_markup.h"
 #include "ui/typography.h"
@@ -13,15 +14,15 @@ PinnedMessageBar::PinnedMessageBar(QWidget *parent)
 {
     setObjectName(QStringLiteral("pinnedMessageBar"));
     setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    setStyleSheet(QStringLiteral(R"(
+    setStyleSheet(theme::expand(QStringLiteral(R"(
             QWidget#pinnedMessageBar QPushButton {
                 text-align: left; padding: 5px 10px; margin-bottom: 2px;
-                color: #215c70; background: #eaf3ef; border: 1px solid #becec7; border-radius: 4px;
+                color: @accent@; background: #eaf3ef; border: 1px solid #becec7; border-radius: 4px;
             }
             QWidget#pinnedMessageBar QPushButton#choosePinnedMessage { text-align: center; padding: 5px 0; }
             QWidget#pinnedMessageBar QPushButton:hover { background: #dfede7; }
-            QWidget#pinnedMessageBar QPushButton:focus { border-color: #215c70; }
-        )"));
+            QWidget#pinnedMessageBar QPushButton:focus { border-color: @accent@; }
+        )")));
     auto *layout = new QHBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(2);
