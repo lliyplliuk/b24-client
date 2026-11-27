@@ -124,6 +124,14 @@ void TestCloudChats::decodesRichMessageContent()
         {"id":8,"componentId":"FileMessage","FILE_ID":41},
         {"id":9,"params":{"ATTACH":[{"BLOCKS":[{"POLL":{"question":"Выбор","options":["Да","Нет"]}}]}]}},
         {"id":10,"params":{"COMPONENT_ID":"VoteMessage","COMPONENT_PARAMS":{"id":777}}},
+        {"id":18,"params":{"COMPONENT_ID":"VoteMessage","COMPONENT_PARAMS":{"id":5,"data":{"QUESTIONS":{"7":{"ID":"7"}}}}}},
+        {"id":19,"params":{"ATTACH":[{"BLOCKS":[{"POLL":{"options":["Да"]}}]}]}},
+        {"id":20,"params":{"ATTACH":"junk"}},{"id":21,"params":{"ATTACH":42}},
+        {"id":22,"params":{"ATTACH":[1,"x",null,[2]]}},
+        {"id":23,"params":{"COMPONENT_ID":"VoteMessage","COMPONENT_PARAMS":"junk"}},
+        {"id":24,"params":{"COMPONENT_ID":"VoteMessage","COMPONENT_PARAMS":[1,2]}},
+        {"id":25,"params":{"COMPONENT_ID":"VoteMessage","COMPONENT_PARAMS":{"id":9,"data":{"QUESTIONS":"bad"}}}},
+        {"id":26,"text":"hello","params":{"ATTACH":"junk"}},
         {"id":11,"params":{"KEYBOARD":{"BUTTONS":[{}]}}},
         {"id":12,"params":{"COMPONENT_PARAMS":{"unexpected":true}}},
         {"id":13,"isDeleted":true},{"id":14,"replyId":5},{"id":15,"forward":{"id":5}},
@@ -183,6 +191,10 @@ void TestCloudChats::decodesRichMessageContent()
     const auto barePoll = decoded.value("10").poll;
     QVERIFY(barePoll);
     QVERIFY(barePoll->needsDetails);
+    for (const auto &id : {"18", "19", "20", "21", "22", "23", "24", "25", "26"}) {
+        QVERIFY2(decoded.value(id).unsupportedContent, id);
+        QVERIFY2(!decoded.value(id).poll, id);
+    }
     for (const auto &id : {"11", "12", "17"})
         QVERIFY2(decoded.value(id).unsupportedContent, id);
     for (const auto &id : {"13", "14", "15", "16"})

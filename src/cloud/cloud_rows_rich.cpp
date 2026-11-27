@@ -142,7 +142,16 @@ QString decodeRichContent(Message &entry, const QJsonObject &message, const QJso
         || component == QLatin1String("poll") || !poll.isEmpty()) {
         if (poll.isEmpty())
             poll = details.value(QStringLiteral("data")).toObject();
-        entry.poll = messagePoll(poll.isEmpty() ? details : poll).value_or(MessagePoll{});
+        auto decoded = messagePoll(poll.isEmpty() ? details : poll);
+        // A bare vote reference (only its id) is a placeholder: the UI loads the poll body by message id.
+        const bool placeholder = poll.isEmpty() && details.contains(QStringLiteral("id"))
+            && !details.contains(QStringLiteral("data"));
+        if (decoded)
+            entry.poll = std::move(decoded);
+        else if (placeholder)
+            entry.poll = MessagePoll{};
+        else
+            entry.unsupportedContent = true;
         return {};
     }
     if (component == QLatin1String("stickermessage") || component == QLatin1String("sticker") || !sticker.isEmpty()) {
