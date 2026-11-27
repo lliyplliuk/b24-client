@@ -47,7 +47,9 @@ int RowPainter::messageBubbleWidth(int outerWidth, const QModelIndex &index) con
     const QFontMetrics measure(rowFont(ui::secondaryTextPixels, true));
     int headingWidth = measure.horizontalAdvance(index.data(Title).toString());
     for (const auto role : {ForwardByline, ReplyByline}) {
-        const auto content = measure.elidedText(index.data(role).toString(), Qt::ElideRight, 260);
+        // The forward header takes the whole bubble row (minus the arrow) before it is elided.
+        const int bylineLimit = role == ForwardByline ? qMax(260, available - 39) : 260;
+        const auto content = measure.elidedText(index.data(role).toString(), Qt::ElideRight, bylineLimit);
         headingWidth = qMax(headingWidth, measure.horizontalAdvance(content));
     }
     const auto reply = index.data(ReplyPreview).toString();

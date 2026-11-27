@@ -60,6 +60,7 @@ void ChatsService::loadMessages(const QString &key, const QString &dialogId, boo
             emit taskMessagesLoaded(key, messages);
         else
             emit chatMessagesLoaded(key, messages);
+        fetchForwardedReplies(key, dialogId, task, messages);
     };
     m_portalHttp.ajax(QStringLiteral("im.v2.Chat.load"),
          {{QStringLiteral("dialogId"), dialogId}, {QStringLiteral("messageLimit"), QStringLiteral("25")}},
@@ -120,6 +121,45 @@ void ChatsService::loadMessages(const QString &key, const QString &dialogId, boo
             publishHistory(result);
         }, operation);
     }, operation);
+}
+
+// The target of a forwarded message's reply lives in the forward source chat, so the history page usually
+// lacks it. Load it once through the same context method the browser uses (to verify on a real portal).
+void ChatsService::fetchForwardedReplies(const QString &key, const QString &dialog, bool task, const QVector<Message> &messages)
+{
+    for (const auto &message : messages) {
+        const auto replyId = numericId(message.replyId);
+        if (!message.forwarded || replyId.isEmpty() || !message.replyAuthor.isEmpty() || !message.replyText.isEmpty()
+            || !message.replyFiles.isEmpty())
+            continue;
+        const auto requestKey = dialog + QLatin1Char('/') + replyId;
+        if (m_forwardedReplyRequests.contains(requestKey))
+            continue;
+        m_forwardedReplyRequests.insert(requestKey, new bool(true));
+        const auto operation = operationKey(OperationKind::MessageContext, dialog, replyId);
+        m_portalHttp.ajax(QStringLiteral("im.v2.Chat.Message.getContext"),
+             {{QStringLiteral("id"), replyId}, {QStringLiteral("range"), QStringLiteral("1")}}, operation,
+             [this, key, dialog, task, replyId, scope = m_session.accountScopeRevision()](QJsonValue data) {
+            if (scope != m_session.accountScopeRevision())
+                return;
+            auto page = data.toObject();
+            QJsonArray found;
+            for (const auto &row : page.value(QStringLiteral("messages")).toArray()) {
+                if (numericId(field(row.toObject(), {"id", "ID"})) == replyId)
+                    found.append(row);
+            }
+            page.insert(QStringLiteral("messages"), found);
+            const auto decoded = found.isEmpty() ? QVector<Message>{} : m_history.decodeMessages(page, false);
+            ChatTimeline::ReplyPreview preview{{}, QStringLiteral("Исходное сообщение недоступно"), {}};
+            if (!decoded.isEmpty() && (!decoded.first().text.isEmpty() || !decoded.first().files.isEmpty()))
+                preview = {decoded.first().author.left(512), decoded.first().text.left(2000), decoded.first().files};
+            m_timeline.rememberReplyPreview(dialog, replyId, std::move(preview));
+            if (task ? m_timeline.activeTask() == key : m_timeline.activeDialog() == dialog) {
+                m_timeline.invalidateHistory(task);
+                m_activity.scheduleRefresh();
+            }
+        });
+    }
 }
 
 void ChatsService::rememberRecentHistoryPreview(const QString &dialog, const QJsonObject &history)

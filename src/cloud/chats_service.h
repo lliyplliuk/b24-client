@@ -154,8 +154,10 @@ private:
     void rememberUnreadHistoryRows(const QString &dialog, qint64 chatId, const QJsonArray &rows, quint64 revision);
     void reconcileHistoryUnread(const QString &dialog, const QJsonObject &chat, const QJsonArray &messages,
                                 qint64 expectedChatId, quint64 revision);
+    void fetchForwardedReplies(const QString &key, const QString &dialog, bool task, const QVector<Message> &messages);
     void fetchPoll(const QString &messageId, const QString &questionId, const QString &answerId);
     QSet<QString> m_supersededPollReads;
+    QCache<QString, bool> m_forwardedReplyRequests{2 * tunables::kPageSizeChats};
     using Fields = PortalHttp::Fields;
     CloudServiceContext &m_session;
     ChatActivityHost &m_activity;

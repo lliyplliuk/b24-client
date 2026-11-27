@@ -118,6 +118,9 @@ public:
     QByteArray visibleReadResult = R"({"chatId":91,"lastId":804,"counter":0})";
     bool richMessagesFixture = false;
     bool replyPreviewFixture = false;
+    bool forwardedReplyFixture = false;
+    bool forwardedReplyInline = false;
+    bool forwardedReplyMissing = false;
     bool chatActionsFixture = false;
     QByteArray createChatResponse = ajaxResult(R"({"result":{"chatId":93}})");
     QByteArray taskShareResult;

@@ -1812,7 +1812,7 @@ private slots:
         QCOMPARE(messages->item(0)->data(workspace::Detail).toString(),
                  QStringLiteral("Анна проверила\nВложения: <file>.txt"));
         QVERIFY(messages->item(0)->data(workspace::MarkupHtml).toString().contains(QStringLiteral("&lt;file&gt;")));
-        QCOMPARE(messages->item(0)->data(workspace::ForwardByline).toString(), QStringLiteral("Переслано · Иван"));
+        QCOMPARE(messages->item(0)->data(workspace::ForwardByline).toString(), QStringLiteral("Переслано от Иван"));
         QCOMPARE(messages->item(0)->data(workspace::ReplyPreview).toString(), QStringLiteral("Проверить кран"));
         QVERIFY(messages->item(0)->data(Qt::AccessibleTextRole).toString().contains(QStringLiteral("Ответ · Алексей")));
         QVERIFY(messages->item(0)->toolTip().isEmpty());

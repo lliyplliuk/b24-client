@@ -227,7 +227,7 @@ void presentMessages(QListWidget *list, QLabel *state, const QVector<Message> &m
         if (message.forwarded) {
             const auto origin = workspace::markupPlainText(message.forwardedAuthor.left(512)).simplified();
             const auto byline = origin.isEmpty() ? QStringLiteral("Пересланное сообщение")
-                                                  : QStringLiteral("Переслано · %1").arg(origin);
+                                                  : QStringLiteral("Переслано от %1").arg(origin);
             item->setData(workspace::ForwardByline, byline);
             context.append(byline);
         }

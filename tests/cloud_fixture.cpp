@@ -942,6 +942,16 @@ QByteArray CloudFixture::reply(const Request &request) const
             return ajaxResult(QJsonDocument(QJsonObject{{"chat", QJsonObject{{"id", 73}, {"dialogId", "chat73"}}},
                 {"messages", QJsonArray{}}, {"pins", pins}}).toJson(QJsonDocument::Compact));
         }
+        if (forwardedReplyFixture) {
+            // The replied message lives in the forward source chat (77), not in this one (91).
+            auto page = QJsonDocument::fromJson(R"({"chatId":91,"messages":[{"id":730,"chatId":91,"authorId":11,
+                    "text":"Нужно снять отказ","forward":{"id":"5361600","userId":33},"replyId":5361625}],
+                    "usersShort":[{"id":33,"name":"Старший оператор Приемка"},{"id":44,"name":"Светлана Луначарская"}]})").object();
+            if (forwardedReplyInline)
+                page.insert(QStringLiteral("additionalMessages"), QJsonArray{QJsonObject{{"id", 5361625}, {"chatId", 77},
+                    {"authorId", 44}, {"text", "id_partsticker: 225436881\nПросьба сделать продажу"}}});
+            return ajaxResult(QJsonDocument(page).toJson(QJsonDocument::Compact));
+        }
         if (replyPreviewFixture) {
             if (request.field(QStringLiteral("dialogId")) == QStringLiteral("chat92"))
                 return ajaxResult(R"({"chatId":92,"messages":[{"id":720,"chatId":92,"authorId":22,
@@ -977,6 +987,13 @@ QByteArray CloudFixture::reply(const Request &request) const
     if (action == QStringLiteral("im.v2.Chat.Pin.tail") && presencePinsFixture)
         return ajaxResult(R"({"pins":[{"messageId":50}],"hasNextPage":false,
                 "additionalMessages":[{"id":50,"authorId":22,"text":"Закрепление из следующей страницы"}]})");
+    if (action == QStringLiteral("im.v2.Chat.Message.getContext") && forwardedReplyFixture) {
+        if (forwardedReplyMissing)
+            return ajaxResult(R"({"chatId":77,"messages":[]})");
+        return ajaxResult(R"({"chatId":77,"messages":[{"id":5361625,"chatId":77,"authorId":44,
+                "text":"id_partsticker: 225436881\nПросьба сделать продажу"}],
+                "users":[{"id":44,"name":"Светлана Луначарская"}]})");
+    }
     if (action == QStringLiteral("im.v2.Chat.Message.list")) {
         return ajaxResult(R"({"messages":[{"id":800,"authorId":22,"text":"Чат задачи"}],
                 "users":[{"id":22,"name":"Мария"}]})");

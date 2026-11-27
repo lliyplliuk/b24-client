@@ -67,6 +67,8 @@ private slots:
     void readsExplicitTaskUnreadBeforeNewerSystemCursor();
     void keepsAllExplicitUnreadRowsInTheNewlyLoadedOlderPage();
     void restoresReplyFromKeyedPhotoAndKeepsExactScope();
+    void decodesForwardedReplyFromAdditionalMessagesOfAnotherChat();
+    void fetchesForwardedReplyLazilyAndReportsUnavailable();
     void sendsOriginalReplyIdInBothChatScopes();
     void performsVerifiedMessageActions();
     void readsAndVotesInAnAttachedPoll();
@@ -878,6 +880,56 @@ void TestCloudChats::restoresReplyFromKeyedPhotoAndKeepsExactScope()
     QCOMPARE(rows.at(0).replyId, QStringLiteral("690"));
     QVERIFY(rows.at(0).replyAuthor.isEmpty());
     QVERIFY(rows.at(0).replyFiles.isEmpty());
+}
+
+void TestCloudChats::decodesForwardedReplyFromAdditionalMessagesOfAnotherChat()
+{
+    CloudFixture fixture;
+    fixture.forwardedReplyFixture = true;
+    fixture.forwardedReplyInline = true;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy history(&backend, &Backend::chatMessagesLoaded);
+    backend.start();
+    backend.requestChatMessages(QStringLiteral("chat91"));
+    QTRY_COMPARE(history.size(), 1);
+    const auto rows = history.last().at(1).value<QVector<Message>>();
+    QCOMPARE(rows.size(), 1);
+    QVERIFY(rows.at(0).forwarded);
+    QCOMPARE(rows.at(0).forwardedAuthor, QStringLiteral("Старший оператор Приемка"));
+    QCOMPARE(rows.at(0).replyAuthor, QStringLiteral("Светлана Луначарская"));
+    QCOMPARE(rows.at(0).replyText, QStringLiteral("id_partsticker: 225436881\nПросьба сделать продажу"));
+    QVERIFY(fixture.requestsFor(QStringLiteral("im.v2.Chat.Message.getContext")).isEmpty());
+}
+
+void TestCloudChats::fetchesForwardedReplyLazilyAndReportsUnavailable()
+{
+    for (const bool missing : {false, true}) {
+        CloudFixture fixture;
+        fixture.forwardedReplyFixture = true;
+        fixture.forwardedReplyMissing = missing;
+        QVERIFY(fixture.start());
+        CloudBackend backend(fixture.session(), true);
+        QSignalSpy history(&backend, &Backend::chatMessagesLoaded);
+        backend.start();
+        backend.requestChatMessages(QStringLiteral("chat91"));
+        QTRY_COMPARE(history.size(), 1);
+        auto rows = history.last().at(1).value<QVector<Message>>();
+        QVERIFY(rows.at(0).replyAuthor.isEmpty());
+        QTRY_COMPARE(fixture.requestsFor(QStringLiteral("im.v2.Chat.Message.getContext")).size(), 1);
+        QTRY_VERIFY(history.size() >= 2);
+        rows = history.last().at(1).value<QVector<Message>>();
+        if (missing) {
+            QVERIFY(rows.at(0).replyAuthor.isEmpty());
+            QCOMPARE(rows.at(0).replyText, QStringLiteral("Исходное сообщение недоступно"));
+        } else {
+            QCOMPARE(rows.at(0).replyAuthor, QStringLiteral("Светлана Луначарская"));
+            QCOMPARE(rows.at(0).replyText, QStringLiteral("id_partsticker: 225436881\nПросьба сделать продажу"));
+        }
+        backend.requestChatMessages(QStringLiteral("chat91"));
+        QTRY_VERIFY(history.size() >= 3);
+        QCOMPARE(fixture.requestsFor(QStringLiteral("im.v2.Chat.Message.getContext")).size(), 1);
+    }
 }
 
 void TestCloudChats::sendsOriginalReplyIdInBothChatScopes()

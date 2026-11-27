@@ -36,6 +36,13 @@ QString replyMessageId(const QJsonObject &message)
     return id > 0 ? QString::number(id) : QString();
 }
 
+bool forwardedMessage(const QJsonObject &message)
+{
+    const auto forward = message.value(QStringLiteral("forward")).toObject();
+    const auto originalMessage = field(forward, {"id"});
+    return (!originalMessage.isEmpty() && originalMessage != QLatin1String("0")) || positiveId(field(forward, {"userId"})) > 0;
+}
+
 bool deletedMessage(const QJsonObject &message)
 {
     const auto params = messageParams(message);
@@ -118,20 +125,25 @@ QVector<Message> CloudBackend::decodeMessages(const QJsonObject &data, bool sort
     const auto lastViewerCount = lastViews.value(QStringLiteral("countOfViewers")).toInteger(-1);
     QHash<QString, QJsonObject> replySources;
     QSet<QString> replies;
+    // A forwarded message keeps the reply link of the original, whose target lives in the forward source chat.
+    QSet<QString> forwardedReplies;
     for (const auto &row : rows) {
         const auto id = replyMessageId(row.toObject());
-        if (!id.isEmpty())
+        if (!id.isEmpty()) {
             replies.insert(id);
+            if (forwardedMessage(row.toObject()))
+                forwardedReplies.insert(id);
+        }
         if (replies.size() >= tunables::kPageSizeMessages)
             break;
     }
-    const auto rememberSource = [&replies, &replySources, &sameChat](const QJsonValue &row, const QString &key = {}) {
+    const auto rememberSource = [&replies, &forwardedReplies, &replySources, &sameChat](const QJsonValue &row, const QString &key = {}) {
         const auto source = row.toObject();
         const auto id = field(source, {"id", "ID"});
         const auto sourceId = positiveId(id.isEmpty() ? key : id);
         const auto canonicalId = QString::number(sourceId);
         if (sourceId > 0 && (key.isEmpty() || positiveId(key) == sourceId)
-            && replies.contains(canonicalId) && sameChat(source)) {
+            && replies.contains(canonicalId) && (sameChat(source) || forwardedReplies.contains(canonicalId))) {
             replySources.insert(canonicalId, source);
         }
     };
@@ -257,10 +269,8 @@ QVector<Message> CloudBackend::decodeMessages(const QJsonObject &data, bool sort
             entry.attachments.append(file.name);
         entry.unread = unread;
         entry.authorAvatarUrl = avatarUrlFromPortal(authorPictures.value(authorId));
-        const auto forward = message.value(QStringLiteral("forward")).toObject();
-        const auto originalAuthor = field(forward, {"userId"});
-        const auto originalMessage = field(forward, {"id"});
-        entry.forwarded = (!originalMessage.isEmpty() && originalMessage != QLatin1String("0")) || positiveId(originalAuthor) > 0;
+        const auto originalAuthor = field(message.value(QStringLiteral("forward")).toObject(), {"userId"});
+        entry.forwarded = forwardedMessage(message);
         if (entry.forwarded)
             entry.forwardedAuthor = authors.value(originalAuthor);
         entry.replyId = replyMessageId(message);
