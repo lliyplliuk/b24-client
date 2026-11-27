@@ -109,8 +109,8 @@ QImage readMessagePhoto(const QString &path)
 } // namespace
 
 MessageFiles::MessageFiles(Backend *backend, ChatVideoPreviews::Changed changed,
-                           ChatVideoPreviews::ShowError videoError, DownloadStatus downloadStatus)
-    : m_backend(backend), m_downloadStatus(std::move(downloadStatus)),
+                           ChatVideoPreviews::ShowError videoError, DownloadStatus downloadStatus, bool readOnly)
+    : m_voiceChanged(changed), m_backend(backend), m_readOnly(readOnly), m_downloadStatus(std::move(downloadStatus)),
       m_chatVideoPreviews(backend, changed, std::move(videoError))
 {
     m_chatPhotoDecodePool.setMaxThreadCount(1);
@@ -120,9 +120,28 @@ MessageFiles::MessageFiles(Backend *backend, ChatVideoPreviews::Changed changed,
         m_messageDownloadUrl.clear();
         m_messageDownloadPath.clear();
         auto parent = std::exchange(m_messageDownloadParent, {});
+        if (m_voiceDownload) {
+            finishVoiceDownload(parent, path);
+            return;
+        }
         const auto notice = ui::plainTooltip(QStringLiteral("Файл сохранён: %1").arg(QFileInfo(path).fileName()));
         m_downloadStatus(parent, notice, false);
         ui::offerToOpenSavedFile(parent, path);
+    });
+    const auto clearVoice = [this] {
+        if (m_voiceDownload) {
+            m_messageDownloadUrl.clear();
+            m_messageDownloadPath.clear();
+            m_messageDownloadParent.clear();
+            m_voiceVisible = {};
+            m_voiceDownload.reset();
+        }
+        m_playingVoice.reset();
+    };
+    connect(m_backend, &Backend::accountScopeChanged, this, clearVoice);
+    connect(m_backend, &Backend::messageLinkPreviewAccessChanged, this, [clearVoice](bool available) {
+        if (!available)
+            clearVoice();
     });
     connect(m_backend, &Backend::messageImageLoaded, this, [this, changed](const QUrl &url, const QByteArray &bytes) {
         if (!m_chatImagePreviews.complete(url, bytes))
@@ -143,25 +162,39 @@ void MessageFiles::downloadFailed(const QString &reason)
         return;
     m_messageDownloadUrl.clear();
     m_messageDownloadPath.clear();
+    const bool voice = bool(m_voiceDownload);
+    m_voiceDownload.reset();
+    if (voice)
+        m_voiceChanged(true);
+    m_voiceVisible = {};
     m_downloadStatus(std::exchange(m_messageDownloadParent, {}), reason, false);
 }
 
 void MessageFiles::bindMessageFiles(QListWidget *list)
 {
     auto *delegate = static_cast<workspace::RowPainter *>(list->itemDelegate());
+    bindPolls(list);
     delegate->setMessagePreviewSource([this](const QUrl &url) { return m_chatImagePreviews.photo(url); });
     delegate->setVideoPreviewSource([this](const MessageFile &file) { return m_chatVideoPreviews.poster(file); });
     delegate->setPreviewPendingSource([this](const MessageFile &file) {
+        if (file.isVoice)
+            return m_voiceDownload && file.downloadUrl == m_messageDownloadUrl;
         if (file.isVideo)
             return m_chatVideoPreviews.posterPending(file);
         return m_chatImagePreviews.pending(m_chatImagePreviews.requestUrl(file.previewUrl, file.originalPreviewUrl));
     });
     delegate->setMessageVideoHandler([this, list](const QModelIndex &index, const MessageFile &file) {
-        playMessageVideo(file, list->window(), [list = QPointer<QListWidget>(list),
-                         current = QPersistentModelIndex(index), file] {
-            return list && list->isVisible() && current.isValid()
-                && workspace::RowPainter::hasOriginal(current, file);
-        });
+        auto visible = [list = QPointer<QListWidget>(list), current = QPersistentModelIndex(index),
+                        id = index.data(workspace::ReceiptMessageId).toString(), file] {
+            if (!list || !list->isVisible())
+                return false;
+            const auto row = current.isValid() ? current : messageIndex(list->model(), id);
+            return row.isValid() && workspace::RowPainter::hasOriginal(row, file);
+        };
+        if (file.isVoice)
+            playMessageVoice(file, list->window(), std::move(visible));
+        else
+            playMessageVideo(file, list->window(), std::move(visible));
     });
     delegate->setMessagePhotoHandler([this, list](const MessageFile &file) {
         QVector<MessageFile> loaded;
@@ -222,7 +255,7 @@ void MessageFiles::bindMessageFiles(QListWidget *list)
         const auto index = list->model()->index(list->row(item), 0);
         const auto photos = delegate->photoOriginals(index);
         files.erase(std::remove_if(files.begin(), files.end(), [&photos](const MessageFile &file) {
-            return file.isVideo || file.downloadUrl.isEmpty() || std::any_of(photos.cbegin(), photos.cend(), [&file](const auto &photo) {
+            return file.isVoice || file.isVideo || file.downloadUrl.isEmpty() || std::any_of(photos.cbegin(), photos.cend(), [&file](const auto &photo) {
                 return photo.downloadUrl == file.downloadUrl;
             });
         }), files.end());
@@ -234,7 +267,7 @@ void MessageFiles::bindMessageFiles(QListWidget *list)
             for (const auto &file : files)
                 connect(menu->addAction(file.name), &QAction::triggered, list, [open, file] { open(file); });
             menu->popup(list->viewport()->mapToGlobal(list->visualItemRect(item).center()));
-        } else if (!photos.isEmpty()) {
+        } else {
             delegate->activateMedia(index);
         }
     });

@@ -6,6 +6,7 @@
 #include <QMenu>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <utility>
 
 namespace bx::ui {
 
@@ -177,13 +178,26 @@ void HistoryList::showHistory(const QString &scope, QLabel *state, const QVector
     for (const auto &entry : latest)
         last = qMax(last, entry.id.toLongLong());
     const bool advancing = last > m_latestLast;
+    QHash<QString, MessagePoll> existingPolls;
+    for (const auto &entry : std::as_const(m_history)) {
+        if (entry.poll && !entry.poll->needsDetails)
+            existingPolls.insert(entry.id, *entry.poll);
+    }
     m_history.erase(std::remove_if(m_history.begin(), m_history.end(), [this, first, advancing](const Message &entry) {
         const auto id = entry.id.toLongLong();
         return first <= 0 || id >= first || id <= 0 || (!advancing && id >= m_latestFirst) || historyRemoved(id);
     }), m_history.end());
     for (const auto &entry : latest) {
-        if (!historyRemoved(entry.id.toLongLong()))
-            m_history.append(entry);
+        if (historyRemoved(entry.id.toLongLong()))
+            continue;
+        m_history.append(entry);
+        auto &poll = m_history.last().poll;
+        const auto previous = existingPolls.constFind(entry.id);
+        if (poll && poll->needsDetails && previous != existingPolls.cend()) {
+            // Show the last confirmed tally while refreshing a partial IM snapshot.
+            poll = *previous;
+            poll->needsDetails = true;
+        }
     }
     m_latestFirst = first;
     m_latestLast = last;
@@ -313,6 +327,16 @@ void HistoryList::confirmMessageReaction(const QString &id, const QString &code,
         entry->setData(workspace::OwnMessageReactions, own);
         refreshRowSizes();
         break;
+    }
+}
+
+void HistoryList::rememberMessagePoll(const QString &id, const MessagePoll &poll)
+{
+    for (auto &message : m_history) {
+        if (message.id == id && message.poll) {
+            message.poll = poll;
+            return;
+        }
     }
 }
 

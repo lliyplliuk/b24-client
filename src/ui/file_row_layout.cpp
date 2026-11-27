@@ -1,3 +1,4 @@
+#include "ui/special_message_painter.h"
 #include "ui/row_painter.h"
 #include "ui/chat_image_previews.h"
 
@@ -60,7 +61,7 @@ QVector<MessageFile> RowPainter::files(const QModelIndex &index, int role)
 
 bool RowPainter::isMediaFile(const MessageFile &file)
 {
-    return file.isImage || file.isVideo || !file.previewUrl.isEmpty() || !file.originalPreviewUrl.isEmpty();
+    return !file.isVoice && (file.isImage || file.isVideo || !file.previewUrl.isEmpty() || !file.originalPreviewUrl.isEmpty());
 }
 
 RowPainter::QuoteAttachments RowPainter::replyAttachments(const QModelIndex &index) const
@@ -106,6 +107,12 @@ std::optional<RowPainter::FileTarget> RowPainter::fileAt(const QModelIndex &inde
 
 RowPainter::FileGeometry RowPainter::fileGeometry(const QRect &card, const MessageFile &file) const
 {
+    if (file.isSticker || file.isVideoNote) {
+        const auto size = ui::chatPreviewDisplaySize(QSize(1, 1), card.width());
+        return {QRect(card.topLeft(), size), {}};
+    }
+    if (file.isVoice)
+        return {{}, card};
     const auto *photo = filePreview(file);
     if (!photo)
         return {{}, card};
@@ -134,7 +141,7 @@ bool RowPainter::matchesOriginal(const QVector<MessageFile> &entries, const Mess
 
 QRect RowPainter::photoMenuRect(const QRect &thumbnail, const MessageFile &file) const
 {
-    if (thumbnail.width() < 32 || !m_messagePhotoMenu || (!downloadable(file) && !filePreview(file)))
+    if (file.isSticker || thumbnail.width() < 32 || !m_messagePhotoMenu || (!downloadable(file) && !filePreview(file)))
         return {};
     return QRect(thumbnail.right() - 28, thumbnail.top() + 5, 24, 24);
 }
@@ -144,6 +151,7 @@ QRect RowPainter::firstFileRect(const QRect &row, const QModelIndex &index, Atta
     const auto bubble = messageBubble(row, index);
     const int top = section == AttachmentSection::Media
         ? bubble.top() + messageBodyTop + messageHeader(index) + messageContext(index)
+            + SpecialMessagePainter::height(index, bubble.width() - 20)
         : messageContentRect(row, index).bottom() + 3;
     return QRect(bubble.left() + 10, top, qMax(1, bubble.width() - 20), fileControlHeight);
 }

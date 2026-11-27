@@ -55,6 +55,8 @@ private slots:
             {K::MessageContext, "message-context:", 2, P::Required},
             {K::MessageEdit, "message-edit:", 2, P::Required},
             {K::MessageFileDownload, "message-file-download", 0, P::Required},
+            {K::MessagePoll, "message-poll:", 1, P::Optional},
+            {K::MessageVote, "message-vote:", 1, P::Required},
             {K::MessageReaction, "message-reaction:", 3, P::Required},
             {K::MessageViewers, "message-viewers:", 1, P::Optional},
             {K::NotificationBatch, "notification-batch:", 2, P::Required},

@@ -1,3 +1,4 @@
+#include "ui/special_message_painter.h"
 #include "ui/row_painter.h"
 #include "ui/row_paint_primitives.h"
 
@@ -61,6 +62,8 @@ int RowPainter::messageBubbleWidth(int outerWidth, const QModelIndex &index) con
     const int contentLimit = detail.isEmpty() && reply.isEmpty() ? qMin(available, compactMessageCap) : available;
     int result = qMax(bubbleWidth(contentLimit, detail, headingWidth, index.data(MarkupBlock).toBool()),
                       qMin(available, minimumReactionWidth(index)));
+    if (SpecialMessagePainter::hasCard(index))
+        result = qMax(result, qMin(linkCardMinimum, available));
     if (mediaQuote)
         result = qMax(result, qMin(available, 285));
     for (const auto &card : linkPreviews(index))
@@ -205,6 +208,7 @@ QRect RowPainter::messageContentRect(const QRect &row, const QModelIndex &index)
     const auto entries = files(index, MessageFiles);
     const auto width = bubble.width() - 20;
     return bubble.adjusted(12, messageBodyTop + messageHeader(index) + messageContext(index)
+                              + SpecialMessagePainter::height(index, width)
                               + fileHeight(entries, width, AttachmentSection::Media),
                           -12, -messageBodyBottom - messageTime(index)
                               - fileHeight(entries, width, AttachmentSection::Documents) - linkPreviewHeight(index));

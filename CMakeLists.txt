@@ -28,10 +28,12 @@ add_library(bxcore STATIC
     src/core/origin_guard.cpp
     src/core/demo_backend.h
     src/core/demo_backend.cpp
+    src/core/demo_backend_media.cpp
     src/cloud/cloud_backend.h
     src/cloud/portal_http.h
     src/cloud/portal_http.cpp
     src/cloud/cloud_rows.cpp
+    src/cloud/cloud_rows_rich.cpp
     src/cloud/task_card_fields.cpp
     src/cloud/tasks_service.cpp
     src/cloud/tasks_service_create.cpp
@@ -69,9 +71,12 @@ add_library(bxcore STATIC
     src/cloud/chats_service_history.cpp
     src/cloud/chats_service_search.cpp
     src/cloud/chats_service_actions.cpp
+    src/cloud/chats_service_polls.cpp
     src/cloud/cloud_portal_status.cpp
     src/cloud/cloud_worktime.cpp
 )
+qt_add_resources(bxcore "demo_media" PREFIX "/demo" BASE assets
+    FILES assets/demo/voice.ogg assets/demo/clip.mp4 assets/icons/128.png)
 target_include_directories(bxcore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(bxcore PUBLIC Qt6::Core Qt6::Network Qt6::WebSockets)
 if(WIN32)
@@ -109,6 +114,7 @@ add_library(bxwidgets STATIC
     src/ui/card_row_painter.cpp
     src/ui/directory_row_painter.cpp
     src/ui/file_preview_painter.cpp
+    src/ui/special_message_painter.cpp
     src/ui/file_row_layout.cpp
     src/ui/link_preview_painter.cpp
     src/ui/message_row_layout.cpp
@@ -184,6 +190,8 @@ add_library(bxwidgets STATIC
     src/ui/history_surface.h
     src/ui/history_surface.cpp
     src/ui/message_files.cpp
+    src/ui/message_files_voice.cpp
+    src/ui/message_files_polls.cpp
     src/ui/workspace_message_viewers.cpp
     src/ui/workspace_message_previews.cpp
     src/ui/chat_video_previews.cpp

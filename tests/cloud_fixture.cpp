@@ -311,6 +311,11 @@ void CloudFixture::respond(QTcpSocket *socket, QByteArray &buffer)
 
 QByteArray CloudFixture::reply(const Request &request) const
 {
+    const auto pollGet = request.url.path() == QLatin1String("/rest/vote.AttachedVote.get.json");
+    if (pollGet || request.url.path() == QLatin1String("/rest/vote.AttachedVote.vote.json")) {
+        return QByteArray(R"({"result":{"attach":{"entityId":701,"canVote":)") + (pollGet ? "true" : "false")
+            + R"(,"QUESTIONS":{"12":{"ID":"12","QUESTION":"Which day?","ANSWERS":{"34":{"ID":"34","MESSAGE":"Monday","COUNTER":1}}}}}}})";
+    }
     if (request.url.path() == QLatin1String("/rest/tasks.task.history.list.json")) {
         if (request.field(QStringLiteral("taskId")) == QLatin1String("43"))
             return R"({"result":{"list":[]}})";

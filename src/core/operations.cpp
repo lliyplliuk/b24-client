@@ -57,6 +57,8 @@ constexpr OperationSpec operations[] = {
     {OperationKind::MessageContext, QLatin1String("message-context:"), 2, RequestPolicy::Required},
     {OperationKind::MessageEdit, QLatin1String("message-edit:"), 2, RequestPolicy::Required},
     {OperationKind::MessageFileDownload, QLatin1String("message-file-download"), 0, RequestPolicy::Required},
+    {OperationKind::MessagePoll, QLatin1String("message-poll:"), 1, RequestPolicy::Optional},
+    {OperationKind::MessageVote, QLatin1String("message-vote:"), 1, RequestPolicy::Required},
     {OperationKind::MessageReaction, QLatin1String("message-reaction:"), 3, RequestPolicy::Required},
     {OperationKind::MessageViewers, QLatin1String("message-viewers:"), 1, RequestPolicy::Optional},
     {OperationKind::NotificationBatch, QLatin1String("notification-batch:"), 2, RequestPolicy::Required},

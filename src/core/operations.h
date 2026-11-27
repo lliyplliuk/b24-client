@@ -43,6 +43,8 @@ enum class OperationKind {
     MessageContext,
     MessageEdit,
     MessageFileDownload,
+    MessagePoll,
+    MessageVote,
     MessageReaction,
     MessageViewers,
     NotificationBatch,

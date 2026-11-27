@@ -197,8 +197,11 @@ QUrl CloudBackend::messageImageUrlFromPortal(const QString &value, const QString
     if (!supplied.isValid())
         return {};
     const auto url = OriginGuard(m_session.origin).resolve(QStringLiteral("/")).resolved(supplied);
+    static const QRegularExpression vendorSticker(QStringLiteral(
+        "^/bitrix/images/im/stickers/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+\\.(png|webp|gif|jpg|jpeg)$"));
     if (!rasterAddressAllowed(url, m_session.origin, m_allowLoopback)
-        || (!staticRasterPathAllowed(url) && !diskImagePathAllowed(url, fileId, previewField)))
+        || (!staticRasterPathAllowed(url) && !diskImagePathAllowed(url, fileId, previewField)
+            && !(OriginGuard(m_session.origin).isSameOrigin(url) && vendorSticker.match(url.path()).hasMatch())))
         return {};
     return registerRasterAsset(url, m_messageImageAssets, registration);
 }

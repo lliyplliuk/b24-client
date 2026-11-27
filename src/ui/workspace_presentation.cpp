@@ -1,3 +1,4 @@
+#include "ui/special_message_painter.h"
 #include "ui/workspace_presentation.h"
 #include "ui/chat_widgets.h"
 
@@ -210,7 +211,18 @@ void presentMessages(QListWidget *list, QLabel *state, const QVector<Message> &m
                                               message.id.isEmpty() ? QString::number(i + 1) : message.id);
         if (!title.isEmpty())
             item->setData(workspace::AvatarUrl, message.authorAvatarUrl);
+        using Special = workspace::SpecialMessagePainter;
         QStringList context;
+        if (!message.stickerUrl.isEmpty()) {
+            item->setData(Special::StickerUrl, message.stickerUrl);
+            context.append(QStringLiteral("Стикер"));
+        }
+        if (message.unsupportedContent) {
+            item->setData(Special::Unsupported, true);
+            context.append(Special::unsupportedCaption());
+        }
+        if (!message.browserUrl.isEmpty())
+            item->setData(Special::BrowserUrl, message.browserUrl);
         item->setData(workspace::MessageFiles, QVariant::fromValue(message.files));
         if (message.forwarded) {
             const auto origin = workspace::markupPlainText(message.forwardedAuthor.left(512)).simplified();
@@ -255,7 +267,7 @@ void presentMessages(QListWidget *list, QLabel *state, const QVector<Message> &m
         auto files = attachmentNames(message.attachments);
         for (const auto &file : message.files) {
             files.removeAll(attachmentNames({file.name}).value(0));
-            context.append(file.name);
+            context.append(file.isVoice ? Special::voiceCaption(file) : file.name);
         }
         const auto fileText = files.isEmpty() ? QString() : QStringLiteral("Вложения: %1").arg(files.join(QStringLiteral(", ")));
         if (!fileText.isEmpty()) {
@@ -298,9 +310,15 @@ void presentMessages(QListWidget *list, QLabel *state, const QVector<Message> &m
         context.append(clockLabel(message.createdAt, true));
         if (message.outgoing && message.seenByOthers)
             context.append(QStringLiteral("Просмотрено"));
-        context.append(plain);
         context.removeAll(QString());
-        item->setData(Qt::AccessibleTextRole, context.join(QStringLiteral(". ")));
+        if (message.poll) {
+            item->setData(Special::BaseAccessibleText, context.join(QStringLiteral(". ")));
+            Special::updatePoll(item, *message.poll);
+        } else {
+            if (!plain.isEmpty())
+                context.append(plain);
+            item->setData(Qt::AccessibleTextRole, context.join(QStringLiteral(". ")));
+        }
         item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
     }
     state->hide();

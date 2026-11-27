@@ -1,3 +1,4 @@
+#include "ui/special_message_painter.h"
 #include "ui/row_painter.h"
 #include "ui/row_paint_primitives.h"
 #include "ui/message_markup.h"
@@ -145,7 +146,7 @@ bool RowPainter::activateMedia(const QModelIndex &index)
     if (m_style != Row::Message && m_style != Row::TaskContent)
         return false;
     for (const auto &file : files(index, MessageFiles)) {
-        if (file.isVideo && m_messageVideo && downloadable(file)) {
+        if ((file.isVideo || file.isVoice) && m_messageVideo && downloadable(file)) {
             m_messageVideo(index, file);
             return true;
         }
@@ -209,6 +210,8 @@ std::function<void()> RowPainter::rowActionAt(const QModelIndex &index, const QR
             return [this, index, target = notice.primaryTarget] { m_noticeAction(index, target); };
         return linkActionAt(index, row, point);
     }
+    if (auto action = SpecialMessagePainter{*this}.actionAt(index, row, point))
+        return action;
     const auto receipt = viewersReceipt(index, row);
     if (receipt.contains(point))
         return [this, id = index.data(ReceiptMessageId).toString(), receipt] {
@@ -225,6 +228,8 @@ std::function<void()> RowPainter::rowActionAt(const QModelIndex &index, const QR
     if (m_messageDownload || m_messagePhoto || m_messagePhotoMenu || m_messageVideo) {
         if (const auto target = fileAt(index, row, point)) {
             const auto &[file, geometry] = *target;
+            if (file.isVoice && m_messageVideo && geometry.control.contains(point) && downloadable(file))
+                return [this, index, file = file] { m_messageVideo(index, file); };
             const auto menu = photoMenuRect(geometry.thumbnail, file);
             if (menu.contains(point)) {
                 const QRect anchor(m_view->viewport()->mapToGlobal(menu.topLeft()), menu.size());

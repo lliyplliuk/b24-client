@@ -1,3 +1,4 @@
+#include "ui/special_message_painter.h"
 #include "ui/message_row_painter.h"
 #include "ui/row_paint_primitives.h"
 #include "ui/link_preview_painter.h"
@@ -14,9 +15,9 @@ QSize MessageRowPainter::sizeHint(int width, const QModelIndex &index) const
     const int bubbleWidth = rows.messageBubbleWidth(width, index);
     const int bodyWidth = index.data(Id).toString().isEmpty() ? width - 16 : bubbleWidth - 24;
     const auto entries = rows.files(index, MessageFiles);
-    const int textHeight = detail.isEmpty() && !entries.isEmpty() ? 0 : rows.bodyHeight(index, detail, bodyWidth);
+    const int textHeight = detail.isEmpty() && (!entries.isEmpty() || SpecialMessagePainter::hasCard(index)) ? 0 : rows.bodyHeight(index, detail, bodyWidth);
     return QSize(0, RowPainter::messageRowTop + RowPainter::messageRowBottom + RowPainter::messageBodyTop + RowPainter::messageBodyBottom
-                     + textHeight + rows.messageHeader(index) +
+                     + SpecialMessagePainter::height(index, bubbleWidth - 20) + textHeight + rows.messageHeader(index) +
                      rows.messageContext(index) + rows.fileHeight(entries, bubbleWidth - 20, RowPainter::AttachmentSection::Media)
                      + rows.fileHeight(entries, bubbleWidth - 20, RowPainter::AttachmentSection::Documents) +
                      rows.linkPreviewHeight(index) +
@@ -59,7 +60,7 @@ void MessageRowPainter::paintMessage(QPainter &p, const QStyleOptionViewItem &op
     }
     const auto outline = option.state & QStyle::State_Selected ? Accent
         : system ? QColor("#bfcec5") : outgoing ? QColor("#9fc6b3") : QColor("#c2d2c7");
-    if (rows.m_style != Row::TaskContent)
+    if (rows.m_style != Row::TaskContent && index.data(SpecialMessagePainter::StickerUrl).toUrl().isEmpty())
         fill(p, bubble, system ? QColor("#e2ebe6") : outgoing ? QColor("#c8e7d8") : Surface,
              itemOutline(option, outline), system ? 7 : 12);
     if (!title.isEmpty())
@@ -86,8 +87,9 @@ void MessageRowPainter::paintMessage(QPainter &p, const QStyleOptionViewItem &op
     if (!index.data(ReplyByline).toString().isEmpty())
         attachments.paintQuote(p, rows.replyHeaderRect(r, index), index, outgoing);
     const auto entries = rows.files(index, MessageFiles);
+    SpecialMessagePainter{rows}.paint(p, index, r);
     attachments.paintFiles(p, rows.firstFileRect(r, index, Section::Media), entries, Section::Media);
-    if (!detail.isEmpty() || entries.isEmpty())
+    if (!detail.isEmpty() || (entries.isEmpty() && !SpecialMessagePainter::hasCard(index)))
         rows.body(p, rows.messageContentRect(r, index), index, detail, Ink);
     attachments.paintFiles(p, rows.firstFileRect(r, index, Section::Documents), entries, Section::Documents);
     if (rows.m_linkPreview)

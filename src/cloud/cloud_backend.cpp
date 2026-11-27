@@ -54,6 +54,8 @@ CloudBackend::CloudBackend(Session session, bool allowLoopback, QObject *parent)
     connect(&m_chats, &ChatsService::incomingNoticeEvent, &m_notices, &NotificationsService::handleIncomingNoticePull);
     connect(&m_chats, &ChatsService::chatMessagesSeen, this, &Backend::chatMessagesSeen);
     connect(&m_chats, &ChatsService::chatTypingChanged, this, &Backend::chatTypingChanged);
+    connect(&m_chats, &ChatsService::messagePollUnavailable, this, &Backend::messagePollUnavailable);
+    connect(&m_chats, &ChatsService::messagePollUpdated, this, &Backend::messagePollUpdated);
     connect(&m_chats, &ChatsService::chatActionSucceeded, this, &Backend::chatActionSucceeded);
     connect(&m_chats, &ChatsService::chatHistoryRemoved, this, &Backend::chatHistoryRemoved);
     connect(&m_chats, &ChatsService::chatMessagesLoaded, this, &Backend::chatMessagesLoaded);

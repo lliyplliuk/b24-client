@@ -57,6 +57,7 @@ void ChatsService::reset()
 {
     m_personalChatStatuses.clear();
     m_recentPullsAwaitingIdentity.clear();
+    m_supersededPollReads.clear();
     m_pinnedDialog.clear();
     ++m_pinnedGeneration;
     m_havePinnedSnapshot = false;

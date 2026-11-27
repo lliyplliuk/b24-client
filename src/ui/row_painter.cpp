@@ -117,8 +117,11 @@ bool RowPainter::layoutFiles(const QVector<MessageFile> &entries, const QRect &a
             continue;
         }
         qsizetype end = i + 1;
-        while (media && end < entries.size() && isMediaFile(entries.at(end)))
-            ++end;
+        if (media && !file.isSticker && !file.isVideoNote) {
+            while (end < entries.size() && isMediaFile(entries.at(end))
+                   && !entries.at(end).isSticker && !entries.at(end).isVideoNote)
+                ++end;
+        }
         if (end == i + 1) {
             const auto geometry = fileGeometry(QRect(area.left(), y, area.width(), fileControlHeight), file);
             if (visit(file, geometry))
@@ -162,6 +165,11 @@ void RowPainter::setLinkAvatarSource(std::function<const QPixmap *(const QUrl &)
 void RowPainter::setMessagePhotoHandler(std::function<void(const MessageFile &)> handler)
 {
     m_messagePhoto = std::move(handler);
+}
+
+void RowPainter::setPollVoteHandler(PollVote handler)
+{
+    m_pollVote = std::move(handler);
 }
 
 void RowPainter::setMessageVideoHandler(std::function<void(const QModelIndex &, const MessageFile &)> handler)

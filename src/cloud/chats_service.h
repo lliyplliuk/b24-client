@@ -83,6 +83,8 @@ public:
     void requestChatMessages(const QString &dialogId);
     void requestTaskMessages(const QString &taskId);
     void changeChatMember(const QString &dialog, const QString &user, bool add);
+    void requestMessagePoll(const QString &messageId);
+    void voteInMessage(const QString &messageId, const QString &questionId, const QString &answerId);
     void changeMessage(const QString &dialog, const QString &id, MessageAction action, const QString &value = {});
     void createGroupChat(const QString &title, const QStringList &members);
     void forwardMessage(const QString &source, const QString &id, const QString &target);
@@ -113,6 +115,8 @@ signals:
     void incomingNoticeEvent(const QString &command, const QString &dialog, const QString &chatId, const QJsonObject &params, const QJsonObject &extra, const QString &mid);
     void chatMessagesSeen(const QString &dialogId, const QStringList &messageIds);
     void chatTypingChanged(const QString &dialogId, const QString &userId, int durationMs);
+    void messagePollUnavailable(const QString &messageId);
+    void messagePollUpdated(const QString &messageId, const MessagePoll &poll);
     void chatActionSucceeded(const QString &dialogId, const QString &message);
     void chatHistoryRemoved(const QString &dialogId, const QStringList &messageIds, qint64 through = 0);
     void chatMessagesLoaded(const QString &chatId, const QVector<Message> &messages);
@@ -145,6 +149,8 @@ private:
     void rememberUnreadHistoryRows(const QString &dialog, qint64 chatId, const QJsonArray &rows, quint64 revision);
     void reconcileHistoryUnread(const QString &dialog, const QJsonObject &chat, const QJsonArray &messages,
                                 qint64 expectedChatId, quint64 revision);
+    void fetchPoll(const QString &messageId, const QString &questionId, const QString &answerId);
+    QSet<QString> m_supersededPollReads;
     using Fields = PortalHttp::Fields;
     CloudServiceContext &m_session;
     ChatActivityHost &m_activity;

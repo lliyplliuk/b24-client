@@ -80,6 +80,16 @@ void CloudBackend::notifyChatTyping(const QString &dialog)
     m_chats.notifyChatTyping(dialog);
 }
 
+void CloudBackend::requestMessagePoll(const QString &messageId)
+{
+    m_chats.requestMessagePoll(messageId);
+}
+
+void CloudBackend::voteInMessage(const QString &messageId, const QString &questionId, const QString &answerId)
+{
+    m_chats.voteInMessage(messageId, questionId, answerId);
+}
+
 void CloudBackend::changeMessage(const QString &dialog, const QString &id, MessageAction action, const QString &value)
 {
     m_chats.changeMessage(dialog, id, action, value);

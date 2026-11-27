@@ -8,6 +8,7 @@
 #include "core/origin_guard.h"
 
 #include <QJsonArray>
+#include <QUrlQuery>
 #include <algorithm>
 
 namespace bx {
@@ -48,11 +49,11 @@ QJsonArray messageFileIds(const QJsonObject &message)
     if (ids.isEmpty())
         ids = message.value(QStringLiteral("fileIds")).toArray();
     if (ids.isEmpty()) {
-        const auto params = messageParams(message);
-        auto value = params.value(QStringLiteral("FILE_ID"));
+        auto value = cloud_rows::oneOf(messageParams(message), {"FILE_ID", "fileId", "file_id"});
         if (value.isUndefined())
-            value = params.value(QStringLiteral("fileId"));
-        ids = value.isArray() ? value.toArray() : QJsonArray{value};
+            value = cloud_rows::oneOf(message, {"FILE_ID", "fileId", "file_id"});
+        if (!value.isUndefined())
+            ids = value.isArray() ? value.toArray() : QJsonArray{value};
     }
     return ids;
 }
@@ -229,6 +230,29 @@ QVector<Message> CloudBackend::decodeMessages(const QJsonObject &data, bool sort
         entry.system = system;
         entry.reactions = reactions.value(QString::number(numericId));
         entry.files = filesFor(message);
+        if (!deletedMessage(message)) {
+            const auto sticker = cloud_rows::decodeRichContent(entry, message, messageParams(message),
+                                                              data.value(QStringLiteral("stickers")).toArray());
+            if (!sticker.isEmpty()) {
+                entry.stickerUrl = messageImageUrlFromPortal(sticker, {}, false);
+                if (!entry.stickerUrl.isEmpty()) {
+                    MessageFile image;
+                    image.isImage = true;
+                    image.isSticker = true;
+                    image.name = QStringLiteral("Стикер");
+                    image.previewUrl = entry.stickerUrl;
+                    entry.files.append(std::move(image));
+                    entry.unsupportedContent = false;
+                }
+            }
+            if (numericId > 0 && !dialog.isEmpty() && sameChat(message)) {
+                entry.browserUrl = OriginGuard(m_session.origin).resolve(QStringLiteral("/online/"));
+                QUrlQuery query;
+                query.addQueryItem(QStringLiteral("IM_DIALOG"), dialog);
+                query.addQueryItem(QStringLiteral("IM_MESSAGE"), id);
+                entry.browserUrl.setQuery(query);
+            }
+        }
         for (const auto &file : entry.files)
             entry.attachments.append(file.name);
         entry.unread = unread;
@@ -268,6 +292,9 @@ QVector<Message> CloudBackend::decodeMessages(const QJsonObject &data, bool sort
                 m_timeline.rememberReplyPreview(dialog, messageId,
                     {entry.author.left(512), entry.text.left(2000), entry.files});
         }
+        if (!deletedMessage(message) && !entry.system && !entry.forwarded && entry.replyId.isEmpty()
+            && entry.text.trimmed().isEmpty() && entry.files.isEmpty() && !entry.poll)
+            entry.unsupportedContent = true;
         messages.append(std::move(entry));
     }
     if (sortChronologically) {

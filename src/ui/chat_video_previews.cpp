@@ -91,7 +91,7 @@ ChatVideoPreviews::~ChatVideoPreviews()
 
 bool ChatVideoPreviews::authorized(const QUrl &url) const
 {
-    return OriginGuard(m_backend->portalOrigin()).isAllowed(url);
+    return OriginGuard(m_backend->messageMediaOrigin()).isAllowed(url);
 }
 
 void ChatVideoPreviews::request(const MessageFile &file)

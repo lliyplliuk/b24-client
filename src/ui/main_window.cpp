@@ -49,7 +49,7 @@ MainWindow::MainWindow(Backend *backend, bool readOnly, QWidget *parent, PublicL
     }, [this](QWidget *parent, const QString &status, bool loading) {
         m_tasks->showFileStatus(parent, status, loading);
         setStatus(status, loading);
-    });
+    }, readOnly);
     m_messagePreviews = std::make_unique<WorkspaceMessagePreviews>(backend, m_messageFiles.get(),
         std::move(publicLinkRequest), WorkspaceMessagePreviews::Workspace{
             [this] { return m_chatPanel->history(); }, [this] { return m_chatPanel->currentDialog(); },

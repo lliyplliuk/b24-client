@@ -3,6 +3,8 @@
 #include <QFileInfo>
 #include <QSignalSpy>
 #include <QTemporaryFile>
+#include <QTemporaryDir>
+#include <algorithm>
 #include <QTest>
 
 using namespace bx;
@@ -12,6 +14,8 @@ class TestDemoBackend : public QObject {
 private slots:
     void chatsLoaded();
     void messagesLoaded();
+    void showsAnIncomingPoll();
+    void servesDemoMediaOffline();
     void projectsAndBoard();
     void timelineShowsSameTasksAsBoard();
     void taskAndTaskMessages();
@@ -45,6 +49,67 @@ void TestDemoBackend::messagesLoaded() {
     QCOMPARE(messages.size(), 3);
     QVERIFY(!messages.first().id.isEmpty());
     QVERIFY(messages.at(1).outgoing);
+}
+
+void TestDemoBackend::showsAnIncomingPoll()
+{
+    DemoBackend backend;
+    QSignalSpy loaded(&backend, &Backend::chatMessagesLoaded);
+    backend.requestChatMessages(QStringLiteral("c-2"));
+    QTRY_COMPARE(loaded.size(), 1);
+    const auto messages = loaded.first().at(1).value<QVector<Message>>();
+    const auto entry = std::find_if(messages.cbegin(), messages.cend(), [](const Message &message) {
+        return !message.outgoing && message.poll && !message.poll->question.isEmpty()
+            && message.poll->options.size() > 1 && message.poll->anonymous.value_or(false);
+    });
+    QVERIFY(entry != messages.cend());
+    const auto &poll = *entry->poll;
+    QVERIFY(poll.canVote);
+    QSignalSpy voted(&backend, &Backend::messagePollUpdated);
+    backend.voteInMessage(entry->id, poll.questionId, poll.options.first().id);
+    QTRY_COMPARE(voted.size(), 1);
+    const auto result = voted.first().at(1).value<MessagePoll>();
+    QVERIFY(!result.canVote);
+    QVERIFY(result.voted);
+    QCOMPARE(result.options.first().votes, poll.options.first().votes + 1);
+    backend.requestChatMessages(QStringLiteral("c-2"));
+    QTRY_COMPARE(loaded.size(), 2);
+    const auto refreshed = loaded.last().at(1).value<QVector<Message>>();
+    const auto saved = std::find_if(refreshed.cbegin(), refreshed.cend(), [&](const Message &message) {
+        return message.id == entry->id;
+    });
+    QVERIFY(saved != refreshed.cend() && saved->poll);
+    QVERIFY(!saved->poll->canVote);
+}
+
+void TestDemoBackend::servesDemoMediaOffline()
+{
+    DemoBackend backend;
+    QSignalSpy loaded(&backend, &Backend::chatMessagesLoaded);
+    backend.requestChatMessages(QStringLiteral("c-2"));
+    QTRY_COMPARE(loaded.size(), 1);
+    const auto messages = loaded.first().at(1).value<QVector<Message>>();
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSignalSpy previews(&backend, &Backend::messageImageLoaded);
+    QSignalSpy audio(&backend, &Backend::messageFileDownloaded);
+    QSignalSpy video(&backend, &Backend::messageVideoDownloaded);
+    for (const auto &message : messages) {
+        for (const auto &file : message.files) {
+            if (file.isSticker)
+                backend.requestMessageImage(file.previewUrl);
+            if (file.isVoice)
+                backend.downloadMessageFile(file.downloadUrl, directory.filePath(file.name));
+            if (file.isVideo)
+                backend.downloadMessageVideo(file.downloadUrl, directory.filePath(file.name));
+        }
+    }
+    QCOMPARE(previews.size(), 1);
+    QVERIFY(previews.first().at(1).toByteArray().startsWith("\x89PNG"));
+    QCOMPARE(audio.size(), 1);
+    QCOMPARE(video.size(), 1);
+    for (const auto *received : {&audio, &video})
+        QVERIFY(QFileInfo(received->first().at(1).toString()).size() > 0);
 }
 
 void TestDemoBackend::projectsAndBoard() {

@@ -147,6 +147,7 @@ DemoBackend::DemoBackend(QObject *parent) : Backend(parent)
         {QStringLiteral("m-3"), QStringLiteral("Ирина Соколова"), QStringLiteral("Спасибо, жду."), ago(4), false, {}}};
     for (const auto &chat : m_chats)
         m_chatMessages.insert(chat.id, chatMessages);
+    addDemoRichMessages();
     const auto addTaskMessages = [this](const QString &id, const QString &first, const QString &second) {
         m_taskMessages.insert(id, {{id + QStringLiteral("-m1"), QStringLiteral("Ирина Соколова"), first, ago(50), false, {}},
                                    {id + QStringLiteral("-m2"), QStringLiteral("Вы"), second, ago(40), true, {}}});
@@ -213,6 +214,34 @@ void DemoBackend::createGroupChat(const QString &title, const QStringList &membe
 void DemoBackend::requestTaskChats()
 {
     emitLater([this] { emit taskChatsLoaded(latest(m_taskChats, tunables::kPageSizeChats)); });
+}
+
+void DemoBackend::voteInMessage(const QString &messageId, const QString &questionId, const QString &answerId)
+{
+    for (auto &history : m_chatMessages) {
+        for (auto &message : history) {
+            if (message.id != messageId || !message.poll)
+                continue;
+            auto &poll = *message.poll;
+            if (!poll.canVote || poll.questionId != questionId || answerId.isEmpty())
+                return;
+            const auto selected = std::find_if(poll.options.begin(), poll.options.end(), [&](const PollOption &option) {
+                return option.id == answerId;
+            });
+            if (selected == poll.options.end())
+                return;
+            ++selected->votes;
+            int total = 0;
+            for (const auto &option : poll.options)
+                total += option.votes;
+            for (auto &option : poll.options)
+                option.percent = total ? 100.0 * option.votes / total : 0;
+            poll.canVote = false;
+            poll.voted = true;
+            emit messagePollUpdated(messageId, poll);
+            return;
+        }
+    }
 }
 
 void DemoBackend::requestChatMessages(const QString &chatId)

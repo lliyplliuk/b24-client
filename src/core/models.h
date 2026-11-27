@@ -45,6 +45,10 @@ struct MessageFile {
     bool isImage = false;
     QUrl originalPreviewUrl{};
     bool isVideo = false;
+    bool isVoice = false;
+    bool isVideoNote = false;
+    bool isSticker = false;
+    int durationSeconds = -1;
 };
 
 enum class ChatAssetKind { Media, Files, Links };
@@ -67,6 +71,24 @@ struct MessageReaction {
     bool own = false;
 };
 
+struct PollOption {
+    QString text;
+    int votes = -1;
+    double percent = -1;
+    QString id{};
+};
+
+struct MessagePoll {
+    QString question;
+    QVector<PollOption> options;
+    std::optional<bool> anonymous{};
+    QString questionId{};
+    bool canVote = false;
+    bool needsDetails = true;
+    bool closed = false;
+    bool voted = false;
+};
+
 struct Message {
     QString id;
     QString author;
@@ -86,6 +108,10 @@ struct Message {
     bool system = false;
     QVector<MessageReaction> reactions{};
     bool seenByOthers = false;
+    QUrl stickerUrl{};
+    std::optional<MessagePoll> poll{};
+    bool unsupportedContent = false;
+    QUrl browserUrl{};
 };
 
 struct Project {

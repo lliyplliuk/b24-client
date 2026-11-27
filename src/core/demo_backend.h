@@ -20,10 +20,15 @@ public:
     void start() override;
     void stop() override;
 
+    QUrl messageMediaOrigin() const override;
+    void requestMessageImage(const QUrl &url) override;
+    void downloadMessageFile(const QUrl &url, const QString &path) override;
+    void downloadMessageVideo(const QUrl &url, const QString &path) override;
     void requestRecentChats() override;
     void requestTaskChats() override;
     void createGroupChat(const QString &title, const QStringList &members) override;
     void requestTaskChatBadges() override { requestTaskChats(); }
+    void voteInMessage(const QString &messageId, const QString &questionId, const QString &answerId) override;
     void requestChatMessages(const QString &chatId) override;
     void requestProjects() override;
     void requestProjectBoard(const QString &projectId) override;
@@ -57,6 +62,7 @@ public:
     void attachTaskFile(const QString &taskId, const QString &localPath) override;
 
 private:
+    void addDemoRichMessages();
     void uploadChatAttachment(const QString &scopeId, const QString &localPath, bool task, const QString &caption,
                               std::shared_ptr<QTemporaryDir> temporaryDirectory = {});
     void emitLater(const std::function<void()> &fn);

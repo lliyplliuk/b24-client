@@ -1,4 +1,5 @@
 #include "cloud_fixture.h"
+#include "cloud/cloud_rows.h"
 #include "core/tunables.h"
 #include "ui/reaction_catalog.h"
 
@@ -23,6 +24,8 @@ class TestCloudChats : public CloudTestCase {
     Q_OBJECT
 
 private slots:
+    void decodesRichMessageContent();
+    void routesComplexBallotsToBrowser();
     void refreshesTaskChatAfterProjectChange_data();
     void refreshesTaskChatAfterProjectChange();
     void loadsOlderHistoryWithScopedCursor();
@@ -61,6 +64,9 @@ private slots:
     void restoresReplyFromKeyedPhotoAndKeepsExactScope();
     void sendsOriginalReplyIdInBothChatScopes();
     void performsVerifiedMessageActions();
+    void readsAndVotesInAnAttachedPoll();
+    void hydratesPollsWhenTheRequestPoolIsBusy();
+    void accountSwitchReleasesDeferredPollRead();
     void refreshesConfirmedReactions();
     void decodesFullReactionCatalog();
     void createsPrivateGroupAndChangesMembers();
@@ -70,6 +76,116 @@ private slots:
     void loadsBoundedScopedMediaAndLinks();
     void sendsAndReceivesScopedTypingActivity();
 };
+
+void TestCloudChats::routesComplexBallotsToBrowser()
+{
+    // vote.AttachedVote.get returns radio (0) or checkbox (1) FIELD_TYPE values.
+    QJsonObject question{{"ID", "7"}, {"QUESTION", "Когда?"}, {"ANSWERS", QJsonArray{
+        QJsonObject{{"ID", "8"}, {"MESSAGE", "Сегодня"}, {"COUNTER", "2"}, {"PERCENT", 50}}}}};
+    const auto pollFor = [](QJsonArray questions) {
+        return cloud_rows::messagePoll(QJsonObject{{"QUESTIONS", questions}, {"canVote", true}});
+    };
+    for (const auto &type : QJsonArray{1, QStringLiteral("1")}) {
+        question.insert(QStringLiteral("FIELD_TYPE"), type);
+        const auto poll = pollFor({question});
+        QVERIFY(poll);
+        QVERIFY(!poll->canVote);
+        QCOMPARE(poll->options.first().votes, 2);
+    }
+    question.insert(QStringLiteral("FIELD_TYPE"), QStringLiteral("0"));
+    const auto single = pollFor({question});
+    QVERIFY(single && single->canVote);
+    const auto multiple = pollFor({question, QJsonObject{{"ID", "10"}, {"QUESTION", "Где?"},
+        {"ANSWERS", QJsonArray{QJsonObject{{"ID", "11"}, {"MESSAGE", "Дома"}, {"COUNTER", "3"}}}}}});
+    QVERIFY(multiple);
+    QVERIFY(!multiple->canVote);
+    QCOMPARE(multiple->options.size(), 2);
+    QVERIFY(multiple->options.at(0).text.contains(QStringLiteral("Когда?")));
+    QVERIFY(multiple->options.at(1).text.contains(QStringLiteral("Где?")));
+    QVERIFY(multiple->options.at(1).text.contains(QStringLiteral("Дома")));
+    QCOMPARE(multiple->options.at(1).votes, 3);
+}
+
+void TestCloudChats::decodesRichMessageContent()
+{
+    CloudFixture fixture;
+    fixture.recentHistoryFixture = R"({"chatId":86762,"messages":[
+        {"id":1,"params":{"FILE_ID":[41,42,43]}},
+        {"id":2,"params":{"stickerParams":{"id":1,"packId":3,"packType":"vendor"}}},
+        {"id":3,"params":{"COMPONENT_ID":"VoteMessage","COMPONENT_PARAMS":{"id":12,"data":{"QUESTIONS":{"7":{
+            "ID":"7","QUESTION":"Когда?","ANSWERS":{"8":{"ID":"8","MESSAGE":"Сегодня","COUNTER":"2","PERCENT":66.7}}
+        }},"ANONYMITY":1,"canVote":true}}}},
+        {"id":4,"params":{"ATTACH":[{"BLOCKS":[{"FUTURE":{}}]}]}},
+        {"id":5,"text":"plain","params":{"ATTACH":[]}},
+        {"id":6,"componentId":"VendorFutureWidget"},
+        {"id":7,"componentId":"StickerMessage","params":{"stickerParams":{"uri":"https://outside.invalid/x.png"}}},
+        {"id":8,"componentId":"FileMessage","FILE_ID":41},
+        {"id":9,"params":{"ATTACH":[{"BLOCKS":[{"POLL":{"question":"Выбор","options":["Да","Нет"]}}]}]}},
+        {"id":10,"params":{"COMPONENT_ID":"VoteMessage","COMPONENT_PARAMS":{"id":777}}},
+        {"id":11,"params":{"KEYBOARD":{"BUTTONS":[{}]}}},
+        {"id":12,"params":{"COMPONENT_PARAMS":{"unexpected":true}}},
+        {"id":13,"isDeleted":true},{"id":14,"replyId":5},{"id":15,"forward":{"id":5}},
+        {"id":16,"authorId":0},{"id":17,"text":"   "}
+    ],"files":[
+        {"id":41,"type":"audio","name":"voice.ogg","isVoiceNote":true,"duration":63,"urlDownload":"/disk/downloadFile/41"},
+        {"id":42,"type":"audio","name":"music.ogg"},
+        {"id":43,"name":"clip.mov","isVideoNote":true,"urlPreview":"/upload/clips/43.jpg"}
+    ],"stickers":[{"id":1,"packId":4,"packType":"vendor","uri":"/upload/wrong.png"},
+        {"id":1,"packId":3,"packType":"vendor","uri":"/bitrix/images/im/stickers/smile/1.png?v1"}]})";
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy history(&backend, &Backend::chatMessagesLoaded);
+    backend.start();
+    backend.requestChatMessages(QStringLiteral("chat86762"));
+    QTRY_VERIFY(!history.isEmpty());
+    QHash<QString, Message> decoded;
+    for (const auto &message : history.first().at(1).value<QVector<Message>>())
+        decoded.insert(message.id, message);
+    const auto files = decoded.value("1").files;
+    QCOMPARE(files.size(), 3);
+    QVERIFY(files.at(0).isVoice);
+    QCOMPARE(files.at(0).durationSeconds, 63);
+    QVERIFY(!files.at(1).isVoice);
+    QVERIFY(files.at(2).isVideo);
+    QVERIFY(files.at(2).isVideoNote);
+    QCOMPARE(files.at(2).previewUrl.path(), QStringLiteral("/upload/clips/43.jpg"));
+    const auto sticker = decoded.value("2");
+    QCOMPARE(sticker.stickerUrl.path(), QStringLiteral("/bitrix/images/im/stickers/smile/1.png"));
+    QVERIFY(!sticker.files.isEmpty());
+    QCOMPARE(sticker.files.first().previewUrl, sticker.stickerUrl);
+    const auto poll = decoded.value("3").poll;
+    QVERIFY(poll);
+    QCOMPARE(poll->question, QStringLiteral("Когда?"));
+    QCOMPARE(poll->questionId, QStringLiteral("7"));
+    QVERIFY(poll->anonymous.value_or(false));
+    QVERIFY(poll->canVote);
+    QCOMPARE(poll->options.size(), 1);
+    QCOMPARE(poll->options.first().id, QStringLiteral("8"));
+    QCOMPARE(poll->options.first().votes, 2);
+    QCOMPARE(poll->options.first().percent, 66.7);
+    QVERIFY(decoded.value("4").unsupportedContent);
+    QCOMPARE(decoded.value("4").browserUrl.path(), QStringLiteral("/online/"));
+    QCOMPARE(QUrlQuery(decoded.value("4").browserUrl).queryItemValue("IM_MESSAGE"), QStringLiteral("4"));
+    QVERIFY(!decoded.value("5").unsupportedContent);
+    QVERIFY(decoded.value("6").unsupportedContent);
+    QVERIFY(decoded.value("7").unsupportedContent);
+    QVERIFY(decoded.value("7").stickerUrl.isEmpty());
+    const auto fileMessage = decoded.value("8");
+    QCOMPARE(fileMessage.files.size(), 1);
+    QVERIFY(fileMessage.files.first().isVoice);
+    QVERIFY(!fileMessage.unsupportedContent);
+    const auto inlinePoll = decoded.value("9").poll;
+    QVERIFY(inlinePoll);
+    QCOMPARE(inlinePoll->options.size(), 2);
+    QVERIFY(!inlinePoll->canVote);
+    const auto barePoll = decoded.value("10").poll;
+    QVERIFY(barePoll);
+    QVERIFY(barePoll->needsDetails);
+    for (const auto &id : {"11", "12", "17"})
+        QVERIFY2(decoded.value(id).unsupportedContent, id);
+    for (const auto &id : {"13", "14", "15", "16"})
+        QVERIFY2(!decoded.value(id).unsupportedContent, id);
+}
 
 void TestCloudChats::loadsAuthoritativeUnreadCountsForBothChatSections()
 {
@@ -786,6 +902,78 @@ void TestCloudChats::sendsOriginalReplyIdInBothChatScopes()
     QTRY_COMPARE(sent.size(), 3);
     QCOMPARE(fixture.requestsFor(action).size(), 3);
     QVERIFY(fixture.requestsFor(action).last().field(QStringLiteral("fields[replyId]")).isEmpty());
+}
+
+void TestCloudChats::readsAndVotesInAnAttachedPoll()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    backend.setForeground(false);
+    backend.start();
+    QSignalSpy polls(&backend, &Backend::messagePollUpdated);
+    const QString message = QStringLiteral("701");
+    backend.requestMessagePoll(message);
+    QTRY_COMPARE(polls.size(), 1);
+    QCOMPARE(polls.first().at(0).toString(), message);
+    const auto poll = polls.first().at(1).value<MessagePoll>();
+    QCOMPARE(poll.questionId, QStringLiteral("12"));
+    QVERIFY(poll.canVote);
+
+    backend.voteInMessage(message, poll.questionId, QStringLiteral("34"));
+    backend.voteInMessage(message, poll.questionId, QStringLiteral("35"));
+    QTRY_COMPARE(polls.size(), 2);
+    const auto votes = fixture.requestsFor(QStringLiteral("/rest/vote.AttachedVote.vote.json"));
+    QCOMPARE(votes.size(), 1);
+    QCOMPARE(votes.first().field(QStringLiteral("entityId")), message);
+    QCOMPARE(votes.first().field(QStringLiteral("moduleId")), QStringLiteral("im"));
+    QCOMPARE(votes.first().field(QStringLiteral("entityType")), QStringLiteral("Bitrix\\Vote\\Attachment\\ImMessageConnector"));
+    QCOMPARE(votes.first().field(QStringLiteral("ballot[12][]")), QStringLiteral("34"));
+    QVERIFY(!polls.last().at(1).value<MessagePoll>().canVote);
+
+    QSignalSpy unavailable(&backend, &Backend::messagePollUnavailable);
+    backend.requestMessagePoll(QStringLiteral("702")); // The attachment belongs to message 701.
+    QTRY_COMPARE(unavailable.size(), 1);
+    QCOMPARE(unavailable.first().first().toString(), QStringLiteral("702"));
+    QCOMPARE(polls.size(), 2);
+}
+
+void TestCloudChats::hydratesPollsWhenTheRequestPoolIsBusy()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    backend.setForeground(false);
+    backend.start();
+    const auto count = PortalHttp::maxRequests + 1;
+    for (int i = 0; i < count; ++i)
+        backend.requestMessagePoll(QString::number(1000 + i));
+    QTRY_COMPARE(fixture.requestsFor(QStringLiteral("/rest/vote.AttachedVote.get.json")).size(), count);
+}
+
+void TestCloudChats::accountSwitchReleasesDeferredPollRead()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    backend.setForeground(false);
+    backend.start();
+    for (int i = 0; i < PortalHttp::maxRequests; ++i)
+        backend.requestMessagePoll(QString::number(1000 + i));
+    QVERIFY(CloudTestAccess::http(backend).atCapacity());
+    const auto id = QStringLiteral("701");
+    auto &http = CloudTestAccess::http(backend);
+    const auto oldReservation = http.scopedRequestKey(operationKey(OperationKind::MessagePoll, id),
+                                                       RequestPolicy::AccountScoped);
+    backend.requestMessagePoll(id);
+    QVERIFY(http.contains(oldReservation));
+
+    CloudTestAccess::resetAccount(backend);
+    QSignalSpy polls(&backend, &Backend::messagePollUpdated);
+    backend.requestMessagePoll(id);
+    QTRY_COMPARE(polls.size(), 1);
+    QCOMPARE(polls.first().first().toString(), id);
+    QTRY_VERIFY(!http.contains(oldReservation));
 }
 
 void TestCloudChats::performsVerifiedMessageActions()

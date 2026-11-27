@@ -41,6 +41,8 @@ public:
     void setLinkPreviewSource(std::function<MessageLinkPreview(const QModelIndex &, const QString &)> source);
     void setLinkAvatarSource(std::function<const QPixmap *(const QUrl &)> source);
     void setMessagePhotoHandler(std::function<void(const MessageFile &)> handler);
+    using PollVote = std::function<void(const QModelIndex &, const QString &, const QString &)>;
+    void setPollVoteHandler(PollVote handler);
     void setMessageVideoHandler(std::function<void(const QModelIndex &, const MessageFile &)> handler);
     void setMessagePhotoMenuHandler(std::function<void(const QModelIndex &, const MessageFile &, const QRect &)> handler);
     QVector<MessageFile> visibleVideos(const QModelIndex &index, const QRect &row, const QRect &visible) const;
@@ -92,12 +94,14 @@ public:
     bool activateMedia(const QModelIndex &index);
 
 private:
+    friend struct SpecialMessagePainter;
     friend struct NoticeRowPainter;
     friend struct MessageRowPainter;
     friend struct LinkPreviewPainter;
     friend struct FilePreviewPainter;
     QListWidget *m_view;
     Row m_style;
+    PollVote m_pollVote;
     std::function<void(const QModelIndex &, int)> m_noticeAction;
     std::function<void(const QModelIndex &)> m_noticeToggle;
     std::function<void(const QModelIndex &, const QPoint &)> m_noticeMenu;

@@ -356,7 +356,8 @@ MessageFile CloudBackend::decodeChatFile(const QString &id, const QJsonObject &f
         || cloud::isRasterImageMime(type.toLatin1())));
     const bool mp4Mime = mime == "video/mp4" || mime == "application/mp4" || mime == "video/x-m4v";
     const bool mp4Extension = extension == QLatin1String("mp4") || extension == QLatin1String("m4v");
-    const bool video = !photo && (mp4Mime || (mp4Extension && (mime.isEmpty() || mime == "application/octet-stream")
+    const bool videoNote = cloud_rows::notificationFlag(cloud_rows::oneOf(file, {"isVideoNote", "IS_VIDEO_NOTE"})).value_or(false);
+    const bool video = !photo && (videoNote || mp4Mime || (mp4Extension && (mime.isEmpty() || mime == "application/octet-stream")
         && (type.isEmpty() || type == QLatin1String("file") || type == QLatin1String("video")
             || type == QLatin1String("video/mp4"))));
     const auto download = field(file, {"urlDownload", "URL_DOWNLOAD"});
@@ -365,6 +366,15 @@ MessageFile CloudBackend::decodeChatFile(const QString &id, const QJsonObject &f
     MessageFile entry{id, name, exactSize, url};
     entry.isImage = photo;
     entry.isVideo = video;
+    entry.isVideoNote = video && videoNote;
+    entry.isVoice = !photo && !video
+        && cloud_rows::notificationFlag(cloud_rows::oneOf(file, {"isVoiceNote", "IS_VOICE_NOTE"})).value_or(false);
+    if (entry.isVoice) {
+        bool valid = false;
+        const auto seconds = field(file, {"duration", "DURATION"}).toInt(&valid);
+        if (valid && seconds >= 0)
+            entry.durationSeconds = seconds;
+    }
     if (photo || video) {
         const auto usesOriginal = [this, &download, &url](const QString &candidate) {
             return !candidate.isEmpty() && (candidate == download

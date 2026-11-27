@@ -38,6 +38,7 @@ public:
     void removeHistory(const QStringList &ids, qint64 through);
     void olderFailed(const QString &scope, const QString &before, const QString &reason);
     void confirmMessageReaction(const QString &id, const QString &code, bool present);
+    void rememberMessagePoll(const QString &id, const MessagePoll &poll);
     void confirmMessageEdit(const QString &id, const QString &text);
     void confirmRead(const QStringList &ids, qint64 readThrough);
     void setReplyActions(std::function<void(const ChatReply &)> reply, std::function<bool()> allowed,

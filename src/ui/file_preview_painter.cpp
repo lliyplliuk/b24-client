@@ -1,3 +1,4 @@
+#include "ui/special_message_painter.h"
 #include "ui/file_preview_painter.h"
 #include "ui/row_paint_primitives.h"
 #include "ui/attachment_icons.h"
@@ -33,7 +34,13 @@ void FilePreviewPainter::paintMediaFrame(QPainter &p, const QRect &frame, const 
 
 void FilePreviewPainter::paintMediaTile(QPainter &p, const QRect &thumbnail, const MessageFile &file) const
 {
-    paintMediaFrame(p, thumbnail, file);
+    p.save();
+    if (file.isVideoNote) {
+        QPainterPath circle;
+        circle.addEllipse(thumbnail);
+        p.setClipPath(circle, Qt::IntersectClip);
+    }
+    paintMediaFrame(p, thumbnail, file, file.isVideoNote);
     if (file.isVideo && rows.downloadable(file) && thumbnail.width() >= 40) {
         const auto center = thumbnail.center();
         p.save();
@@ -44,6 +51,7 @@ void FilePreviewPainter::paintMediaTile(QPainter &p, const QRect &thumbnail, con
         p.drawPolygon(QPolygon{center + QPoint(-4, -8), center + QPoint(9, 0), center + QPoint(-4, 8)});
         p.restore();
     }
+    p.restore();
     const auto menu = rows.photoMenuRect(thumbnail, file);
     if (!menu.isEmpty()) {
         fill(p, menu, QColor("#203945"), Qt::transparent, 5);
@@ -54,6 +62,14 @@ void FilePreviewPainter::paintMediaTile(QPainter &p, const QRect &thumbnail, con
 void FilePreviewPainter::paintFiles(QPainter &p, const QRect &start, const QVector<MessageFile> &entries, RowPainter::AttachmentSection section) const
 {
     rows.layoutFiles(entries, start, section, [&](const MessageFile &file, const RowPainter::FileGeometry &geometry) {
+        if (file.isVoice) {
+            SpecialMessagePainter{rows}.paintVoice(p, geometry.control, file);
+            return false;
+        }
+        if (file.isSticker) {
+            SpecialMessagePainter{rows}.paintSticker(p, geometry.thumbnail, file);
+            return false;
+        }
         if (!geometry.thumbnail.isEmpty()) {
             paintMediaTile(p, geometry.thumbnail, file);
             return false;

@@ -85,6 +85,8 @@ public:
     void notifyChatTyping(const QString &dialog) override;
     void requestChatAssets(const QString &dialog, ChatAssetKind kind, const QString &cursor = {}) override;
     void requestChatLinkPreviews(const QString &scopeId, bool task, ChatLinkPreviewHandler complete) override;
+    void requestMessagePoll(const QString &messageId) override;
+    void voteInMessage(const QString &messageId, const QString &questionId, const QString &answerId) override;
     void changeMessage(const QString &dialog, const QString &id, MessageAction action, const QString &value = {}) override;
     void forwardMessage(const QString &source, const QString &id, const QString &target) override;
     void createGroupChat(const QString &title, const QStringList &members) override;

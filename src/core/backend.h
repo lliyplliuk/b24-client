@@ -31,6 +31,7 @@ public:
     virtual QString displayName() const = 0;
     virtual bool isDemo() const = 0;
     virtual QUrl portalOrigin() const = 0;
+    virtual QUrl messageMediaOrigin() const { return portalOrigin(); }
     virtual QString settingsScope() const { return {}; }
     static QString reactionOperationKey(const QString &dialogId, const QString &messageId, const QString &code)
     {
@@ -104,6 +105,8 @@ public:
     virtual void requestTaskMessages(const QString &taskId) = 0;
     virtual void notifyChatTyping(const QString &) {}
     virtual void requestChatAssets(const QString &, ChatAssetKind, const QString & = {}) {}
+    virtual void requestMessagePoll(const QString &) {}
+    virtual void voteInMessage(const QString &, const QString &, const QString &) {}
     virtual void changeMessage(const QString &, const QString &, MessageAction, const QString & = {}) {}
     virtual void forwardMessage(const QString &, const QString &, const QString &) {}
     virtual void createGroupChat(const QString &, const QStringList &) {}
@@ -291,6 +294,8 @@ signals:
     void chatTypingChanged(const QString &dialogId, const QString &userId, int durationMs);
     void chatAssetsLoaded(const QString &dialogId, ChatAssetKind kind, const QString &cursor,
                           const QVector<ChatAsset> &assets, const QString &nextCursor);
+    void messagePollUnavailable(const QString &messageId);
+    void messagePollUpdated(const QString &messageId, const MessagePoll &poll);
     void chatActionSucceeded(const QString &dialogId, const QString &message);
     void messageEditAccepted(const QString &dialogId, const QString &messageId, const QString &text);
     void chatOwnReactionChanged(const QString &dialogId, const QString &messageId, const QString &code, bool present);

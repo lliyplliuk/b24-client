@@ -7,6 +7,9 @@
 namespace bx::cloud_rows {
 
 inline constexpr qsizetype maxAttachmentNames = 100;
+std::optional<MessagePoll> messagePoll(const QJsonObject &attach);
+QString decodeRichContent(Message &entry, const QJsonObject &message, const QJsonObject &params,
+                          const QJsonArray &stickers);
 QString plainFileName(QString path);
 QHash<QString, QJsonObject> responseFiles(const QJsonValue &value);
 QString taskFileId(const QString &raw);

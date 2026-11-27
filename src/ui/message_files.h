@@ -17,19 +17,28 @@ public:
     using DownloadStatus = std::function<void(QWidget *, const QString &, bool)>;
 
     MessageFiles(Backend *backend, ChatVideoPreviews::Changed changed,
-                 ChatVideoPreviews::ShowError videoError, DownloadStatus downloadStatus);
+                 ChatVideoPreviews::ShowError videoError, DownloadStatus downloadStatus, bool readOnly = false);
     ~MessageFiles() override;
 
     void bindMessageFiles(QListWidget *list);
     void openMessagePhoto(const MessageFile &file, QWidget *parent, const QVector<MessageFile> &loaded);
     void playMessageVideo(const MessageFile &file, QWidget *parent, std::function<bool()> stillVisible);
+    void playMessageVoice(const MessageFile &file, QWidget *parent, std::function<bool()> stillVisible);
     void saveMessageFile(const MessageFile &file, QWidget *parent, const QImage &preview = {});
     void downloadFailed(const QString &reason);
     ChatImagePreviews &imagePreviews() { return m_chatImagePreviews; }
     void requestVideo(const MessageFile &file) { m_chatVideoPreviews.request(file); }
 
 private:
+    void finishVoiceDownload(QWidget *parent, const QString &path);
+    std::function<bool()> m_voiceVisible;
+    std::shared_ptr<QTemporaryDir> m_voiceDownload;
+    std::shared_ptr<QTemporaryDir> m_playingVoice;
+
+    void bindPolls(QListWidget *list);
+    ChatVideoPreviews::Changed m_voiceChanged;
     Backend *m_backend;
+    const bool m_readOnly;
     DownloadStatus m_downloadStatus;
     ChatImagePreviews m_chatImagePreviews;
     ChatVideoPreviews m_chatVideoPreviews;
