@@ -1,5 +1,6 @@
 #include "core/operations.h"
 #include "core/demo_backend.h"
+#include <utility>
 #include "core/stage_color.h"
 #include "core/tunables.h"
 
@@ -176,6 +177,8 @@ void DemoBackend::start() {
 }
 
 void DemoBackend::stop() {
+    if (!m_demoCallId.isEmpty())
+        emit incomingCallEnded(std::exchange(m_demoCallId, {}));
     emitLater([this] { emit connectionChanged(false); });
 }
 
@@ -184,6 +187,25 @@ void DemoBackend::requestChatFolders()
     emitLater([this] {
         emit chatFoldersLoaded({{QStringLiteral("sales"), QStringLiteral("Продажи"), {QStringLiteral("c-1")}}});
     });
+}
+
+void DemoBackend::simulateIncomingCall()
+{
+    const auto &caller = demoPeople().at(1);
+    IncomingCall call;
+    call.id = QStringLiteral("demo-call");
+    call.callerId = call.dialogId = caller.id;
+    call.callerName = caller.name;
+    call.video = true;
+    m_demoCallId = call.id;
+    emit incomingCall(call, false);
+}
+
+void DemoBackend::dismissIncomingCall(const QString &id, bool)
+{
+    if (id == m_demoCallId)
+        m_demoCallId.clear();
+    emit incomingCallEnded(id);
 }
 
 void DemoBackend::requestRecentChats() {

@@ -301,6 +301,16 @@ struct MessageViewers {
     bool hasMore = false;
 };
 
+struct IncomingCall {
+    QString id;
+    QString dialogId;
+    QString callerName;
+    QUrl avatarUrl;
+    bool video = false;
+    QUrl callUrl;
+    QString callerId;
+};
+
 struct Notification {
     QString id;
     QString type;
@@ -313,6 +323,7 @@ struct Notification {
     bool ordinaryChatMessage = false;
     QString displayTitle{};
     QString excerpt{};
+    QString missedCallId{};
 };
 
 } // namespace bx
@@ -326,6 +337,7 @@ Q_DECLARE_METATYPE(bx::ChatAssetKind)
 Q_DECLARE_METATYPE(QVector<bx::ChatAsset>)
 Q_DECLARE_METATYPE(bx::Task)
 Q_DECLARE_METATYPE(bx::Stage)
+Q_DECLARE_METATYPE(bx::IncomingCall)
 Q_DECLARE_METATYPE(bx::Notification)
 Q_DECLARE_METATYPE(bx::Person)
 Q_DECLARE_METATYPE(QVector<bx::Chat>)

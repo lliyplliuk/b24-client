@@ -1,4 +1,5 @@
 #include "pilot_fixture.h"
+#include "ui/incoming_call_banner.h"
 
 using namespace bx;
 using namespace bx::test;
@@ -7,6 +8,85 @@ class UiNotificationsTest : public PilotFixture {
     Q_OBJECT
 
 private slots:
+    void incomingCallPresentationAndDnd()
+    {
+        QWidget parent;
+        parent.show();
+        ui::IncomingCallBanner banner(&parent);
+        QSignalSpy ringing(&banner, &ui::IncomingCallBanner::ringingChanged);
+        QSignalSpy answers(&banner, &ui::IncomingCallBanner::answerRequested);
+        QSignalSpy declines(&banner, &ui::IncomingCallBanner::declined);
+        const QString id = QStringLiteral("17");
+        const QString name = QStringLiteral("Анна Петрова");
+        const QUrl avatar(QStringLiteral("https://example.test/avatar.png"));
+        IncomingCall call;
+        call.id = id;
+        call.callerName = name;
+        call.video = true;
+        call.avatarUrl = avatar;
+        banner.present(call, true, true);
+        QVERIFY(banner.isVisible());
+        QCOMPARE(banner.avatarUrl(), avatar);
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->holdAvatarResponses = true;
+        auto *badge = banner.findChild<QWidget *>(QStringLiteral("callAvatar"));
+        QVERIFY(badge && badge->isVisible());
+        const auto initials = badge->grab().toImage();
+        banner.requestAvatar(*backend);
+        QCOMPARE(backend->avatarRequests, QList<QUrl>{avatar});
+        QImage photo(badge->size(), QImage::Format_RGB32);
+        photo.fill(Qt::red);
+        QBuffer png;
+        QVERIFY(png.open(QIODevice::WriteOnly));
+        QVERIFY(photo.save(&png, "PNG"));
+        emit backend->avatarLoaded(QUrl(QStringLiteral("https://example.test/other.png")), png.data());
+        QCOMPARE(badge->grab().toImage(), initials);
+        emit backend->avatarLoaded(avatar, png.data());
+        QVERIFY(badge->grab().toImage() != initials);
+        QCOMPARE(banner.findChild<QLabel *>(QStringLiteral("callCaller"))->text(), name);
+        QCOMPARE(banner.findChild<QLabel *>(QStringLiteral("callType"))->text(), QStringLiteral("Входящий видеозвонок"));
+        QVERIFY(ringing.isEmpty());
+        banner.finish(QStringLiteral("another"));
+        QVERIFY(banner.isVisible());
+        banner.setSilent(false);
+        QCOMPARE(ringing.takeFirst().first().toBool(), true);
+        banner.setSilent(true);
+        QCOMPARE(ringing.takeFirst().first().toBool(), false);
+        banner.findChild<QPushButton *>(QStringLiteral("answerCall"))->click();
+        QCOMPARE(answers.count(), 1);
+        QCOMPARE(answers.first().first().toString(), id);
+        QVERIFY(banner.isVisible());
+        banner.finish(id);
+        QVERIFY(banner.isHidden());
+
+        // A different call shown in the same banner restarts the ring.
+        banner.present(call, false, true);
+        QCOMPARE(ringing.takeLast().first().toBool(), true);
+        IncomingCall next = call;
+        next.id = QStringLiteral("18");
+        banner.present(next, false, true);
+        QCOMPARE(ringing.size(), 2);
+        QCOMPARE(ringing.at(0).first().toBool(), false);
+        QCOMPARE(ringing.at(1).first().toBool(), true);
+        ringing.clear();
+        banner.finish(next.id);
+        ringing.clear();
+
+        call.video = false;
+        call.avatarUrl = QUrl{};
+        banner.present(call, false, false);
+        QVERIFY(!banner.findChild<QPushButton *>(QStringLiteral("answerCall"))->isEnabled());
+        QCOMPARE(banner.findChild<QLabel *>(QStringLiteral("callType"))->text(), QStringLiteral("Входящий аудиозвонок"));
+        banner.findChild<QPushButton *>(QStringLiteral("declineCall"))->click();
+        QCOMPARE(declines.count(), 1);
+        QVERIFY(banner.isHidden());
+        QCOMPARE(ringing.takeLast().first().toBool(), false);
+        banner.present(call, false, true);
+        banner.finish(id);
+        QVERIFY(banner.isHidden());
+        QCOMPARE(ringing.takeLast().first().toBool(), false);
+    }
+
     void notificationFiltersKeepPendingAndFailedHistoryVisible()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());

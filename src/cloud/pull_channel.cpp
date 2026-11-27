@@ -1,5 +1,6 @@
 #include "cloud/pull_channel.h"
 
+#include "cloud/cloud_chat_metadata.h"
 #include "cloud/cloud_rows.h"
 #include "core/origin_guard.h"
 #include "core/tunables.h"
@@ -82,6 +83,10 @@ PullChannel::PullChannel(PullHost &host, PortalHttp &http, QObject *parent)
 
 void PullChannel::reset()
 {
+    const auto ringing = m_ringingCallers.keys();
+    m_ringingCallers.clear();
+    for (const auto &id : ringing)
+        emit callEnd(id, false);
     m_seenEvents.clear();
     m_seenEventIds.clear();
     m_mid.clear();
@@ -278,8 +283,105 @@ void PullChannel::handlePullEvent(const QJsonObject &event)
             emit presenceEvent(params, field(recentExtra, {"server_time_unix"}).toLongLong());
         return;
     }
-    if (module == QLatin1String("im"))
+    if ((module == QLatin1String("im") || module == QLatin1String("call")) && isCallCommand(command)) {
+        handleCallPull(command, params);
+        return;
+    }
+    if (module == QLatin1String("im")) {
+        if (command == QLatin1String("notify") || command == QLatin1String("notifyAdd")
+            || command == QLatin1String("message") || command == QLatin1String("messageChat"))
+            emit portalNoticeSeen(command, params);
         emit imEvent(command, params, recentExtra, mid);
+    }
+}
+
+bool PullChannel::isCallCommand(const QString &command)
+{
+    static const QSet<QString> commands{
+        QStringLiteral("Call::incoming"), QStringLiteral("callInvite"), QStringLiteral("Call::answer"),
+        QStringLiteral("Call::hangup"), QStringLiteral("Call::finish"), QStringLiteral("callCancel"),
+        QStringLiteral("callTimeout"), QStringLiteral("callFinish")};
+    return commands.contains(command);
+}
+
+void PullChannel::handleCallPull(const QString &command, const QJsonObject &params)
+{
+    // Bitrix Im/Call/Signaling::send attaches callId and call.ID to each call event.
+    const auto call = params.value(QStringLiteral("call")).toObject();
+    auto id = numericId(field(params, {"callId"}));
+    if (id.isEmpty())
+        id = numericId(field(call, {"ID", "id"}));
+    if (id.isEmpty())
+        return;
+
+    const auto sender = numericId(field(params, {"senderId", "callerId"}));
+    const auto self = m_host.currentUserId();
+    if (command == QLatin1String("Call::incoming") || command == QLatin1String("callInvite")) {
+        if ((!self.isEmpty() && sender == self) || m_ringingCallers.contains(id))
+            return;
+        const auto user = params.value(QStringLiteral("userData")).toObject().value(sender).toObject();
+        IncomingCall incoming;
+        incoming.id = id;
+        incoming.callerId = sender;
+        incoming.callerName = field(user, {"name"});
+        if (incoming.callerName.isEmpty())
+            incoming.callerName = field(params, {"callerName"});
+        auto avatar = field(user, {"avatar"});
+        if (avatar.isEmpty())
+            avatar = field(params, {"callerAvatar"});
+
+        incoming.video = cloud_rows::notificationFlag(params.value(QStringLiteral("video"))).value_or(false);
+        incoming.dialogId = validDialog(field(params, {"dialogId"}));
+        if (incoming.dialogId.isEmpty()) {
+            const auto entity = call.value(QStringLiteral("ASSOCIATED_ENTITY")).toObject();
+            const auto dialog = validDialog(field(entity, {"id"}));
+            // Private dialog IDs can be relative to the initiator in a shared invite.
+            if (!dialog.isEmpty())
+                incoming.dialogId = dialog.startsWith(QLatin1String("chat")) ? dialog : sender;
+            if (!sender.isEmpty() && sender == dialog) {
+                if (incoming.callerName.isEmpty())
+                    incoming.callerName = field(entity, {"name"});
+                if (avatar.isEmpty())
+                    avatar = field(entity, {"avatar"});
+            }
+        }
+        if (incoming.dialogId.isEmpty())
+            incoming.dialogId = cloud_rows::chatDialog(field(call, {"CHAT_ID", "chatId"}));
+        if (incoming.dialogId.isEmpty())
+            incoming.dialogId = cloud_rows::chatDialog(field(params, {"chatId"}));
+        if (incoming.dialogId.isEmpty())
+            incoming.dialogId = sender;
+        const auto link = field(params, {"callUrl"});
+        if (!link.isEmpty()) {
+            const OriginGuard guard(m_host.portalOrigin());
+            const auto url = guard.resolve(QStringLiteral("/")).resolved(QUrl(link, QUrl::StrictMode));
+            if (guard.isSameOrigin(url) && url.userInfo().isEmpty())
+                incoming.callUrl = url;
+        }
+        if (incoming.dialogId.isEmpty() && incoming.callUrl.isEmpty())
+            return;
+        incoming.avatarUrl = m_host.avatarUrlFromPortal(avatar);
+        m_ringingCallers.insert(id, sender);
+        emit callInvite(incoming);
+        return;
+    }
+
+    const auto ringing = m_ringingCallers.find(id);
+    if (ringing == m_ringingCallers.end())
+        return;
+    // hangup is broadcast for each participant, including in group calls.
+    const bool own = !sender.isEmpty() && sender == self;
+    const bool caller = !sender.isEmpty() && sender == ringing.value();
+    // Another participant answering a group call does not stop ours; only our own answer does.
+    const bool answered = own && command == QLatin1String("Call::answer");
+    const bool hungUp = (own || caller) && command == QLatin1String("Call::hangup");
+    const bool finished = command == QLatin1String("Call::finish") || command == QLatin1String("callCancel")
+        || command == QLatin1String("callTimeout") || command == QLatin1String("callFinish");
+    if (!finished && !answered && !hungUp)
+        return;
+    m_ringingCallers.erase(ringing);
+    // An own answer is not a miss, so the finish that follows finds nothing ringing.
+    emit callEnd(id, !answered && (finished || !own));
 }
 
 void PullChannel::handleTaskPull(const QString &command, const QJsonObject &params)

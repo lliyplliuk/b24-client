@@ -87,6 +87,7 @@ endif()
 # --- application ----------------------------------------------------------
 add_library(bxwidgets STATIC
     src/ui/main_window.h
+    src/ui/incoming_call_banner.cpp
     src/ui/notifications_panel.h
     src/ui/notifications_panel.cpp
     src/ui/notifications_panel_actions.cpp
@@ -222,7 +223,8 @@ add_library(bxchromesignin STATIC
 )
 target_link_libraries(bxchromesignin PUBLIC bxcore)
 
-add_executable(bitrix24-client src/app/main.cpp src/app/desktop_notification.cpp assets/application.qrc)
+add_executable(bitrix24-client src/app/main.cpp src/app/desktop_notification.cpp
+    src/app/incoming_call_presenter.cpp src/app/incoming_call_sound.cpp assets/application.qrc)
 set_target_properties(bitrix24-client PROPERTIES AUTORCC ON)
 target_link_libraries(bitrix24-client PRIVATE bxwidgets bxchromesignin)
 if(WIN32)

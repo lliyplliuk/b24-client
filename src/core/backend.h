@@ -135,6 +135,12 @@ public:
     {
         emit failed(operationKey(OperationKind::DeleteNotification), QStringLiteral("Удаление уведомлений недоступно"));
     }
+    // Stops ringing for a call the user answered in the browser or declined. Only hides it locally.
+    virtual void dismissIncomingCall(const QString &id, bool answeredInBrowser = false)
+    {
+        Q_UNUSED(answeredInBrowser);
+        emit incomingCallEnded(id);
+    }
     virtual void requestPortalStatus() {}
     virtual void updatePortalStatus(const QString &, const QString &) {}
     virtual void requestWorkday() { emit workdayLoaded({}); }
@@ -283,6 +289,8 @@ signals:
     void notificationReadStateChanged(const QStringList &ids, bool read);
     void notificationRemoved(const QString &id);
     void notificationActionFinished(const QString &operation);
+    void incomingCall(const IncomingCall &call, bool silent);
+    void incomingCallEnded(const QString &id);
     void portalStatusLoaded(const QString &status);
     void portalStatusUpdated(const QString &status);
     void notificationSettingsLoaded(const QVariantMap &settings, const QString &updated = {});

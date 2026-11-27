@@ -49,6 +49,8 @@ CloudBackend::CloudBackend(Session session, bool allowLoopback, QObject *parent)
     connect(&m_notices, &NotificationsService::notificationSettingsLoaded, this, &Backend::notificationSettingsLoaded);
     connect(&m_notices, &NotificationsService::notificationReceived, this, &CloudBackend::notificationReceived);
     connect(&m_notices, &NotificationsService::failed, this, &Backend::failed);
+    connect(&m_notices, &NotificationsService::incomingCall, this, &Backend::incomingCall);
+    connect(&m_notices, &NotificationsService::incomingCallEnded, this, &Backend::incomingCallEnded);
     connect(&m_chats, &ChatsService::popupSettingsChanged, &m_notices, &NotificationsService::handleSettingsPull);
     connect(&m_chats, &ChatsService::notificationStateEvent, &m_notices, &NotificationsService::handleNotificationStatePull);
     connect(&m_chats, &ChatsService::incomingNoticeEvent, &m_notices, &NotificationsService::handleIncomingNoticePull);
@@ -132,7 +134,15 @@ CloudBackend::CloudBackend(Session session, bool allowLoopback, QObject *parent)
         m_tasks.handleOperationFailure(operation);
     });
     connect(&m_pull, &PullChannel::failed, this, &Backend::failed);
-    connect(&m_pull, &PullChannel::offline, this, [this] { setOnline(false); });
+    connect(&m_pull, &PullChannel::offline, this, [this] {
+        // The socket can lose the finish. Silence locally until portal replay confirms the outcome.
+        for (const auto &id : m_pull.ringingCallIds())
+            m_notices.dismissCall(id);
+        setOnline(false);
+    });
+    connect(&m_pull, &PullChannel::callInvite, &m_notices, &NotificationsService::handleCallInvite);
+    connect(&m_pull, &PullChannel::callEnd, &m_notices, &NotificationsService::handleCallEnd);
+    connect(&m_pull, &PullChannel::portalNoticeSeen, &m_notices, &NotificationsService::observePortalNotice);
     connect(&m_pull, &PullChannel::taskEvent, this, &CloudBackend::handleTaskPull);
     connect(&m_pull, &PullChannel::presenceEvent, this, &CloudBackend::handlePresencePull);
     connect(&m_pull, &PullChannel::imEvent, &m_chats, &ChatsService::handleImPull);

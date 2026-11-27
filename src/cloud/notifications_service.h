@@ -53,6 +53,10 @@ public:
     void deleteNotification(const QString &id);
     void requestNotificationSettings();
     void updateNotificationSetting(const QString &name, int value);
+    void observePortalNotice(const QString &command, const QJsonObject &params);
+    void handleCallInvite(const IncomingCall &call);
+    void handleCallEnd(const QString &id, bool missed);
+    void dismissCall(const QString &id, bool answeredInBrowser = false);
     void handleSettingsPull(const QJsonObject &params);
     void handleNotificationStatePull(const QString &command, const QJsonObject &params);
     void handleIncomingNoticePull(const QString &command, const QString &dialog, const QString &chatId, const QJsonObject &params, const QJsonObject &extra, const QString &mid);
@@ -61,6 +65,8 @@ public:
     void loadChatPopupSettings();
     void deliverChatPopups();
 signals:
+    void incomingCall(const IncomingCall &call, bool silent);
+    void incomingCallEnded(const QString &id);
     void notificationsLoaded(const QVector<Notification> &notifications);
     void notificationHistoryPageStateChanged(bool hasMore, bool loading);
     void notificationsFound(const QString &query, const QVector<Notification> &notifications);
@@ -71,6 +77,19 @@ signals:
     void notificationReceived(const Notification &notification);
     void failed(const QString &operation, const QString &reason);
 private:
+    enum class CallPresentation { Queued, Visible, Dismissed };
+    struct PendingCall {
+        IncomingCall call;
+        quint64 generation = 0;
+        CallPresentation presentation = CallPresentation::Queued;
+        bool answered = false;
+    };
+    QHash<QString, PendingCall> m_pendingCalls;
+    quint64 m_nextCallGeneration = 0;
+    void adoptPortalMissedCall();
+    QString m_portalCallNoticeId;
+    QString m_portalMissedCallId;
+    static QString missedCallId(const QJsonObject &params, bool notification);
     struct ChatPopup {
         Notification entry;
         QString dialog;

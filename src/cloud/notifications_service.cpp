@@ -1,5 +1,6 @@
 #include "cloud/notifications_service.h"
 #include "cloud/cloud_chat_metadata.h"
+#include "cloud/cloud_notification_links.h"
 #include "cloud/cloud_rows.h"
 #include "core/notification_targets.h"
 #include "core/origin_guard.h"
@@ -93,9 +94,118 @@ QString NotificationsService::historyRequestKey() const
     return notificationRequestKey(m_host.accountScopeRevision(), notificationsOp);
 }
 
+void NotificationsService::handleCallInvite(const IncomingCall &call)
+{
+    if (call.id.isEmpty() || m_pendingCalls.contains(call.id)
+        || (!call.callerId.isEmpty() && call.callerId == m_host.currentUserId()))
+        return;
+    auto identified = call;
+    if (identified.callerName.isEmpty())
+        identified.callerName = m_host.recentTitle(call.callerId, QStringLiteral("Неизвестный абонент"));
+    const auto generation = ++m_nextCallGeneration;
+    m_pendingCalls.insert(call.id, {identified, generation});
+    // A replay may contain both invite and finish in the same Pull batch.
+    QMetaObject::invokeMethod(this, [this, id = call.id, generation] {
+        auto it = m_pendingCalls.find(id);
+        if (it == m_pendingCalls.end() || it->generation != generation || it->presentation != CallPresentation::Queued)
+            return;
+        it->presentation = CallPresentation::Visible;
+        const auto call = it->call;
+        emit incomingCall(call, m_host.initialStatusPending() || m_host.popupPortalStatus() == QLatin1String("dnd"));
+    }, Qt::QueuedConnection);
+}
+
+void NotificationsService::dismissCall(const QString &id, bool answeredInBrowser)
+{
+    auto it = m_pendingCalls.find(id);
+    if (it == m_pendingCalls.end()) {
+        emit incomingCallEnded(id);
+        return;
+    }
+    // The user took the call in the browser, so a finish that follows a lost answer is not a miss.
+    it->answered = it->answered || answeredInBrowser;
+    if (std::exchange(it->presentation, CallPresentation::Dismissed) == CallPresentation::Visible)
+        emit incomingCallEnded(id);
+}
+
+void NotificationsService::handleCallEnd(const QString &id, bool missed)
+{
+    const auto pending = m_pendingCalls.take(id);
+    if (pending.call.id.isEmpty())
+        return;
+    if (pending.presentation == CallPresentation::Visible)
+        emit incomingCallEnded(id);
+    if (!missed || pending.answered || std::any_of(m_notifications.cbegin(), m_notifications.cend(), [&id](const Notification &entry) {
+            return entry.missedCallId == id;
+        }))
+        return;
+    Notification notice{QStringLiteral("push:missed-call:") + id, QStringLiteral("call"),
+                        QStringLiteral("Пропущенный звонок"), pending.call.callerName, QDateTime::currentDateTime()};
+    notice.missedCallId = id;
+    if (!pending.call.dialogId.isEmpty())
+        notice.targets.append({NotificationTargetKind::Chat, pending.call.dialogId, {}, {}, QStringLiteral("Открыть чат")});
+    prepareNotificationDisplay(notice);
+    m_notifications.prepend(notice);
+    trimNotificationHistory(m_notifications, m_notificationOlderPages);
+    emit notificationsLoaded(m_notifications);
+}
+
+// The portal's own missed-call row replaces ours; call metadata arrives just before the IM event creates the row.
+void NotificationsService::adoptPortalMissedCall()
+{
+    if (m_portalMissedCallId.isEmpty() || m_notifications.isEmpty() || m_notifications.first().id != m_portalCallNoticeId)
+        return;
+    auto &row = m_notifications.first();
+    row.missedCallId = std::exchange(m_portalMissedCallId, {});
+    row.ordinaryChatMessage = false;
+    const auto callId = row.missedCallId;
+    const auto rowId = std::exchange(m_portalCallNoticeId, {});
+    m_notifications.removeIf([&](const Notification &other) { return other.id != rowId && other.missedCallId == callId; });
+    handleCallEnd(callId, false);
+}
+
+void NotificationsService::observePortalNotice(const QString &command, const QJsonObject &params)
+{
+    m_portalCallNoticeId.clear();
+    m_portalMissedCallId.clear();
+    const bool message = command == QLatin1String("message") || command == QLatin1String("messageChat");
+    const auto record = params.value(message ? QStringLiteral("message") : QStringLiteral("notify")).toObject();
+    const auto nestedId = numericId(field(record, {"id"}));
+    const auto outerId = numericId(field(params, {"id"}));
+    if (!message && !nestedId.isEmpty() && !outerId.isEmpty() && nestedId != outerId)
+        return;
+    const auto id = message || outerId.isEmpty() ? nestedId : outerId;
+    if (id.isEmpty())
+        return;
+    auto details = record.value(QStringLiteral("params")).toObject();
+    if (!message && details.isEmpty())
+        details = params.value(QStringLiteral("params")).toObject();
+    m_portalMissedCallId = missedCallId(details, !message);
+    if (!m_portalMissedCallId.isEmpty())
+        m_portalCallNoticeId = message ? QStringLiteral("message:") + id : id;
+}
+
+QString NotificationsService::missedCallId(const QJsonObject &params, bool notification)
+{
+    const bool callMessage = field(params, {"COMPONENT_ID", "componentId"}).compare(
+        QLatin1String("CallMessage"), Qt::CaseInsensitive) == 0;
+    if (!callMessage && !notification)
+        return {};
+    const auto details = callMessage ? oneOf(params, {"COMPONENT_PARAMS", "componentParams"}).toObject() : params;
+    if (field(details, {"MESSAGE_TYPE", "messageType"}).compare(QLatin1String("MISSED"), Qt::CaseInsensitive) != 0)
+        return {};
+    return numericId(field(details, {"CALL_ID", "callId"}));
+}
+
 void NotificationsService::reset()
 {
     const bool pagingVisible = m_loadingOlderNotifications || m_notificationOlderCursor.id > 0;
+    m_portalCallNoticeId.clear();
+    m_portalMissedCallId.clear();
+    const auto pendingCalls = std::exchange(m_pendingCalls, {});
+    for (const auto &pending : pendingCalls)
+        if (pending.presentation == CallPresentation::Visible)
+            emit incomingCallEnded(pending.call.id);
     m_notifications.clear();
     m_notificationSearchRows.clear();
     m_notificationSearchQuery.clear();
@@ -347,6 +457,7 @@ QVector<Notification> NotificationsService::decodeNotifications(const QJsonArray
         decodeNotificationContent(notice, m_host.portalOrigin(), field(item, {"text"}),
                                   item.value(QStringLiteral("params")).toObject(),
                                   authorId, noticeAuthorName(authorId, users));
+        notice.missedCallId = missedCallId(item.value(QStringLiteral("params")).toObject(), true);
         items.append(std::move(notice));
     }
     return items;
@@ -373,10 +484,14 @@ void NotificationsService::publishNotificationHistoryPageState()
 void NotificationsService::publishNotificationPage(QVector<Notification> items)
 {
     QSet<QString> ids;
-    for (const auto &item : std::as_const(items))
+    QSet<QString> callIds;
+    for (const auto &item : std::as_const(items)) {
         ids.insert(item.id);
+        if (!item.missedCallId.isEmpty())
+            callIds.insert(item.missedCallId);
+    }
     for (const auto &live : std::as_const(m_notifications)) {
-        if (!ids.contains(live.id)) {
+        if (!ids.contains(live.id) && !callIds.contains(live.missedCallId)) {
             ids.insert(live.id);
             items.append(live);
         }

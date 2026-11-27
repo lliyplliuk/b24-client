@@ -15,7 +15,11 @@ inline bool shouldShowNotification(Qt::ApplicationState applicationState, bool l
     return !loggedOut && applicationState != Qt::ApplicationActive;
 }
 
-void showNotification(QSystemTrayIcon &tray, const Notification &notification, QObject *lifetime = nullptr);
+enum class NotificationKind { Message, IncomingCall };
+
+// An incoming call rings by itself, so its popup is silent and shows the caller instead of the generic text.
+void showNotification(QSystemTrayIcon &tray, const Notification &notification, QObject *lifetime = nullptr,
+                      NotificationKind kind = NotificationKind::Message);
 void closeNotifications(QObject &lifetime);
 
 } // namespace desktop

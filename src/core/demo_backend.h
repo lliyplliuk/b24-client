@@ -19,6 +19,9 @@ public:
     QUrl portalOrigin() const override { return {}; }
     void start() override;
     void stop() override;
+    // Rings a sample call on demand; the demo never rings by itself.
+    void simulateIncomingCall();
+    void dismissIncomingCall(const QString &id, bool answeredInBrowser = false) override;
 
     QUrl messageMediaOrigin() const override;
     void requestMessageImage(const QUrl &url) override;
@@ -71,6 +74,7 @@ private:
     void createTaskInBoard(const QString &projectId, const QString &parentId, const TaskEdit &edit);
     void sendMessage(const QString &scopeId, const QString &text, bool task);
     bool ensureWritableHistory(const QString &dialog, bool task);
+    QString m_demoCallId;
     bool m_creatingGroupChat = false;
     int m_nextGroupId = 0;
     int m_nextMessageId = 1000;

@@ -1,5 +1,6 @@
 #include "app/autostart.h"
 #include "app/desktop_notification.h"
+#include "app/incoming_call_presenter.h"
 #include "app/silent_session_restore.h"
 #include "chromesignin/chrome_signin.h"
 #include "cloud/cloud_backend.h"
@@ -619,6 +620,8 @@ WorkspaceResult runWorkspace(QApplication &app, const QIcon &icon, Backend &back
                 desktop::showNotification(tray, notice, cloud);
         });
     }
+
+    desktop::IncomingCallPresenter incomingCalls(backend, tray);
 
     if (!autostart::startInTray(minimized, trayAvailable))
         showWindow();

@@ -10,6 +10,11 @@ class TestCloudPull : public CloudTestCase {
     Q_OBJECT
 
 private slots:
+    void handlesIncomingCallLifecycle();
+    void disconnectSilencesCallAndResumeProcessesFinish();
+    void onlyListedCommandsAreCallEvents();
+    void ownAnswerStopsRingingWithoutMissedCallOthersDoNot();
+    void unknownOwnIdStillShowsInvite();
     void refreshesOnlyActiveViewsAndKeepsInflightInvalidations();
     void receivesInBackgroundAndResumesAfterDisconnect();
     void catchesUpWhenAnActiveChatStopsReceivingPush();
@@ -17,6 +22,176 @@ private slots:
     void refreshesVisibleInactiveHistory();
     void dispatchesPullByModuleAndDeduplicatesAcrossModules();
 };
+
+void TestCloudPull::handlesIncomingCallLifecycle()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    auto *pull = backend.findChild<PullChannel *>();
+    QVERIFY(pull);
+    QSignalSpy invites(pull, &PullChannel::callInvite);
+    QSignalSpy ends(pull, &PullChannel::callEnd);
+    QSignalSpy connected(&backend, &Backend::connectionChanged);
+    backend.start();
+    QTRY_COMPARE(connected.size(), 1);
+
+    const QJsonObject payload{
+        {"callId", 81}, {"call", QJsonObject{{"ID", 81}, {"CHAT_ID", 91}}},
+        {"senderId", 22}, {"userData", QJsonObject{{"22", QJsonObject{{"name", "Ирина"}, {"avatar", "/upload/avatar.png"}}}}},
+        {"video", true}
+    };
+    fixture.pushIm("wrong-module", "Call::incoming", payload, 0, "tasks");
+    fixture.pushIm("invite", "Call::incoming", payload);
+    fixture.pushIm("invite", "Call::incoming", payload);
+    fixture.pushIm("other-user-left", "Call::hangup", {{"callId", 81}, {"senderId", 33}});
+    fixture.pushIm("cancel", "Call::hangup", {{"callId", 81}, {"senderId", 22}});
+    QVERIFY(fixture.waitForPullDelivery());
+    QCOMPARE(invites.size(), 1);
+    const auto call = invites.front().front().value<IncomingCall>();
+    QCOMPARE(call.id, QStringLiteral("81"));
+    QCOMPARE(call.dialogId, QStringLiteral("chat91"));
+    QCOMPARE(call.callerId, QStringLiteral("22"));
+    QCOMPARE(call.callerName, QStringLiteral("Ирина"));
+    QCOMPARE(call.avatarUrl.path(), QStringLiteral("/upload/avatar.png"));
+    QVERIFY(call.video);
+    QCOMPARE(ends.size(), 1);
+    QCOMPARE(ends.front().front().toString(), call.id);
+    QVERIFY(ends.front().at(1).toBool());
+
+    fixture.pushIm("another-invite", "callInvite", {{"callId", 82}, {"senderId", 22}}, 0, "call");
+    fixture.pushIm("finish", "Call::finish", {{"call", QJsonObject{{"ID", 82}}}}, 0, "call");
+    QVERIFY(fixture.waitForPullDelivery());
+    QCOMPARE(invites.size(), 2);
+    QVERIFY(!invites.back().front().value<IncomingCall>().video);
+    QCOMPARE(ends.size(), 2);
+    QCOMPARE(ends.back().front().toString(), QStringLiteral("82"));
+    QVERIFY(ends.back().at(1).toBool());
+
+    // Identity comes from the ordinary recent-chat response, as in a running client.
+    QSignalSpy recent(&backend, &Backend::recentChatsLoaded);
+    backend.requestRecentChats();
+    QTRY_VERIFY(!recent.isEmpty());
+    fixture.pushIm("outgoing", "Call::incoming", {{"callId", 83}, {"senderId", 11}});
+    fixture.pushIm("third-invite", "Call::incoming", {{"callId", 84}, {"senderId", 22},
+        {"call", QJsonObject{{"CHAT_ID", 202}, {"ASSOCIATED_ENTITY", QJsonObject{{"id", "11"}}}}},
+        {"callUrl", "https://unrelated.invalid/call"}});
+    fixture.pushIm("answered-elsewhere", "Call::answer", {{"callId", 84}, {"senderId", 11}});
+    fixture.pushIm("finished-later", "Call::finish", {{"callId", 84}});
+    fixture.pushIm("fourth-invite", "callInvite", {{"callId", 85}, {"senderId", 22}}, 0, "call");
+    fixture.pushIm("timeout", "callTimeout", {{"callId", 85}}, 0, "call");
+    QVERIFY(fixture.waitForPullDelivery());
+    QCOMPARE(invites.size(), 4);
+    const auto personal = invites.at(2).front().value<IncomingCall>();
+    QCOMPARE(personal.dialogId, QStringLiteral("22"));
+    QVERIFY(personal.callUrl.isEmpty());
+    QCOMPARE(ends.size(), 4);
+    QCOMPARE(ends.at(2).front().toString(), QStringLiteral("84"));
+    QVERIFY(!ends.at(2).at(1).toBool());
+    QCOMPARE(ends.back().front().toString(), QStringLiteral("85"));
+    QVERIFY(ends.back().at(1).toBool());
+}
+
+void TestCloudPull::onlyListedCommandsAreCallEvents()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    auto *pull = backend.findChild<PullChannel *>();
+    QVERIFY(pull);
+    QSignalSpy invites(pull, &PullChannel::callInvite);
+    QSignalSpy ends(pull, &PullChannel::callEnd);
+    QSignalSpy im(pull, &PullChannel::imEvent);
+    QSignalSpy connected(&backend, &Backend::connectionChanged);
+    backend.start();
+    QTRY_COMPARE(connected.size(), 1);
+    fixture.pushIm("invite", "Call::incoming", {{"callId", 60}, {"senderId", 22}});
+    fixture.pushIm("unlisted", "callRinging", {{"callId", 60}, {"senderId", 22}});
+    fixture.pushIm("unlisted-namespaced", "Call::ping", {{"callId", 60}, {"senderId", 22}});
+    QVERIFY(fixture.waitForPullDelivery());
+    QCOMPARE(invites.size(), 1);
+    QCOMPARE(ends.size(), 0);
+    QStringList commands;
+    for (const auto &event : im)
+        commands.append(event.first().toString());
+    QCOMPARE(commands, (QStringList{QStringLiteral("callRinging"), QStringLiteral("Call::ping")}));
+}
+
+void TestCloudPull::ownAnswerStopsRingingWithoutMissedCallOthersDoNot()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    auto *pull = backend.findChild<PullChannel *>();
+    QVERIFY(pull);
+    QSignalSpy ends(pull, &PullChannel::callEnd);
+    QSignalSpy connected(&backend, &Backend::connectionChanged);
+    backend.start();
+    QTRY_COMPARE(connected.size(), 1);
+    // Own id comes from the ordinary recent-chat response.
+    QSignalSpy recent(&backend, &Backend::recentChatsLoaded);
+    backend.requestRecentChats();
+    QTRY_VERIFY(!recent.isEmpty());
+    fixture.pushIm("invite", "Call::incoming", {{"callId", 61}, {"senderId", 22}});
+    fixture.pushIm("other-answer", "Call::answer", {{"callId", 61}, {"senderId", 33}});
+    QVERIFY(fixture.waitForPullDelivery());
+    QCOMPARE(ends.size(), 0);
+    fixture.pushIm("finish", "Call::finish", {{"callId", 61}});
+    QVERIFY(fixture.waitForPullDelivery());
+    QCOMPARE(ends.size(), 1);
+    QVERIFY(ends.first().at(1).toBool());
+
+    fixture.pushIm("invite2", "Call::incoming", {{"callId", 62}, {"senderId", 22}});
+    fixture.pushIm("own-answer", "Call::answer", {{"callId", 62}, {"senderId", 11}});
+    fixture.pushIm("finish2", "Call::finish", {{"callId", 62}});
+    QVERIFY(fixture.waitForPullDelivery());
+    QCOMPARE(ends.size(), 2);
+    QCOMPARE(ends.last().first().toString(), QStringLiteral("62"));
+    QVERIFY(!ends.last().at(1).toBool());
+}
+
+void TestCloudPull::unknownOwnIdStillShowsInvite()
+{
+    // Before the profile or recent chats reveal the own id a sender cannot be compared, so the call is shown.
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    auto *pull = backend.findChild<PullChannel *>();
+    QVERIFY(pull);
+    QSignalSpy invites(pull, &PullChannel::callInvite);
+    QSignalSpy connected(&backend, &Backend::connectionChanged);
+    backend.start();
+    QTRY_COMPARE(connected.size(), 1);
+    fixture.pushIm("invite", "Call::incoming", {{"callId", 63}, {"senderId", 11}});
+    QVERIFY(fixture.waitForPullDelivery());
+    QCOMPARE(invites.size(), 1);
+}
+
+void TestCloudPull::disconnectSilencesCallAndResumeProcessesFinish()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    auto *pull = backend.findChild<PullChannel *>();
+    QVERIFY(pull);
+    QSignalSpy invite(&backend, &Backend::incomingCall);
+    QSignalSpy hidden(&backend, &Backend::incomingCallEnded);
+    QSignalSpy terminal(pull, &PullChannel::callEnd);
+    QSignalSpy connected(&backend, &Backend::connectionChanged);
+    backend.start();
+    QTRY_COMPARE(connected.size(), 1);
+    fixture.pushIm("before-disconnect", "Call::incoming", {{"callId", 70}, {"senderId", 22}});
+    QTRY_COMPARE(invite.size(), 1);
+    fixture.closePull();
+    QTRY_COMPARE_WITH_TIMEOUT(connected.size(), 3, 5000);
+    QCOMPARE(hidden.size(), 1);
+    QCOMPARE(hidden.front().front().toString(), QStringLiteral("70"));
+    QVERIFY(terminal.isEmpty());
+    fixture.pushIm("resumed-finish", "Call::finish", {{"callId", 70}});
+    QTRY_COMPARE(terminal.size(), 1);
+    QVERIFY(terminal.front().at(1).toBool());
+    QCOMPARE(hidden.size(), 1);
+}
 
 void TestCloudPull::refreshesOnlyActiveViewsAndKeepsInflightInvalidations()
 {

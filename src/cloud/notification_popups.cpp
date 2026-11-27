@@ -96,6 +96,7 @@ void NotificationsService::handleIncomingNoticePull(const QString &command, cons
     else
         preparePortalPullNotice(entry, content, notification, params);
     m_notifications.prepend(entry);
+    adoptPortalMissedCall();
     trimNotificationHistory(m_notifications, m_notificationOlderPages);
     emit notificationsLoaded(m_notifications);
     if (m_host.popupPortalStatus() == QLatin1String("dnd"))

@@ -21,6 +21,8 @@ private slots:
     void timelineShowsSameTasksAsBoard();
     void taskAndTaskMessages();
     void notificationsLoaded();
+    void demoIncomingCall();
+    void demoNeverRingsByItself();
     void sendMessageReportsId();
     void sentMessageAppearsInTheChatAndItsPreview();
     void personalChatUsesEmployeeIdAndAcceptsFirstMessage();
@@ -176,6 +178,36 @@ void TestDemoBackend::taskAndTaskMessages() {
     QCOMPARE(task.id, QStringLiteral("t-2"));
     QCOMPARE(task.stageName, QStringLiteral("В работе"));
     QCOMPARE(msgSpy.first().at(1).value<QVector<Message>>().size(), 2);
+}
+
+void TestDemoBackend::demoNeverRingsByItself()
+{
+    DemoBackend backend;
+    QSignalSpy invite(&backend, &Backend::incomingCall);
+    QSignalSpy connection(&backend, &Backend::connectionChanged);
+    backend.start();
+    QTRY_VERIFY(!connection.isEmpty());
+    QTest::qWait(0);
+    QVERIFY(invite.isEmpty());
+}
+
+void TestDemoBackend::demoIncomingCall()
+{
+    DemoBackend backend;
+    QSignalSpy invite(&backend, &Backend::incomingCall);
+    QSignalSpy ended(&backend, &Backend::incomingCallEnded);
+    backend.simulateIncomingCall();
+    QCOMPARE(invite.size(), 1);
+    QVERIFY(!invite.first().at(1).toBool());
+    const auto call = invite.first().first().value<IncomingCall>();
+    QVERIFY(!call.callerName.isEmpty());
+    QVERIFY(!call.id.isEmpty());
+    backend.dismissIncomingCall(call.id);
+    QCOMPARE(ended.size(), 1);
+    QCOMPARE(ended.first().first().toString(), call.id);
+    backend.simulateIncomingCall();
+    backend.stop();
+    QCOMPARE(ended.size(), 2);
 }
 
 void TestDemoBackend::notificationsLoaded() {

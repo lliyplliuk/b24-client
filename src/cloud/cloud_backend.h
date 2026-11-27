@@ -99,6 +99,10 @@ public:
     void markNotificationsRead(const QStringList &ids) override;
     void markAllNotificationsRead() override;
     void deleteNotification(const QString &id) override;
+    void dismissIncomingCall(const QString &id, bool answeredInBrowser = false) override
+    {
+        m_notices.dismissCall(id, answeredInBrowser);
+    }
     void requestPortalStatus() override;
     void updatePortalStatus(const QString &expected, const QString &status) override;
     void requestNotificationSettings() override;

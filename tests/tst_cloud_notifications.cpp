@@ -35,6 +35,13 @@ class TestCloudNotifications : public CloudTestCase {
     Q_OBJECT
 
 private slots:
+    void staleCallBatchNeverRings();
+    void accountResetEndsVisibleCallAndDropsQueuedOne();
+    void browserAnswerPreventsMissedCallEvenIfAnswerEventLost();
+    void locallyDismissedCallUsesPortalOutcome_data();
+    void locallyDismissedCallUsesPortalOutcome();
+    void reconcilesMissedCallWithPortalNotice_data();
+    void reconcilesMissedCallWithPortalNotice();
     void confirmsPortalDndAndPreservesExternalStatus();
     void settlesInitialStatusBeforeShowingDesktopAlerts_data();
     void settlesInitialStatusBeforeShowingDesktopAlerts();
@@ -60,6 +67,196 @@ private slots:
     void refreshesDesktopDeliveryWhenReturningToSimpleScheme();
     void deliversChatPopupsWithExpertSettingsFromPush();
 };
+
+void TestCloudNotifications::staleCallBatchNeverRings()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    auto *pull = backend.findChild<PullChannel *>();
+    QVERIFY(pull);
+    QSignalSpy ringing(&backend, &Backend::incomingCall);
+    QSignalSpy ended(&backend, &Backend::incomingCallEnded);
+    QSignalSpy feed(&backend, &Backend::notificationsLoaded);
+    IncomingCall call;
+    call.id = QStringLiteral("88");
+    call.dialogId = QStringLiteral("22");
+    call.callerName = QStringLiteral("Анна");
+    emit pull->callInvite(call);
+    emit pull->callEnd(call.id, true);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    QCOMPARE(ringing.size(), 0);
+    QCOMPARE(ended.size(), 0);
+    QCOMPARE(feed.size(), 1);
+    QCOMPARE(feed.first().first().value<QVector<Notification>>().first().missedCallId, call.id);
+
+    emit pull->callInvite(call);
+    CloudTestAccess::resetAccount(backend);
+    call.callerName = QStringLiteral("Ирина");
+    emit pull->callInvite(call);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    QCOMPARE(ended.size(), 0);
+    QCOMPARE(ringing.size(), 1);
+    QCOMPARE(ringing.first().first().value<IncomingCall>().callerName, call.callerName);
+    emit pull->callEnd(call.id, false);
+    QCOMPARE(ended.size(), 1);
+}
+
+void TestCloudNotifications::accountResetEndsVisibleCallAndDropsQueuedOne()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    auto *pull = backend.findChild<PullChannel *>();
+    QVERIFY(pull);
+    QSignalSpy ringing(&backend, &Backend::incomingCall);
+    QSignalSpy ended(&backend, &Backend::incomingCallEnded);
+    IncomingCall visible;
+    visible.id = QStringLiteral("41");
+    visible.dialogId = QStringLiteral("22");
+    emit pull->callInvite(visible);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    QCOMPARE(ringing.size(), 1);
+    CloudTestAccess::resetAccount(backend);
+    QCOMPARE(ended.size(), 1);
+    QCOMPARE(ended.first().first().toString(), visible.id);
+
+    IncomingCall queued = visible;
+    queued.id = QStringLiteral("42");
+    emit pull->callInvite(queued);
+    CloudTestAccess::resetAccount(backend);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    QCOMPARE(ringing.size(), 1);
+    QCOMPARE(ended.size(), 1);
+
+}
+
+void TestCloudNotifications::browserAnswerPreventsMissedCallEvenIfAnswerEventLost()
+{
+    CloudFixture fixture;
+    fixture.liveRecentFixture = true;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy online(&backend, &Backend::connectionChanged);
+    QSignalSpy feed(&backend, &Backend::notificationsLoaded);
+    QSignalSpy ringing(&backend, &Backend::incomingCall);
+    backend.start();
+    QTRY_VERIFY(!online.isEmpty());
+    fixture.pushIm("ring", "Call::incoming", {{"callId", 89}, {"senderId", 22}, {"dialogId", "22"}});
+    QTRY_COMPARE(ringing.size(), 1);
+    backend.dismissIncomingCall(QStringLiteral("89"), true);
+    fixture.pushIm("finish", "Call::finish", {{"callId", 89}});
+    QVERIFY(fixture.waitForPullDelivery());
+    QCOMPARE(feed.size(), 0);
+}
+
+void TestCloudNotifications::locallyDismissedCallUsesPortalOutcome_data()
+{
+    QTest::addColumn<bool>("answered");
+    QTest::addColumn<int>("answerer");
+    QTest::newRow("caller finishes unanswered call") << false << 0;
+    QTest::newRow("user answers in another client") << true << 11;
+    QTest::newRow("another participant answers") << true << 33;
+}
+
+void TestCloudNotifications::locallyDismissedCallUsesPortalOutcome()
+{
+    QFETCH(bool, answered);
+    QFETCH(int, answerer);
+    CloudFixture fixture;
+    fixture.liveRecentFixture = true;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy online(&backend, &Backend::connectionChanged);
+    QSignalSpy recent(&backend, &Backend::recentChatsLoaded);
+    QSignalSpy feed(&backend, &Backend::notificationsLoaded);
+    QSignalSpy ringing(&backend, &Backend::incomingCall);
+    QSignalSpy ended(&backend, &Backend::incomingCallEnded);
+    backend.start();
+    backend.requestRecentChats();
+    QTRY_VERIFY(!online.isEmpty() && !recent.isEmpty());
+    fixture.pushIm("ring", "Call::incoming", {{"callId", 88}, {"senderId", 22}, {"dialogId", "22"}});
+    QTRY_COMPARE(ringing.size(), 1);
+    backend.dismissIncomingCall(QStringLiteral("88"));
+    QCOMPARE(ended.size(), 1);
+    if (answered)
+        fixture.pushIm("answer", "Call::answer", {{"callId", 88}, {"senderId", answerer}});
+    fixture.pushIm("finish", "Call::finish", {{"callId", 88}});
+    QVERIFY(fixture.waitForPullDelivery());
+    QCOMPARE(ended.size(), 1);
+    QCOMPARE(feed.size(), answerer == 11 ? 0 : 1);
+    if (answerer != 11) {
+        const auto row = feed.last().first().value<QVector<Notification>>().first();
+        QSignalSpy read(&backend, &Backend::notificationReadStateChanged);
+        const auto requests = fixture.requestsFor(batchPath).size();
+        backend.markNotificationsRead({row.id});
+        QCOMPARE(read.size(), 1);
+        QCOMPARE(read.first().first().toStringList(), QStringList{row.id});
+        QCOMPARE(fixture.requestsFor(batchPath).size(), requests);
+    }
+}
+
+void TestCloudNotifications::reconcilesMissedCallWithPortalNotice_data()
+{
+    QTest::addColumn<bool>("portalFirst");
+    QTest::addColumn<bool>("systemMessage");
+    QTest::newRow("portal notice before finish") << true << false;
+    QTest::newRow("portal notice after finish") << false << false;
+    QTest::newRow("call message before finish") << true << true;
+    QTest::newRow("call message after finish") << false << true;
+}
+
+void TestCloudNotifications::reconcilesMissedCallWithPortalNotice()
+{
+    QFETCH(bool, portalFirst);
+    QFETCH(bool, systemMessage);
+    CloudFixture fixture;
+    fixture.portalStatusFixture = true;
+    fixture.portalStatus = QStringLiteral("dnd");
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy online(&backend, &Backend::connectionChanged);
+    QSignalSpy status(&backend, &Backend::portalStatusLoaded);
+    QSignalSpy feed(&backend, &Backend::notificationsLoaded);
+    QSignalSpy ringing(&backend, &Backend::incomingCall);
+    QSignalSpy ended(&backend, &Backend::incomingCallEnded);
+    backend.start();
+    backend.requestPortalStatus();
+    QTRY_VERIFY(!online.isEmpty() && !status.isEmpty());
+    fixture.pushIm("invite", "Call::incoming", {{"callId", 88}, {"senderId", 22}, {"video", true},
+        {"call", QJsonObject{{"ID", 88}, {"CHAT_ID", 91}}},
+        {"userData", QJsonObject{{"22", QJsonObject{{"name", "Ирина"}}}}}});
+    QTRY_COMPARE(ringing.size(), 1);
+    QVERIFY(ringing.first().at(1).toBool());
+    const auto portalNotice = [&] {
+        if (systemMessage) {
+            const QJsonObject details{{"MESSAGE_TYPE", "MISSED"}, {"CALL_ID", 88}};
+            const QJsonObject message{{"id", 811}, {"authorId", 22}, {"text", "Пропущенный звонок"},
+                {"params", QJsonObject{{"COMPONENT_ID", "CallMessage"}, {"COMPONENT_PARAMS", details}}}};
+            fixture.pushIm("message", "messageChat", {{"chatId", 91}, {"dialogId", "chat91"}, {"message", message}});
+            return;
+        }
+        fixture.pushIm("notice", "notifyAdd", {{"id", 811}, {"notify_module", "im"}, {"text", "Пропущенный звонок"},
+            {"params", QJsonObject{{"MESSAGE_TYPE", "MISSED"}, {"CALL_ID", 88}}}});
+    };
+    if (portalFirst) {
+        portalNotice();
+        QTRY_COMPARE(ended.size(), 1);
+    }
+    fixture.pushIm("finish", "Call::finish", {{"callId", 88}});
+    QTRY_COMPARE(ended.size(), 1);
+    QTRY_VERIFY(!feed.isEmpty());
+    const auto notices = [&] { return feed.last().first().value<QVector<Notification>>(); };
+    QCOMPARE(notices().size(), 1);
+    if (!portalFirst) {
+        QVERIFY(notices().first().title.contains(QStringLiteral("Пропущенный")));
+        QVERIFY(notices().first().text.contains(QStringLiteral("Ирина")));
+        portalNotice();
+    }
+    QTRY_COMPARE(notices().first().id, systemMessage ? QStringLiteral("message:811") : QStringLiteral("811"));
+    QVERIFY(!notices().first().ordinaryChatMessage);
+    QCOMPARE(notices().size(), 1);
+}
 
 void TestCloudNotifications::confirmsPortalDndAndPreservesExternalStatus()
 {
