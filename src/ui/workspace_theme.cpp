@@ -43,7 +43,7 @@ QString styleSheet()
         QWidget[role="card"] { background: @surface@; border: 1px solid @border@; border-radius: @rPanel@px; }
         QWidget[role="kanbanColumn"] { background: @kanbanColumn@; border-radius: @rPanel@px; }
         QWidget[role="feed"] { background: @surface@; }
-        QListView[role="list"], QListWidget[role="list"] { background: transparent; color: @ink@; border: 0; }
+        QListView[role="list"], QListWidget[role="list"], QTableView[role="list"] { background: transparent; color: @ink@; border: 0; }
         QLabel { color: @ink@; }
         QLabel#pageTitle { font-size: 22px; font-weight: 650; }
         QLabel#sectionTitle { font-size: 18px; font-weight: 650; }

@@ -92,6 +92,8 @@ add_library(bxcore STATIC
     src/core/universal/record_source_error.h
     src/core/universal/static_schema.cpp
     src/core/universal/static_schema.h
+    src/core/universal/demo_records.h
+    src/core/universal/demo_records.cpp
 )
 qt_add_resources(bxcore "demo_media" PREFIX "/demo" BASE assets
     FILES assets/demo/voice.ogg assets/demo/clip.mp4 assets/icons/128.png)
@@ -298,6 +300,16 @@ add_library(bxwidgets STATIC
     src/ui/universal/agenda_row_painter.cpp
     src/ui/universal/agenda_list.h
     src/ui/universal/agenda_list.cpp
+    src/ui/universal/field_cell.h
+    src/ui/universal/field_cell_culture.h
+    src/ui/universal/field_cell_renderer.h
+    src/ui/universal/field_cell_renderer.cpp
+    src/ui/universal/field_cell_painter.h
+    src/ui/universal/field_cell_painter.cpp
+    src/ui/universal/record_list_model.h
+    src/ui/universal/record_list_model.cpp
+    src/ui/universal/record_list_view.h
+    src/ui/universal/record_list_view.cpp
     src/ui/stage_manager_dialog.cpp
     src/ui/task_card_actions.cpp
     src/ui/task_card_dialog.cpp

@@ -1,0 +1,77 @@
+#pragma once
+
+#include "core/universal/record_source.h"
+#include "ui/requisite_avatar.h"
+#include "ui/universal/field_cell_culture.h"
+
+#include <QWidget>
+
+class QLabel;
+class QLineEdit;
+class QMenu;
+class QPushButton;
+class QTableView;
+class QToolButton;
+
+namespace bx::ui {
+
+class FieldCellPainter;
+class RecordListModel;
+
+// The universal record list: a search line, a column chooser, the table of records and one state
+// line (loading, nothing found, error with «Повторить»). Columns come from the schema; the user's
+// choice of visible columns is kept locally per account and entity. Clicking a sortable column
+// header, or the chooser's «Сортировка» menu, asks the source for that order; Enter in the search
+// line asks for that text. Keyboard: Ctrl+F goes to the search line, Down from it to the table,
+// Escape clears it, Enter on a row opens the record, F5 reloads.
+class RecordListView final : public QWidget {
+    Q_OBJECT
+public:
+    explicit RecordListView(RecordSource *source, QWidget *parent = nullptr);
+
+    RecordListModel *model() const { return m_model; }
+    QTableView *table() const { return m_table; }
+    QLineEdit *searchField() const { return m_search; }
+    QToolButton *columnsButton() const { return m_columns; }
+    QLabel *stateLabel() const { return m_state; }
+    QPushButton *retryButton() const { return m_retry; }
+
+    void setCulture(const FieldCellCulture &culture);
+    void setAvatarSource(RequisiteAvatarSource source);
+    // Account switch: forgets everything of the previous account and loads the list again with the
+    // columns saved for this one. The scope is Backend::settingsScope().
+    void setAccountScope(const QString &scope);
+    void load();
+
+    // Shows or hides a column and remembers the choice; the last visible column stays.
+    void setColumnVisible(const QString &code, bool visible);
+    // The chooser menu: a checkable entry per field, then «Сортировка».
+    QMenu *columnMenu() const { return m_menu; }
+
+signals:
+    void recordActivated(const QString &id);
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
+private:
+    void rebuildMenu();
+    void presentState();
+    void syncSortIndicator();
+    void applySavedColumns();
+    void saveColumns() const;
+    QString preferenceKey() const;
+
+    RecordListModel *m_model;
+    FieldCellPainter *m_painter;
+    QLineEdit *m_search;
+    QToolButton *m_columns;
+    QMenu *m_menu;
+    QTableView *m_table;
+    QLabel *m_state;
+    QPushButton *m_retry;
+    QString m_accountScope;
+    bool m_syncingSort = false;
+};
+
+} // namespace bx::ui
