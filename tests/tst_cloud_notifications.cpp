@@ -913,12 +913,14 @@ void TestCloudNotifications::reloadsNotificationSettingsAfterPortalUpdate()
     CloudFixture fixture;
     QVERIFY(fixture.start());
     fixture.serverNotificationScheme = QStringLiteral("simple");
+    fixture.serverSendByEnter = false;
     CloudBackend backend(fixture.session(), true);
     QSignalSpy settings(&backend, &Backend::notificationSettingsLoaded);
     QSignalSpy errors(&backend, &Backend::failed);
     backend.start();
     backend.requestNotificationSettings();
     QTRY_COMPARE(settings.size(), 1);
+    QVERIFY(!backend.portalSendByEnter());
     const auto general = QStringLiteral("soundVolumeGeneral");
     const auto site = QStringLiteral("notifySchemeSendSite");
     auto confirmed = [&settings] { return settings.last().first().toMap(); };

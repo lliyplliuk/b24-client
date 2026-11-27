@@ -12,6 +12,8 @@ class QLabel;
 class QPlainTextEdit;
 class QPushButton;
 
+namespace bx { class Backend; }
+
 namespace bx::ui {
 
 class ChatTextEdit;
@@ -62,6 +64,8 @@ public:
     QList<QUrl> visibleMentionAvatarUrls() const;
     void refreshMentionAvatars();
     bool handleMentionKey(QKeyEvent *event);
+    void setSendKeySource(const Backend *backend);
+    void setSendHint(const QString &hint);
     bool handleComposerKey(QKeyEvent *event);
     void dismissMentionSearch();
     ChatDraft draft() const;
@@ -70,6 +74,9 @@ public:
     void dismissEmoji();
 
 private:
+    bool eventFilter(QObject *target, QEvent *event) override;
+    bool sendByEnter() const;
+    void refreshKeyHints();
     void updateEditBanner();
 
     struct Candidate {
@@ -101,6 +108,7 @@ private:
     void stageImage(const QImage &image);
     void setDraftImage(std::shared_ptr<const ChatDraftImage> image);
 
+    const Backend *m_sendKeySource = nullptr;
     ChatTextEdit *m_input = nullptr;
     QFrame *m_imageRow = nullptr;
     QLabel *m_imagePreview = nullptr;
@@ -126,6 +134,7 @@ private:
     int m_preEditAnchor = 0;
     int m_preEditPosition = 0;
     QString m_sendName;
+    QString m_sendHint;
     QString m_editId;
     QString m_editDialog;
     QString m_editOriginal;

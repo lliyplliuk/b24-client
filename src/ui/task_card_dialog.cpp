@@ -609,11 +609,6 @@ bool TaskCardDialog::eventFilter(QObject *target, QEvent *event)
         auto *key = static_cast<QKeyEvent *>(event);
         if (m_composer->handleComposerKey(key))
             return true;
-        if ((key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) &&
-            !(key->modifiers() & Qt::ShiftModifier)) {
-            send();
-            return true;
-        }
     }
     return QDialog::eventFilter(target, event);
 }
@@ -771,7 +766,7 @@ void TaskCardDialog::updateButtons()
     const bool canSubmit = editingMessage ? m_composer->canSaveMessageEdit(wire) : !m_sending
         && text.size() <= kMessageCharacters && (m_composer->hasDraftImage() ? !m_uploading : !text.isEmpty());
     m_send->setEnabled(m_writable && canSubmit);
-    m_send->setToolTip(editingMessage ? (savingMessage ? QStringLiteral("Сохраняем сообщение…") : QStringLiteral("Сохранить сообщение"))
+    m_composer->setSendHint(editingMessage ? (savingMessage ? QStringLiteral("Сохраняем сообщение…") : QStringLiteral("Сохранить сообщение"))
                                        : m_send->accessibleName());
     if (m_taskActions)
         m_taskActions->refresh();

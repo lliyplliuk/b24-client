@@ -17,6 +17,7 @@
 
 #include <QCheckBox>
 #include <QCloseEvent>
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDesktopServices>
 #include <QGuiApplication>
@@ -73,7 +74,11 @@ MainWindow::MainWindow(Backend *backend, bool readOnly, QWidget *parent, PublicL
     connect(m_backend, &Backend::workdayLoaded, this, applyRailWorkday);
     connect(m_backend, &Backend::workdayChanged, this, applyRailWorkday);
     m_accountScope = m_backend->settingsScope();
-    connect(m_backend, &Backend::accountScopeChanged, this, [this] {
+    const auto loadComposerDefault = [this] {
+        if (!m_accountScope.isEmpty() && !m_backend->isDemo())
+            m_backend->requestNotificationSettings();
+    };
+    connect(m_backend, &Backend::accountScopeChanged, this, [this, loadComposerDefault] {
         const auto scope = m_backend->settingsScope();
         if (scope != m_accountScope) {
             m_projectsPanel->resetAccount(!m_accountScope.isEmpty());
@@ -89,6 +94,7 @@ MainWindow::MainWindow(Backend *backend, bool readOnly, QWidget *parent, PublicL
             }
             m_chatPanel->clearPendingReactions();
             m_accountScope = scope;
+            loadComposerDefault();
         }
         reloadChatVisibilityPreference();
         m_projectsPanel->updateColumnWidthContext(scope);
@@ -139,6 +145,7 @@ MainWindow::MainWindow(Backend *backend, bool readOnly, QWidget *parent, PublicL
     });
     m_messagePreviews->connectBackend();
 
+    loadComposerDefault();
     reloadChatVisibilityPreference();
     m_chatPanel->updateComposers();
     refreshCurrentSection();
@@ -209,6 +216,27 @@ void MainWindow::showProfileSettings()
             }
         });
 #endif
+        auto *sendLabel = new QLabel(QStringLiteral("Отправка"), m_profileSettings);
+        auto *sendKey = new QComboBox(m_profileSettings);
+        sendLabel->setBuddy(sendKey);
+        sendKey->setAccessibleName(sendLabel->text());
+        sendKey->addItem(QStringLiteral("Как на портале"));
+        sendKey->addItem(QStringLiteral("Enter"), true);
+        sendKey->addItem(QStringLiteral("Ctrl+Enter"), false);
+        const auto local = chatPreferences().value(composerSendByEnterKey);
+        if (local.isValid())
+            sendKey->setCurrentIndex(sendKey->findData(local.toBool()));
+        connect(sendKey, &QComboBox::currentIndexChanged, sendKey, [sendKey] {
+            const auto value = sendKey->currentData();
+            if (value.isValid())
+                chatPreferences().setValue(composerSendByEnterKey, value);
+            else
+                chatPreferences().remove(composerSendByEnterKey);
+        });
+        auto *sendRow = new QHBoxLayout;
+        sendRow->addWidget(sendLabel);
+        sendRow->addWidget(sendKey, 1);
+        layout->addLayout(sendRow);
         auto *done = ui::button(QStringLiteral("Готово"), QStringLiteral("Закрыть настройки профиля"),
                                 m_profileSettings);
         connect(done, &QPushButton::clicked, m_profileSettings, &QDialog::accept);

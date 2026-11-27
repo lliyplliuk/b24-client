@@ -88,6 +88,7 @@ public:
     bool omitRecentUser = false;
     bool unreadHistoryFixture = false;
     bool serverSoundMuted = false;
+    QJsonValue serverSendByEnter = QJsonValue::Undefined;
     bool portalStatusFixture = false;
     mutable QString portalStatus = QStringLiteral("online");
     mutable int serverGeneralVolume = 100;

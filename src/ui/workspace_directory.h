@@ -9,6 +9,7 @@
 
 namespace bx {
 
+inline const QString composerSendByEnterKey = QStringLiteral("ui/composer/sendByEnter");
 QSettings chatPreferences();
 
 class DirectorySplitter final : public QSplitter {

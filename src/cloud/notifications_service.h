@@ -39,6 +39,7 @@ public:
     void resetSettings();
     void clearHistory(bool task);
     void clearPendingPopups();
+    bool sendByEnter() const;
     bool reconnectSettingsNeeded() const;
     void resetReconnectSettings();
     void settleInitialPortalStatus();

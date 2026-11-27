@@ -10,6 +10,7 @@ void ChatPanel::createComposer(QWidget *reading, ui::HistoryList *history)
 {
     m_chatComposer = new ui::ChatComposer(reading, QStringLiteral("Текст сообщения"),
         QStringLiteral("Эмодзи в чате"), QStringLiteral("Прикрепить файл в чат"), QStringLiteral("Отправить сообщение"));
+    m_chatComposer->setSendKeySource(m_backend);
     m_chatInput = m_chatComposer->input();
     m_chatComposer->setEditLatest([this, history] { return editLatestMessage(history, m_currentChatId); });
     m_chatComposer->setTypingActions([this] {
@@ -71,7 +72,7 @@ void ChatPanel::updateComposers()
     const bool canSubmit = editing ? m_chatComposer->canSaveMessageEdit(wire) : !sending
         && text.size() <= ui::kMessageCharacters && (hasImage ? !m_workspace.uploadPending() : !text.isEmpty());
     m_chatSend->setEnabled(enabled && canSubmit);
-    m_chatSend->setToolTip(editing ? (saving ? QStringLiteral("Сохраняем сообщение…") : QStringLiteral("Сохранить сообщение"))
+    m_chatComposer->setSendHint(editing ? (saving ? QStringLiteral("Сохраняем сообщение…") : QStringLiteral("Сохранить сообщение"))
         : text.size() > ui::kMessageCharacters ? QStringLiteral("Максимум 20 000 символов")
         : sending || (hasImage && m_workspace.uploadPending()) ? QStringLiteral("Отправка…")
         : QStringLiteral("Отправить сообщение"));

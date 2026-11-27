@@ -11,6 +11,7 @@ class ChatTextEdit final : public QPlainTextEdit {
 public:
     explicit ChatTextEdit(QWidget *parent);
     bool composing() const;
+    std::function<void(int &start, int &end)> adjustFormattingRange;
     std::function<void()> userEdited;
     std::function<bool()> mayPasteImage;
     std::function<void(const QImage &)> imagePasted;
@@ -25,6 +26,7 @@ protected:
     void inputMethodEvent(QInputMethodEvent *event) override;
 
 private:
+    void toggleTag(QChar tag);
     bool acceptsImagePaste() const;
 
     static constexpr int singleLineHeight = 43;

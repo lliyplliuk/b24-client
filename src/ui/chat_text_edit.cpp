@@ -92,10 +92,130 @@ void ChatTextEdit::changeEvent(QEvent *event)
     }
 }
 
+namespace {
+int formattingKey(const QKeyEvent &event)
+{
+    const int key = event.key();
+    if ((key >= Qt::Key_A && key <= Qt::Key_Z) || !QChar::isLetter(key))
+        return key;
+
+#ifdef Q_OS_MACOS
+    // Cocoa exposes the ANSI hardware key code as nativeVirtualKey.
+    switch (event.nativeVirtualKey()) {
+    case 0x0b: return Qt::Key_B;
+    case 0x22: return Qt::Key_I;
+    case 0x20: return Qt::Key_U;
+    case 0x01: return Qt::Key_S;
+    }
+#else
+    // Windows virtual keys and Latin XKB keysyms use ASCII letter codes.
+    const auto vk = event.nativeVirtualKey();
+    if (vk >= 'A' && vk <= 'Z')
+        return int(vk);
+    if (vk >= 'a' && vk <= 'z')
+        return int(vk - 'a' + 'A');
+#ifdef Q_OS_LINUX
+    // On X11 and Wayland the keysym may also be Cyrillic. Qt supplies an XKB
+    // scan code (evdev code + 8) on both platforms.
+    switch (event.nativeScanCode()) {
+    case 56: return Qt::Key_B;
+    case 31: return Qt::Key_I;
+    case 30: return Qt::Key_U;
+    case 39: return Qt::Key_S;
+    }
+#endif
+#endif
+    return key;
+}
+
+QChar formattingTag(const QKeyEvent &event)
+{
+    if (!event.modifiers().testFlag(Qt::ControlModifier))
+        return {};
+    const int key = formattingKey(event);
+    if (event.modifiers() == (Qt::ControlModifier | Qt::ShiftModifier) && key == Qt::Key_S)
+        return QLatin1Char('s');
+    if (event.modifiers() == Qt::ControlModifier) {
+        switch (key) {
+        case Qt::Key_B: return QLatin1Char('b');
+        case Qt::Key_I: return QLatin1Char('i');
+        case Qt::Key_U: return QLatin1Char('u');
+        }
+    }
+    return {};
+}
+
+// The first opening tag and the last closing tag must belong to the same pair.
+bool wrapped(QStringView text, QStringView open, QStringView close)
+{
+    if (!text.startsWith(open, Qt::CaseInsensitive) || !text.endsWith(close, Qt::CaseInsensitive))
+        return false;
+    int depth = 0;
+    for (auto i = text.indexOf(QLatin1Char('[')); i >= 0; i = text.indexOf(QLatin1Char('['), i + 1)) {
+        const auto tail = text.sliced(i);
+        if (tail.startsWith(open, Qt::CaseInsensitive))
+            ++depth;
+        else if (tail.startsWith(close, Qt::CaseInsensitive) && --depth == 0)
+            return tail.size() == close.size();
+    }
+    return false;
+}
+} // namespace
+
+void ChatTextEdit::toggleTag(QChar tag)
+{
+    const auto open = QStringLiteral("[%1]").arg(tag);
+    const auto close = QStringLiteral("[/%1]").arg(tag);
+    auto cursor = textCursor();
+    int start = cursor.selectionStart();
+    int end = cursor.selectionEnd();
+    const bool backwards = cursor.position() < cursor.anchor();
+    if (adjustFormattingRange)
+        adjustFormattingRange(start, end);
+    const auto text = toPlainText();
+    const QStringView view(text);
+    const int openingSize = open.size();
+    const int closingSize = close.size();
+    bool remove = wrapped(view.sliced(start, end - start), open, close);
+    if (remove) {
+        start += openingSize;
+        end -= closingSize;
+    } else if (start >= openingSize && end + closingSize <= view.size()) {
+        remove = wrapped(view.sliced(start - openingSize, end - start + openingSize + closingSize), open, close);
+    }
+
+    // Edit only the delimiters so selected mentions retain their QTextCharFormat.
+    cursor.beginEditBlock();
+    cursor.setPosition(end);
+    if (remove) {
+        cursor.setPosition(end + closingSize, QTextCursor::KeepAnchor);
+        cursor.removeSelectedText();
+        cursor.setPosition(start);
+        cursor.setPosition(start - openingSize, QTextCursor::KeepAnchor);
+        cursor.removeSelectedText();
+        start -= openingSize;
+        end -= openingSize;
+    } else {
+        cursor.insertText(close, QTextCharFormat());
+        cursor.setPosition(start);
+        cursor.insertText(open, QTextCharFormat());
+        start += openingSize;
+        end += openingSize;
+    }
+    cursor.endEditBlock();
+    cursor.setPosition(backwards ? end : start);
+    cursor.setPosition(backwards ? start : end, QTextCursor::KeepAnchor);
+    setTextCursor(cursor);
+}
+
 void ChatTextEdit::keyPressEvent(QKeyEvent *event)
 {
     const auto revision = document()->revision();
-    QPlainTextEdit::keyPressEvent(event);
+    const auto tag = formattingTag(*event);
+    if (!tag.isNull() && !isReadOnly() && !m_preedit)
+        toggleTag(tag);
+    else
+        QPlainTextEdit::keyPressEvent(event);
     if (userEdited && !m_preedit && !document()->isEmpty() && document()->revision() != revision)
         userEdited();
 }

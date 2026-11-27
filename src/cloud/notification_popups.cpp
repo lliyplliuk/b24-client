@@ -14,6 +14,7 @@ namespace bx {
 using namespace cloud_rows;
 
 const QString soundsOp = operationKey(OperationKind::ChatSoundSettings);
+const QString sendByEnterSetting = QStringLiteral("sendByEnter");
 const QString soundMuted = QStringLiteral("soundMuted");
 const QString volumeGeneral = QStringLiteral("soundVolumeGeneral");
 const QString volumeMessages = QStringLiteral("soundVolumeMessages");
@@ -368,7 +369,7 @@ void NotificationsService::handleSettingsPull(const QJsonObject &params)
         if (params.contains(key))
             m_notificationSettingChanges.insert(key, {revision, params.value(key)});
     };
-    for (const auto &key : {soundMuted, volumeGeneral, volumeMessages, notifyScheme})
+    for (const auto &key : {soundMuted, volumeGeneral, volumeMessages, notifyScheme, sendByEnterSetting})
         remember(key);
     for (const auto &key : simpleChannels)
         remember(key);
@@ -420,7 +421,7 @@ void NotificationsService::applyChatPopupSettings(const QJsonObject &settings, C
     }
     if (!push && !settings.isEmpty())
         m_chatPopupSettingsKnown = true;
-    for (const auto *key : {&notifyScheme, &notifyOnComputer, &soundMuted, &volumeGeneral, &volumeMessages}) {
+    for (const auto *key : {&notifyScheme, &notifyOnComputer, &soundMuted, &volumeGeneral, &volumeMessages, &sendByEnterSetting}) {
         const auto setting = settings.value(*key);
         if (!setting.isUndefined() && (!initial || !m_chatPopupSettings.contains(*key)))
             m_chatPopupSettings.insert(*key, setting);
@@ -494,6 +495,8 @@ void NotificationsService::requestNotificationSettings(const QString &operation,
                 if (entry.value().first > before)
                     data.insert(entry.key(), entry.value().second);
             QVariantMap settings;
+            if (const auto sendKey = notificationFlag(data.value(sendByEnterSetting)))
+                settings.insert(sendByEnterSetting, *sendKey);
             if (const auto muted = notificationFlag(data.value(soundMuted)))
                 settings.insert(soundMuted, *muted);
             for (const auto &name : {volumeGeneral, volumeMessages}) {
@@ -521,6 +524,11 @@ void NotificationsService::requestNotificationSettings(const QString &operation,
             }
         });
     });
+}
+
+bool NotificationsService::sendByEnter() const
+{
+    return notificationFlag(m_chatPopupSettings.value(sendByEnterSetting)).value_or(true);
 }
 
 void NotificationsService::resetSettings()

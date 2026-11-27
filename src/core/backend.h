@@ -32,6 +32,7 @@ public:
     virtual bool isDemo() const = 0;
     virtual QUrl portalOrigin() const = 0;
     virtual QUrl messageMediaOrigin() const { return portalOrigin(); }
+    virtual bool portalSendByEnter() const { return true; }
     virtual QString settingsScope() const { return {}; }
     static QString reactionOperationKey(const QString &dialogId, const QString &messageId, const QString &code)
     {

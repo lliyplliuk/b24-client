@@ -1,6 +1,10 @@
 #include "ui/history_list.h"
 #include "pilot_fixture.h"
 
+#include <QHelpEvent>
+#include <QInputMethodEvent>
+#include <QScopeGuard>
+
 using namespace bx;
 using namespace bx::test;
 
@@ -8,6 +12,209 @@ class UiChatHistoryTest : public PilotFixture {
     Q_OBJECT
 
 private slots:
+    void composerFormatting_data()
+    {
+        QTest::addColumn<int>("key");
+        QTest::addColumn<QString>("tag");
+        QTest::newRow("bold") << int(Qt::Key_B) << QStringLiteral("b");
+        QTest::newRow("italic") << int(Qt::Key_I) << QStringLiteral("i");
+        QTest::newRow("underline") << int(Qt::Key_U) << QStringLiteral("u");
+        QTest::newRow("strike") << int(Qt::Key_S) << QStringLiteral("s");
+    }
+
+    void composerFormatting()
+    {
+        QFETCH(int, key);
+        QFETCH(QString, tag);
+        QWidget host;
+        ui::ChatComposer composer(&host, {}, {}, {}, {});
+        auto *input = composer.input();
+        const auto modifiers = key == Qt::Key_S ? Qt::ControlModifier | Qt::ShiftModifier : Qt::ControlModifier;
+        for (const auto &content : {QStringLiteral("один\nдва"), QString()}) {
+            input->setPlainText(content);
+            input->selectAll();
+            QTest::keyClick(input, Qt::Key(key), modifiers);
+            QCOMPARE(composer.wireText(), QStringLiteral("[%1]%2[/%1]").arg(tag, content));
+            QCOMPARE(input->textCursor().selectionStart(), 3);
+            QCOMPARE(input->textCursor().selectionEnd(), 3 + content.size());
+            QTest::keyClick(input, Qt::Key(key), modifiers);
+            QCOMPARE(composer.wireText(), content);
+        }
+    }
+
+    void nativeFormattingKeysAndUndo_data()
+    {
+        QTest::addColumn<int>("logical");
+        QTest::addColumn<quint32>("native");
+        QTest::addColumn<quint32>("scan");
+        QTest::addColumn<QString>("tag");
+        const auto add = [](const char *name, char16_t logical, char latin, quint32 cocoa, quint32 xkb) {
+#ifdef Q_OS_MACOS
+            const quint32 native = cocoa;
+#else
+            const quint32 native = QChar::fromLatin1(latin).toUpper().unicode();
+#endif
+            const auto tag = QString(QChar::fromLatin1(latin));
+            QTest::newRow(name) << int(logical) << native << 0u << tag;
+#ifdef Q_OS_LINUX
+            // With a Cyrillic XKB keysym the physical scan code identifies the shortcut.
+            QTest::newRow(qPrintable(QString::fromLatin1(name) + QStringLiteral("-xkb")))
+                << int(logical) << 0u << xkb << tag;
+#endif
+        };
+        add("bold", u'И', 'b', 0x0b, 56);
+        add("italic", u'Ш', 'i', 0x22, 31);
+        add("underline", u'Г', 'u', 0x20, 30);
+        add("strike", u'Ы', 's', 0x01, 39);
+    }
+
+    void nativeFormattingKeysAndUndo()
+    {
+        QFETCH(int, logical);
+        QFETCH(quint32, native);
+        QFETCH(quint32, scan);
+        QFETCH(QString, tag);
+        QWidget host;
+        ui::ChatComposer composer(&host, {}, {}, {}, {});
+        auto *input = composer.input();
+        input->setPlainText(QStringLiteral("до текст после"));
+        auto cursor = input->textCursor();
+        cursor.setPosition(3);
+        cursor.setPosition(8, QTextCursor::KeepAnchor);
+        input->setTextCursor(cursor);
+        const auto mods = tag == QStringLiteral("s") ? Qt::ControlModifier | Qt::ShiftModifier : Qt::ControlModifier;
+        QKeyEvent key(QEvent::KeyPress, logical, mods, scan, native, 0);
+        QApplication::sendEvent(input, &key);
+        QCOMPARE(input->toPlainText(), QStringLiteral("до [%1]текст[/%1] после").arg(tag));
+        QTest::keyClick(input, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(input->toPlainText(), QStringLiteral("до текст после"));
+        QVERIFY(!input->document()->isUndoAvailable());
+    }
+
+    void composingEnterLeavesDraftForInputMethod()
+    {
+        QWidget host;
+        ui::ChatComposer composer(&host, {}, {}, {}, {});
+        composer.input()->setPlainText(QStringLiteral("Черновик"));
+        QInputMethodEvent preedit(QStringLiteral("か"), {});
+        QApplication::sendEvent(composer.input(), &preedit);
+        QVERIFY(composer.composing());
+        QSignalSpy sends(composer.send(), &QPushButton::clicked);
+        for (const auto modifiers : {Qt::NoModifier, Qt::ControlModifier}) {
+            QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, modifiers);
+            QVERIFY(!composer.handleComposerKey(&enter));
+            QCOMPARE(sends.size(), 0);
+            QCOMPARE(composer.input()->toPlainText(), QStringLiteral("Черновик"));
+        }
+    }
+
+    void composerFormattingPreservesMentionAndUndo()
+    {
+        QWidget host;
+        ui::ChatComposer composer(&host, {}, {}, {}, {});
+        composer.setDraft({QStringLiteral("@Ира"), {}, {{0, QStringLiteral("42"), QStringLiteral("Ира")}}});
+        auto *input = composer.input();
+        input->selectAll();
+        QTest::keyClick(input, Qt::Key_B, Qt::ControlModifier);
+        QCOMPARE(composer.wireText(), QStringLiteral("[b][USER=42]Ира[/USER][/b]"));
+        input->undo();
+        QCOMPARE(composer.wireText(), QStringLiteral("[USER=42]Ира[/USER]"));
+        auto cursor = input->textCursor();
+        cursor.setPosition(1);
+        cursor.setPosition(3, QTextCursor::KeepAnchor);
+        input->setTextCursor(cursor);
+        QTest::keyClick(input, Qt::Key_I, Qt::ControlModifier);
+        QCOMPARE(composer.wireText(), QStringLiteral("[i][USER=42]Ира[/USER][/i]"));
+        input->undo();
+        cursor.setPosition(2);
+        input->setTextCursor(cursor);
+        QTest::keyClick(input, Qt::Key_U, Qt::ControlModifier);
+        QCOMPARE(composer.wireText(), QStringLiteral("[USER=42]Ира[/USER][u][/u]"));
+        QVERIFY(!input->textCursor().hasSelection());
+        input->setPlainText(QStringLiteral("[U]текст[/U]"));
+        input->selectAll();
+        QTest::keyClick(input, Qt::Key_U, Qt::ControlModifier);
+        QCOMPARE(composer.wireText(), QStringLiteral("текст"));
+    }
+
+    void composerSendKeys_data()
+    {
+        QTest::addColumn<bool>("task");
+        QTest::addColumn<bool>("ctrl");
+        QTest::addColumn<bool>("followPortal");
+        QTest::newRow("chat-enter") << false << false << false;
+        QTest::newRow("chat-control-enter") << false << true << false;
+        QTest::newRow("task-enter") << true << false << false;
+        QTest::newRow("task-control-enter") << true << true << false;
+        QTest::newRow("portal-control-enter") << false << true << true;
+    }
+
+    void composerSendKeys()
+    {
+        QFETCH(bool, task);
+        QFETCH(bool, ctrl);
+        QFETCH(bool, followPortal);
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->demoMode = false;
+        backend->portalEnter = followPortal ? !ctrl : ctrl;
+        MainWindow window(backend.get());
+        window.show();
+        emit backend->connectionChanged(true);
+        backend->accountScope = QStringLiteral("composer-account");
+        emit backend->accountScopeChanged();
+        QCOMPARE(backend->noticeSettingsReads, 1);
+        auto *profile = findAccessible<QPushButton>(&window, QStringLiteral("Настройки профиля"));
+        QVERIFY(profile);
+        profile->click();
+        auto *scheme = findAccessible<QComboBox>(&window, QStringLiteral("Отправка"));
+        QVERIFY(scheme);
+        QCOMPARE(scheme->currentIndex(), 0);
+        const auto restore = qScopeGuard([scheme] { scheme->setCurrentIndex(0); });
+        if (!followPortal)
+            scheme->setCurrentText(ctrl ? QStringLiteral("Ctrl+Enter") : QStringLiteral("Enter"));
+        auto *done = findAccessible<QPushButton>(&window, QStringLiteral("Закрыть настройки профиля"));
+        QVERIFY(done);
+        done->click();
+        auto *input = findAccessible<QPlainTextEdit>(&window, QStringLiteral("Текст сообщения"));
+        if (task) {
+            window.openTaskCard(QStringLiteral("501"));
+            auto *card = dynamic_cast<ui::TaskCardDialog *>(window.findChild<QDialog *>(QStringLiteral("taskCardDialog")));
+            QVERIFY(card);
+            input = card->messageInput();
+        }
+        QVERIFY(input);
+        auto *composer = dynamic_cast<ui::ChatComposer *>(input->parentWidget());
+        QVERIFY(composer);
+        const auto checkHint = [&](QWidget *widget, bool ctrlEnter) {
+            QHelpEvent hover(QEvent::ToolTip, QPoint(), widget->mapToGlobal(QPoint()));
+            QApplication::sendEvent(widget, &hover);
+            const auto tip = widget->toolTip();
+            const auto key = ctrlEnter ? QStringLiteral("Ctrl+Enter") : QStringLiteral("Enter");
+            if (widget == input)
+                QVERIFY2(tip.startsWith(key + QStringLiteral(" — отправить")), qPrintable(tip));
+            else
+                QVERIFY2(tip.endsWith(QStringLiteral("(%1)").arg(key)), qPrintable(tip));
+        };
+        for (QWidget *widget : QList<QWidget *>{input, composer->send()}) {
+            checkHint(widget, ctrl);
+            scheme->setCurrentText(ctrl ? QStringLiteral("Enter") : QStringLiteral("Ctrl+Enter"));
+            checkHint(widget, !ctrl);
+            scheme->setCurrentIndex(followPortal ? 0 : scheme->findText(ctrl ? QStringLiteral("Ctrl+Enter") : QStringLiteral("Enter")));
+        }
+        QTest::keyClicks(input, QStringLiteral("first"));
+        input->selectAll();
+        QTest::keyClick(input, Qt::Key_B, Qt::ControlModifier);
+        QCOMPARE(input->toPlainText(), QStringLiteral("[b]first[/b]"));
+        QTest::keyClick(input, Qt::Key_B, Qt::ControlModifier);
+        input->moveCursor(QTextCursor::End);
+        QTest::keyClick(input, Qt::Key_Return, ctrl ? Qt::NoModifier : Qt::ControlModifier);
+        QCOMPARE(input->toPlainText(), QStringLiteral("first\n"));
+        QCOMPARE(backend->chatSendRequests + backend->taskSendRequests, 0);
+        QTest::keyClicks(input, QStringLiteral("second"));
+        QTest::keyClick(input, Qt::Key_Return, ctrl ? Qt::ControlModifier : Qt::NoModifier);
+        QCOMPARE(task ? backend->sentTask : backend->sentChat, QStringLiteral("first\nsecond"));
+    }
+
     void quickReactionsAndFullPaletteWorkInBothHistories()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());

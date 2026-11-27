@@ -126,6 +126,8 @@ public:
     explicit FixtureBackend(QObject *parent = nullptr) : Backend(parent) {}
 
     QString displayName() const override { return QStringLiteral("Тестовый портал"); }
+    bool portalEnter = true;
+    bool portalSendByEnter() const override { return portalEnter; }
     bool isDemo() const override { return demoMode; }
     QString settingsScope() const override { return accountScope; }
     QUrl portalOrigin() const override { return QUrl(QStringLiteral("https://example.bitrix24.ru")); }

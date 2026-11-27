@@ -1,11 +1,13 @@
 #include "ui/chat_composer.h"
 
+#include "core/backend.h"
 #include "core/notification_targets.h"
 #include "core/tunables.h"
 #include "ui/chat_text_edit.h"
 #include "ui/emoji_panel.h"
 #include "ui/glyph_button.h"
 #include "ui/people_suggestions.h"
+#include "ui/workspace_directory.h"
 #include "ui/workspace_style.h"
 #include <QBuffer>
 #include <QDir>
@@ -91,6 +93,17 @@ ChatComposer::ChatComposer(QWidget *host, const QString &inputName, const QStrin
     m_file = new GlyphButton(Glyph::Attach, fileName, this);
     layout->addWidget(m_file, 0, Qt::AlignBottom);
     m_input = new ChatTextEdit(this);
+    m_input->adjustFormattingRange = [this](int &start, int &end) {
+        // Keep a mention addressable on the wire. A caret inside it types after the mention.
+        const bool caret = start == end;
+        for (const auto &mention : mentionSpans()) {
+            const int after = mention.start + 1 + mention.name.size();
+            if (start > mention.start && start < after)
+                start = caret ? after : mention.start;
+            if (end > mention.start && end < after)
+                end = after;
+        }
+    };
     m_input->mayPasteImage = [this] { return !editingMessage(); };
     m_input->imagePasted = [this](const QImage &image) { stageImage(image); };
     m_input->userEdited = [this] {
@@ -103,7 +116,6 @@ ChatComposer::ChatComposer(QWidget *host, const QString &inputName, const QStrin
     m_input->setObjectName(QStringLiteral("chatEditor"));
     m_input->setAccessibleName(inputName);
     setPlaceholderText(QStringLiteral("Напишите сообщение"));
-    m_input->setToolTip(QStringLiteral("Enter — отправить, Shift+Enter — новая строка"));
     m_input->setTabChangesFocus(true);
     m_input->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     m_input->setFrameShape(QFrame::NoFrame);
@@ -131,6 +143,10 @@ ChatComposer::ChatComposer(QWidget *host, const QString &inputName, const QStrin
     layout->addWidget(m_emoji, 0, Qt::AlignBottom);
     m_send = new GlyphButton(Glyph::Send, sendName, this, true);
     m_sendName = sendName;
+    m_input->installEventFilter(this);
+    m_input->viewport()->installEventFilter(this);
+    m_send->installEventFilter(this);
+    setSendHint(sendName);
     layout->addWidget(m_send, 0, Qt::AlignBottom);
 
     connect(m_emoji, &QPushButton::clicked, this, [this, host] {
@@ -249,7 +265,7 @@ void ChatComposer::beginMessageEdit(const QString &dialog, const QString &id, co
     m_send->setAccessibleName(QStringLiteral("Сохранить сообщение"));
     m_cancelQuote->setAccessibleName(QStringLiteral("Отменить редактирование сообщения"));
     m_cancelQuote->setToolTip(QStringLiteral("Отменить редактирование (Escape)"));
-    m_input->setToolTip(QStringLiteral("Enter — сохранить, Shift+Enter — новая строка, Escape — отменить"));
+    setSendHint(m_send->accessibleName());
     setDraft({text, {}, {}});
     m_input->moveCursor(QTextCursor::End);
     m_input->setFocus(Qt::OtherFocusReason);
@@ -299,7 +315,7 @@ void ChatComposer::finishMessageEdit()
     m_send->setAccessibleName(m_sendName);
     m_cancelQuote->setAccessibleName(QStringLiteral("Отменить ответ"));
     m_cancelQuote->setToolTip(QStringLiteral("Отменить ответ"));
-    m_input->setToolTip(QStringLiteral("Enter — отправить, Shift+Enter — новая строка"));
+    setSendHint(m_sendName);
     const auto saved = std::exchange(m_preEditDraft, {});
     setDraft(saved);
     auto cursor = m_input->textCursor();
@@ -415,12 +431,58 @@ bool ChatComposer::handleMentionKey(QKeyEvent *event)
     return !m_input->composing() && m_mentions->handleKey(event);
 }
 
+void ChatComposer::setSendKeySource(const Backend *backend)
+{
+    m_sendKeySource = backend;
+    refreshKeyHints();
+}
+
+bool ChatComposer::sendByEnter() const
+{
+    return chatPreferences().value(composerSendByEnterKey,
+        !m_sendKeySource || m_sendKeySource->portalSendByEnter()).toBool();
+}
+
+void ChatComposer::setSendHint(const QString &hint)
+{
+    m_sendHint = hint;
+    refreshKeyHints();
+}
+
+void ChatComposer::refreshKeyHints()
+{
+    const auto key = sendByEnter() ? QStringLiteral("Enter") : QStringLiteral("Ctrl+Enter");
+    m_input->setToolTip((editingMessage()
+        ? QStringLiteral("%1 — сохранить, Shift+Enter — новая строка, Escape — отменить")
+        : QStringLiteral("%1 — отправить, Shift+Enter — новая строка")).arg(key));
+    m_send->setToolTip(QStringLiteral("%1 (%2)").arg(m_sendHint, key));
+}
+
+bool ChatComposer::eventFilter(QObject *target, QEvent *event)
+{
+    if (event->type() == QEvent::ToolTip)
+        refreshKeyHints();
+    return QFrame::eventFilter(target, event);
+}
+
 bool ChatComposer::handleComposerKey(QKeyEvent *event)
 {
+    if (composing())
+        return false;
     if (handleMentionKey(event))
         return true;
+    if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
+        const auto modifiers = event->modifiers() & ~Qt::KeypadModifier;
+        if (modifiers == Qt::NoModifier || modifiers == Qt::ControlModifier) {
+            if (sendByEnter() == (modifiers == Qt::NoModifier))
+                m_send->click();
+            else if (!m_input->isReadOnly())
+                m_input->insertPlainText(QStringLiteral("\n"));
+            return true;
+        }
+    }
     if (event->key() == Qt::Key_Up && event->modifiers() == Qt::NoModifier
-        && !composing() && !editingMessage() && !m_mentions->isVisible()
+        && !editingMessage() && !m_mentions->isVisible()
         && m_input->document()->isEmpty() && m_reply.id.isEmpty() && !hasDraftImage() && m_onEditLatest)
         return m_onEditLatest();
     return event->key() == Qt::Key_Escape && cancelMessageEdit();

@@ -663,6 +663,7 @@ QByteArray CloudFixture::reply(const Request &request) const
     if (action == QStringLiteral("im.v2.Settings.General.list")) {
         QJsonObject sound{{"soundMuted", serverSoundMuted}, {"soundVolumeGeneral", serverGeneralVolume},
                           {"soundVolumeMessages", serverMessageVolume}};
+        sound.insert(QStringLiteral("sendByEnter"), serverSendByEnter);
         if (!serverNotificationScheme.isEmpty()) {
             sound.insert("notifyScheme", serverNotificationScheme);
             if (!omitDesktopDelivery)

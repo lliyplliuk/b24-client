@@ -31,6 +31,7 @@ void TaskCardController::bindHistory(ui::TaskCardDialog *card)
         return m_card == card && m_cardDetailsReady && writable() && card->isActiveWindow()
             ? card->taskChatDialogId() : QString();
     }, [this](const QString &dialog) { m_backend->notifyChatTyping(dialog); });
+    card->composer()->setSendKeySource(m_backend);
     card->composer()->setEditLatest([this, card, history] {
         return m_card == card && m_cardDetailsReady && m_chatPanel->editLatestMessage(history, card->taskChatDialogId());
     });

@@ -153,11 +153,6 @@ bool ChatPanel::eventFilter(QObject *watched, QEvent *event)
         auto *key = static_cast<QKeyEvent *>(event);
         if (m_chatComposer->handleComposerKey(key))
             return true;
-        if ((key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) &&
-            !(key->modifiers() & Qt::ShiftModifier)) {
-            onSendChat();
-            return true;
-        }
     }
     return QWidget::eventFilter(watched, event);
 }

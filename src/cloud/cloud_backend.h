@@ -41,6 +41,7 @@ public:
     QString displayName() const override;
     bool isDemo() const override { return false; }
     QUrl portalOrigin() const override { return m_session.origin; }
+    bool portalSendByEnter() const override { return m_notices.sendByEnter(); }
     QString settingsScope() const override;
     void start() override;
     void stop() override;
