@@ -146,24 +146,43 @@ void CloudFixture::releaseHeldBoardResponse()
     heldBoardResponse.clear();
 }
 
-void CloudFixture::releaseHeldDownload()
+bool CloudFixture::matches(const Request &request, const QString &key)
 {
-    if (!heldDownloadSocket)
-        return;
-    heldDownloadSocket->write(heldDownloadResponse);
-    heldDownloadSocket->disconnectFromHost();
-    heldDownloadSocket.clear();
-    heldDownloadResponse.clear();
+    return request.action() == key || request.url.path() == key;
 }
 
-void CloudFixture::releaseHeldIdentity()
+void CloudFixture::route(const QString &key, Responder responder)
 {
-    if (!heldIdentitySocket)
+    routes.insert(key, std::move(responder));
+}
+
+void CloudFixture::route(const QString &key, const QByteArray &body)
+{
+    route(key, [body](const Request &) { return body; });
+}
+
+void CloudFixture::hold(const QString &key)
+{
+    holdKeys.insert(key);
+}
+
+bool CloudFixture::isHeld(const QString &key) const
+{
+    const auto it = held.constFind(key);
+    return it != held.constEnd() && it->socket;
+}
+
+void CloudFixture::release(const QString &key, const QByteArray &extraHeaders)
+{
+    auto it = held.find(key);
+    if (it == held.end() || !it->socket)
         return;
-    heldIdentitySocket->write(heldIdentityResponse);
-    heldIdentitySocket->disconnectFromHost();
-    heldIdentitySocket.clear();
-    heldIdentityResponse.clear();
+    auto response = it->response;
+    if (!extraHeaders.isEmpty())
+        response.insert(response.indexOf("\r\n") + 2, extraHeaders);
+    it->socket->write(response);
+    it->socket->disconnectFromHost();
+    held.erase(it);
 }
 
 void CloudFixture::releaseHeldNotificationReply(bool fail)
@@ -320,16 +339,12 @@ void CloudFixture::respond(QTcpSocket *socket, QByteArray &buffer)
         heldReadResponse = response;
         return;
     }
-    if (holdNextDownload && request.url.path() == QStringLiteral("/disk/download.xlsx")) {
-        holdNextDownload = false;
-        heldDownloadSocket = socket;
-        heldDownloadResponse = response;
-        return;
-    }
-    if (holdNextIdentity && request.action() == QStringLiteral("main.bitrix.main.controller.loadext.resolveextensions")) {
-        holdNextIdentity = false;
-        heldIdentitySocket = socket;
-        heldIdentityResponse = response;
+    const auto keys = holdKeys.values(); // a copy: the matched key leaves holdKeys below
+    for (const auto &key : keys) {
+        if (!matches(request, key))
+            continue;
+        holdKeys.remove(key);
+        held.insert(key, {socket, response});
         return;
     }
     socket->write(response);
@@ -338,6 +353,10 @@ void CloudFixture::respond(QTcpSocket *socket, QByteArray &buffer)
 
 QByteArray CloudFixture::reply(const Request &request) const
 {
+    for (auto it = routes.cbegin(); it != routes.cend(); ++it) {
+        if (matches(request, it.key()))
+            return it.value()(request);
+    }
     const auto pollGet = request.url.path() == QLatin1String("/rest/vote.AttachedVote.get.json");
     if (pollGet || request.url.path() == QLatin1String("/rest/vote.AttachedVote.vote.json")) {
         return QByteArray(R"({"result":{"attach":{"entityId":701,"canVote":)") + (pollGet ? "true" : "false")
@@ -917,8 +936,6 @@ QByteArray CloudFixture::reply(const Request &request) const
         return ajaxResult(R"({"id":23})");
     if (action == QStringLiteral("tasks.v2.Task.update"))
         return ajaxResult(R"({"id":42})");
-    if (action == QStringLiteral("tasks.v2.Task.Deadline.update") && rejectDeadline)
-        return R"({"status":"success","data":{"id":42},"errors":[{"code":"DEADLINE_DENIED"}]})";
     if (action == QStringLiteral("tasks.v2.Task.Description.update")
         && QJsonDocument::fromJson(request.body).object().value("task").toObject().value("description") == QLatin1String("reject"))
         return ajaxResult("false");

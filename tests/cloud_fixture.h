@@ -8,8 +8,11 @@
 #include <QPointer>
 #include <QTcpServer>
 #include <QTemporaryDir>
+#include <QSet>
 #include <QUrlQuery>
 #include <QWebSocketServer>
+
+#include <functional>
 
 namespace cloud_test {
 
@@ -56,8 +59,18 @@ public:
     void releaseHeldChatResponse();
     void releaseHeldReadResponse(const QByteArray &extraHeaders = {});
     void releaseHeldBoardResponse();
-    void releaseHeldDownload();
-    void releaseHeldIdentity();
+
+    // Table routes: a responder answers every request whose AJAX action or URL path equals the key; it
+    // takes precedence over the built-in branches of reply(). A section's tests register their stubs
+    // here, written by hand from the documented structure, instead of growing the if-chain.
+    using Responder = std::function<QByteArray(const Request &)>;
+    void route(const QString &key, Responder responder);
+    void route(const QString &key, const QByteArray &body);
+    // Holds the next response to the key (action or path) until release(key): the request is
+    // recorded and answered, but the answer stays unsent. Replaces one flag-and-socket pair per scenario.
+    void hold(const QString &key);
+    bool isHeld(const QString &key) const; // a response to the key is waiting for release()
+    void release(const QString &key, const QByteArray &extraHeaders = {});
     void releaseHeldNotificationReply(bool fail = false);
 
     QList<Request> requests;
@@ -78,7 +91,6 @@ public:
     QString holdNextReadResponse;
     bool holdNextOnlineResponse = false;
     bool holdNextIdentityResponse = false;
-    bool rejectDeadline = false;
     bool rejectTaskSearch = false;
     bool malformedTaskSearch = false;
     bool extendedStageFixture = false;
@@ -130,10 +142,8 @@ public:
     mutable QString addedReaction;
     bool omitReplySource = false;
     bool mismatchDownload = false;
-    bool holdNextDownload = false;
     bool denyIdentity = false;
     bool denyCanonicalSession = false;
-    bool holdNextIdentity = false;
     int currentUserId = 11;
     QString downloadRedirect;
     mutable bool pinnedProject = false;
@@ -176,10 +186,14 @@ private:
     QByteArray heldChatResponse;
     QPointer<QTcpSocket> heldOnlineSocket;
     QByteArray heldOnlineResponse;
-    QPointer<QTcpSocket> heldDownloadSocket;
-    QByteArray heldDownloadResponse;
-    QPointer<QTcpSocket> heldIdentitySocket;
-    QByteArray heldIdentityResponse;
+    struct Held {
+        QPointer<QTcpSocket> socket;
+        QByteArray response;
+    };
+    static bool matches(const Request &request, const QString &key);
+    QHash<QString, Responder> routes;
+    QSet<QString> holdKeys;
+    QHash<QString, Held> held;
     QPointer<QTcpSocket> heldNotificationSocket;
     QByteArray heldNotificationResponse;
 };

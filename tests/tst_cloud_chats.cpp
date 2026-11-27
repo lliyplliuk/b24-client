@@ -1616,11 +1616,11 @@ void TestCloudChats::refusingUnsafeDownloadTargetsLeavesLinkDestinationUntouched
     QVERIFY(fixture.requestsFor(QStringLiteral("/disk/download.xlsx")).isEmpty());
 
     QVERIFY(QFile::remove(link));
-    fixture.holdNextDownload = true;
+    fixture.hold(QStringLiteral("/disk/download.xlsx"));
     backend.downloadMessageFile(url, link);
     QTRY_COMPARE(fixture.requestsFor(QStringLiteral("/disk/download.xlsx")).size(), 1);
     QVERIFY(QFile::link(destination, link));
-    fixture.releaseHeldDownload();
+    fixture.release(QStringLiteral("/disk/download.xlsx"));
     QTRY_COMPARE(failures.size(), 3);
     QVERIFY(saved.isEmpty());
     QVERIFY(QFileInfo(link).isSymLink());

@@ -35,17 +35,17 @@ void TestCloudProjects::loadsProjectsDuringAnOptionalSettingsIdentityLookup()
     CloudFixture fixture;
     fixture.dismissedChatsFixture = true;
     fixture.omitRecentUser = true;
-    fixture.holdNextIdentity = true;
+    const auto identity = QStringLiteral("main.bitrix.main.controller.loadext.resolveextensions");
+    fixture.hold(identity);
     QVERIFY(fixture.start());
     CloudBackend backend(fixture.session(), true);
     QSignalSpy projects(&backend, &Backend::projectsLoaded);
     backend.start();
     backend.requestRecentChats();
-    const auto identity = QStringLiteral("main.bitrix.main.controller.loadext.resolveextensions");
     QTRY_COMPARE(fixture.requestsFor(identity).size(), 1);
     backend.requestProjects();
     QTRY_COMPARE_WITH_TIMEOUT(projects.size(), 1, 1200);
-    fixture.releaseHeldIdentity();
+    fixture.release(identity);
 }
 
 void TestCloudProjects::projectsStillLoadWhenOptionalIdentityIsUnavailable()

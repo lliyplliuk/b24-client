@@ -887,7 +887,8 @@ void TestCloudTasks::sendsTaskEditsAndKanbanMutations()
     QTRY_COMPARE(boardUpdated.count(), 4);
     QCOMPARE(fixture.requestsFor(QStringLiteral("modifyColumn")).last().field(QStringLiteral("fields[delete]")), QStringLiteral("1"));
 
-    fixture.rejectDeadline = true;
+    fixture.route(QStringLiteral("tasks.v2.Task.Deadline.update"), QByteArray(
+        R"({"status":"success","data":{"id":42},"errors":[{"code":"DEADLINE_DENIED"}]})"));
     backend.updateTask(QStringLiteral("42"), edit);
     QTRY_COMPARE(failure.count(), 1);
     QCOMPARE(failure.first().first().toString(), QStringLiteral("update-task:42"));
