@@ -60,6 +60,9 @@ signals:
     void calendarsChanged();
     // Events changed (an own action or someone else's): the visible range must be read again.
     void eventsChanged();
+    // Occurrences that no longer exist (deleted here or by someone else), as CalendarEvent::identityKey().
+    // The only way a card learns of a deletion; an event missing from a read may just have moved.
+    void eventsRemoved(const QStringList &identityKeys);
     void actionFinished(const QString &requestId, bx::CalendarAction action);
     void actionFailed(const QString &requestId, bx::CalendarAction action, const QString &detail);
 

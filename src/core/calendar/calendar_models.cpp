@@ -107,6 +107,14 @@ QString CalendarEvent::instanceKey() const
     return allDay ? calendarInstanceKey(seriesId(), start.date()) : calendarInstanceKey(seriesId(), start);
 }
 
+QString CalendarEvent::identityKey() const
+{
+    if (!recurrence.isRecurring())
+        return seriesId();
+    const auto original = originalStart.isValid() ? originalStart : start;
+    return allDay ? calendarInstanceKey(seriesId(), original.date()) : calendarInstanceKey(seriesId(), original);
+}
+
 QDate CalendarEvent::lastDay() const
 {
     if (allDay || end <= start)
@@ -119,7 +127,7 @@ QDate CalendarEvent::lastDay() const
 bool CalendarEvent::operator==(const CalendarEvent &other) const
 {
     return id == other.id && parentId == other.parentId && sectionId == other.sectionId && name == other.name
-           && start == other.start && end == other.end && allDay == other.allDay && timeZone == other.timeZone
+           && start == other.start && end == other.end && originalStart == other.originalStart && allDay == other.allDay && timeZone == other.timeZone
            && endTimeZone == other.endTimeZone && recurrence == other.recurrence
            && excludedDates == other.excludedDates && location == other.location && locationId == other.locationId
            && description == other.description && color == other.color && accessibility == other.accessibility

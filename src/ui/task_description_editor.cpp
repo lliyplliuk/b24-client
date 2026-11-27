@@ -136,6 +136,13 @@ void TaskDescriptionEditor::setCompactHeight()
     m_input->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
 }
 
+void TaskDescriptionEditor::setViewOnly()
+{
+    m_tools->hide();
+    m_upload->hide();
+    m_input->setReadOnly(true);
+}
+
 QString TaskDescriptionEditor::bbCode() const
 {
     return m_input->document()->isModified() ? m_input->bbCode() : m_original;

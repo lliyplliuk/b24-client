@@ -256,7 +256,10 @@ private slots:
         const auto recurring = series(load(calendar, wide), firstRecurring(load(calendar, kWeek)).seriesId());
 
         QSignalSpy done(&calendar, &CalendarApi::actionFinished);
+        QSignalSpy removed(&calendar, &CalendarApi::eventsRemoved);
         QVERIFY(finished(done, calendar.deleteEvent(recurring.first(), RecurrenceScope::This), CalendarAction::Delete));
+        QCOMPARE(removed.count(), 1);
+        QCOMPARE(removed.first().value(0).toStringList(), QStringList{recurring.first().identityKey()});
         auto after = series(load(calendar, wide), recurring.first().seriesId());
         QCOMPARE(after.size(), recurring.size() - 1);
         QVERIFY(std::none_of(after.begin(), after.end(), [&](const CalendarEvent &e) {
@@ -297,7 +300,10 @@ private slots:
         for (int i = 0; i < after.size(); ++i) {
             QCOMPARE(after[i].start, i == 1 ? start : recurring[i].start);
             QCOMPARE(after[i].end, i == 1 ? end : recurring[i].end);
+            QCOMPARE(after[i].originalStart.isValid(), i == 1);
+            QCOMPARE(after[i].identityKey(), recurring[i].identityKey()); // a move keeps the identity
         }
+        QCOMPARE(after[1].originalStart, target.start);
     }
 
     void invalidRangeFailsTheRead()

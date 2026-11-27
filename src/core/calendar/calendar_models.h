@@ -128,6 +128,9 @@ struct CalendarEvent {
     QString name;
     QDateTime start; // occurrence start
     QDateTime end;
+    // RECURRENCE_ID: where this occurrence of a recurring series started before it was moved to
+    // another time; invalid — it was never moved (start is the original). Keeps its identity stable.
+    QDateTime originalStart;
     bool allDay = false;
     QString timeZone;    // TZ_FROM, IANA id
     QString endTimeZone; // TZ_TO, IANA id; empty — the same as timeZone
@@ -156,6 +159,9 @@ struct CalendarEvent {
 
     // PARENT_ID when set, otherwise ID: the same for every attendee's copy of the event.
     QString seriesId() const;
+    // Identity that survives a move, for a card that follows its event: a non-recurring event is its
+    // series id; an occurrence of a series is series id plus its original start (originalStart, else start).
+    QString identityKey() const;
     // Identity of this occurrence: series id plus the occurrence start (the date for all-day events).
     QString instanceKey() const;
     // The last day the occurrence covers: end.date() for all-day; a timed event ending at midnight

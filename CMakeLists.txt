@@ -312,6 +312,10 @@ add_library(bxwidgets STATIC
     src/ui/connection_dialog.cpp
     src/ui/dialog_chrome.cpp
     src/ui/worktime_panel.cpp
+    src/ui/calendar/event_text.h
+    src/ui/calendar/event_text.cpp
+    src/ui/calendar/event_card.h
+    src/ui/calendar/event_card.cpp
 )
 target_link_libraries(bxwidgets PUBLIC bxcore Qt6::Widgets)
 

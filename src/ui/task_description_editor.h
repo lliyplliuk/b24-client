@@ -21,6 +21,8 @@ public:
     explicit TaskDescriptionEditor(QWidget *parent = nullptr);
     void setBbCode(const QString &description);
     void setCompactHeight();
+    // Shows the description only: no toolbar, no editing (the calendar event card).
+    void setViewOnly();
     QString bbCode() const;
     void insertAttachment(const QString &diskId, const QString &name = {}, const QSize &imageSize = {});
     void setEditEnabled(bool enabled);

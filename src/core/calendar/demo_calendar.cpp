@@ -4,6 +4,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <utility>
 
 namespace bx {
 
@@ -256,6 +257,10 @@ QString DemoCalendar::applyUpdate(const CalendarEvent &occurrence, const Calenda
                                            [&](const CalendarAttendee &a) { return a.userId == person.userId; });
             person.status = kept != old.attendees.end() ? kept->status : AttendeeStatus::Pending;
         }
+        // A moved occurrence of a series remembers where it started in the series.
+        updated.originalStart = old.originalStart.isValid() ? old.originalStart
+                                : old.recurrence.isRecurring() ? old.start
+                                                               : QDateTime();
         updated.start = old.start.addSecs(shift);
         updated.end = updated.start.addSecs(length);
         m_events[index] = updated;
@@ -276,6 +281,8 @@ QString DemoCalendar::deleteEvent(const CalendarEvent &occurrence, RecurrenceSco
         QVector<QDate> removedDates;
         for (int index : found)
             removedDates.append(m_events[index].start.date());
+        for (int index : found)
+            m_removed.append(m_events[index].identityKey());
         std::sort(found.begin(), found.end(), std::greater<>());
         for (int index : found)
             m_events.removeAt(index);
@@ -367,11 +374,14 @@ QString DemoCalendar::finish(CalendarAction action, const std::function<QString(
 {
     const auto request = nextRequestId();
     const auto error = apply();
-    QTimer::singleShot(0, this, [this, request, action, error] {
+    const auto removed = std::exchange(m_removed, {});
+    QTimer::singleShot(0, this, [this, request, action, error, removed] {
         if (!error.isEmpty()) {
             emit actionFailed(request, action, error);
             return;
         }
+        if (!removed.isEmpty())
+            emit eventsRemoved(removed);
         emit eventsChanged();
         emit actionFinished(request, action);
     });

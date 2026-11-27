@@ -41,6 +41,7 @@ private:
     QVector<Person> m_people;
     QVector<CalendarSection> m_calendars;
     QVector<CalendarEvent> m_events;
+    QStringList m_removed; // identity keys deleted by the action being finished
     int m_lastEventId = 0;
 };
 
