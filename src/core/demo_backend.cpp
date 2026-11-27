@@ -179,6 +179,13 @@ void DemoBackend::stop() {
     emitLater([this] { emit connectionChanged(false); });
 }
 
+void DemoBackend::requestChatFolders()
+{
+    emitLater([this] {
+        emit chatFoldersLoaded({{QStringLiteral("sales"), QStringLiteral("Продажи"), {QStringLiteral("c-1")}}});
+    });
+}
+
 void DemoBackend::requestRecentChats() {
     emitLater([this] { emit recentChatsLoaded(latest(m_chats, tunables::kPageSizeChats)); });
 }

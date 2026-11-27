@@ -13,6 +13,7 @@ class TestDemoBackend : public QObject {
     Q_OBJECT
 private slots:
     void chatsLoaded();
+    void loadsPersonalChatFolders();
     void messagesLoaded();
     void showsAnIncomingPoll();
     void servesDemoMediaOffline();
@@ -38,6 +39,19 @@ void TestDemoBackend::chatsLoaded() {
     const auto chats = spy.first().at(0).value<QVector<Chat>>();
     QVERIFY(!chats.isEmpty());
     QCOMPARE(chats.first().title, QStringLiteral("Отдел продаж"));
+}
+
+void TestDemoBackend::loadsPersonalChatFolders()
+{
+    DemoBackend backend;
+    QSignalSpy loaded(&backend, &Backend::chatFoldersLoaded);
+    backend.requestChatFolders();
+    QTRY_COMPARE(loaded.size(), 1);
+    const auto folders = loaded.first().first().value<QVector<ChatFolder>>();
+    QVERIFY(!folders.isEmpty());
+    QVERIFY(!folders.first().id.isEmpty());
+    QVERIFY(!folders.first().title.isEmpty());
+    QVERIFY(folders.first().dialogIds.contains(QStringLiteral("c-1")));
 }
 
 void TestDemoBackend::messagesLoaded() {

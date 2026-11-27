@@ -11,7 +11,6 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QPushButton>
-#include <QSignalBlocker>
 #include <QTabBar>
 #include <QTimer>
 #include <QWindow>
@@ -29,10 +28,7 @@ void ChatPanel::resetAccount()
     for (auto &directory : m_chatDirectories)
         directory = {};
     m_chatSearchTimer->stop();
-    {
-        const QSignalBlocker input(m_chatSearch);
-        m_chatSearch->clear();
-    }
+    setDirectoryScope(restoreChatTabs({}));
     m_chats->clear();
     ui::setStatusLabel(m_chatSearchProgress, {});
     closeCurrentChat();
@@ -41,11 +37,16 @@ void ChatPanel::resetAccount()
     m_typingNames.clear();
     m_typingNamesPending.clear();
     m_chatSource.clear();
+    m_folderLookup = FolderLookup::Pending;
+    m_pendingPins.clear();
+    m_taskChatPressEnd->stop();
     m_taskChatPressActive = false;
     m_taskChatRefreshDeferred = false;
     m_retainedTaskChat = {};
     m_retainedTaskChatRow = -1;
     m_taskChatBadgesRequested = false;
+    if (m_active && !m_backend->settingsScope().isEmpty())
+        requestCurrentChatList();
 }
 
 void ChatPanel::connectBackend()
@@ -73,6 +74,10 @@ void ChatPanel::connectBackend()
     m_chatContactTimer = new QTimer(this);
     m_chatContactTimer->setSingleShot(true);
     connect(m_chatContactTimer, &QTimer::timeout, this, &ChatPanel::updateChatContactPresentation);
+    connect(m_backend, &Backend::chatFoldersUnavailable, this, [this] {
+        m_folderLookup = FolderLookup::RetryOnRefresh;
+    });
+    connect(m_backend, &Backend::chatFoldersLoaded, this, &ChatPanel::setChatFolders);
     connect(m_backend, &Backend::recentChatsLoaded, this,
             [this](const auto &chats) { onChatListLoaded(0, chats); });
     connect(m_backend, &Backend::taskChatsLoaded, this,

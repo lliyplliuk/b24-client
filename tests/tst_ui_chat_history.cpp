@@ -1075,7 +1075,7 @@ private slots:
         QCOMPARE(history->count(), 1);
         QCOMPARE(history->item(0)->data(workspace::ReceiptMessageId), messageId);
 
-        tabs->setCurrentIndex(1);
+        tabs->setCurrentIndex(4);
         QCOMPARE(closed.size(), 1);
         QCOMPARE(closed.takeFirst().first().toBool(), false);
     }
@@ -1480,7 +1480,7 @@ private slots:
 
         auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
         QVERIFY(tabs);
-        tabs->setCurrentIndex(1);
+        tabs->setCurrentIndex(4);
         QVERIFY(!header->isVisible());
         QVERIFY(bar->isVisible());
         bar->click();
@@ -2061,13 +2061,16 @@ private slots:
     void copiesTheExactClickedMessageLink_data()
     {
         QTest::addColumn<bool>("task");
-        QTest::newRow("ordinary-chat") << false;
-        QTest::newRow("task-chat") << true;
+        QTest::addColumn<bool>("taskDirectory");
+        QTest::newRow("ordinary-chat") << false << false;
+        QTest::newRow("task-chat") << true << false;
+        QTest::newRow("task-directory") << true << true;
     }
 
     void copiesTheExactClickedMessageLink()
     {
         QFETCH(bool, task);
+        QFETCH(bool, taskDirectory);
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         const auto relative = QStringLiteral("/tasks/task/view/41/?probe=x%2Fy#fragment");
         const auto local = QStringLiteral("https://example.bitrix24.ru") + relative;
@@ -2076,19 +2079,31 @@ private slots:
                         QStringLiteral("[URL=%1]Задача[/URL] и [URL=%2]Внешняя ссылка[/URL]").arg(relative, publicUrl),
                         QDateTime::currentDateTime()};
         backend->messages = backend->taskMessages = {message};
-        const auto taskDialog = QStringLiteral("chat73");
+        const auto taskDialog = taskDirectory ? QStringLiteral("chat91") : QStringLiteral("chat73");
         backend->stages.first().tasks.first().chatDialogId = taskDialog;
+        if (taskDirectory) {
+            Chat chat;
+            chat.id = taskDialog;
+            chat.taskChat = true;
+            backend->chats.clear();
+            backend->taskChats = {chat};
+            backend->provideTaskBadges = true;
+        }
         MainWindow window(backend.get(), true);
         window.resize(960, 650);
         window.show();
         QApplication::setActiveWindow(&window);
         QWidget *pane = &window;
-        if (task) {
+        if (taskDirectory) {
+            auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+            QVERIFY(tabs);
+            tabs->setCurrentIndex(4);
+        } else if (task) {
             window.openTaskCard(QStringLiteral("501"));
             pane = window.findChild<QDialog *>(QStringLiteral("taskCardDialog"));
             QVERIFY(pane);
         }
-        auto *list = findAccessible<QListWidget>(pane, task ? QStringLiteral("Чат карточки")
+        auto *list = findAccessible<QListWidget>(pane, task && !taskDirectory ? QStringLiteral("Чат карточки")
                                                            : QStringLiteral("Сообщения чата"));
         QVERIFY(list);
         QTRY_COMPARE(list->count(), 1);

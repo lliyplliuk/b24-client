@@ -44,6 +44,36 @@ bool commandAccepted(const QJsonValue &data)
 
 } // namespace
 
+void ChatsService::requestChatFolders()
+{
+    const auto action = operationKey(OperationKind::ChatFolders);
+    PortalHttp::Handler handler([this](const QJsonValue &data) {
+        QVector<ChatFolder> folders;
+        const auto rows = data.toObject().value(QStringLiteral("folders")).toArray();
+        for (const auto &row : rows) {
+            const auto object = row.toObject();
+            if (object.value(QStringLiteral("type")).toString() != QLatin1String("personal")
+                || !object.value(QStringLiteral("visible")).toBool(true))
+                continue;
+            ChatFolder folder{jsonId(object.value(QStringLiteral("id"))),
+                              object.value(QStringLiteral("title")).toString().trimmed(), {}};
+            if (folder.id.isEmpty() || folder.title.isEmpty())
+                continue;
+            const auto definition = object.value(QStringLiteral("definition")).toObject();
+            const auto chats = definition.value(QStringLiteral("chats")).toArray();
+            for (const auto &chat : chats) {
+                const auto id = chat.toObject().value(QStringLiteral("dialogId")).toVariant().toString();
+                if (!id.isEmpty())
+                    folder.dialogIds.insert(id);
+            }
+            folders.append(std::move(folder));
+        }
+        emit chatFoldersLoaded(folders);
+    });
+    handler.onError = [this](const QString &) { emit chatFoldersUnavailable(); };
+    m_portalHttp.ajaxJson(action, {}, action, std::move(handler));
+}
+
 void ChatsService::notifyChatTyping(const QString &dialog)
 {
     const auto scope = portalDialog(dialog);

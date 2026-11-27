@@ -1,6 +1,7 @@
 #include "chats_service.h"
 #include "cloud_chat_metadata.h"
 #include "cloud_rows.h"
+#include "core/backend.h"
 #include "core/origin_guard.h"
 
 #include <QUuid>
@@ -30,10 +31,13 @@ void storeChatMetadata(QCache<QString, T> &cache, const QString &id, const T &va
 
 ChatsService::ChatsService(CloudServiceContext &session, ChatActivityHost &activity, ChatHistoryHost &history,
                            ChatDirectoryHost &directory, ChatBadgeHost &badges, ChatTimeline &timeline,
-                           PortalHttp &http, QObject *parent)
-    : QObject(parent), m_session(session), m_activity(activity), m_history(history),
+                           PortalHttp &http, Backend *backend)
+    : QObject(backend), m_session(session), m_activity(activity), m_history(history),
       m_directory(directory), m_badges(badges), m_timeline(timeline), m_portalHttp(http)
 {
+    connect(backend, &Backend::chatFoldersRequested, this, &ChatsService::requestChatFolders);
+    connect(this, &ChatsService::chatFoldersUnavailable, backend, &Backend::chatFoldersUnavailable);
+    connect(this, &ChatsService::chatFoldersLoaded, backend, &Backend::chatFoldersLoaded);
 }
 
 void ChatsService::invalidateRecentStatuses()
@@ -208,6 +212,7 @@ void ChatsService::loadRecentChats(bool task, bool badgesOnly)
 
         QVector<Chat> chats;
         QVector<Chat> legacyTasks;
+        QSet<QString> listedDialogs;
         QSet<QString> taskDialogs;
         QStringList usersWithoutStatus;
         for (const auto row : rows.toArray()) {
@@ -223,8 +228,9 @@ void ChatsService::loadRecentChats(bool task, bool badgesOnly)
                 dialogId = validDialog(field(metadata, {"dialogId"}));
             if (dialogId.isEmpty())
                 dialogId = chatDialog(recentChatId);
-            if (dialogId.isEmpty())
+            if (dialogId.isEmpty() || listedDialogs.contains(dialogId))
                 continue;
+            listedDialogs.insert(dialogId);
             auto user = users.value(dialogId);
             if (user.isEmpty())
                 user = object.value(QStringLiteral("user")).toObject();
@@ -314,41 +320,35 @@ void ChatsService::loadRecentChats(bool task, bool badgesOnly)
                     && !usersWithoutStatus.contains(dialogId)) {
                     usersWithoutStatus.append(dialogId);
                 }
-                taskDialogs.insert(dialogId);
+                if (task)
+                    taskDialogs.insert(dialogId);
                 chats.append(std::move(chat));
             }
         }
         m_badges.publishProjectChatCounts();
-        if (!task) {
+        if (task) {
+            ++m_taskTitleGeneration;
+            for (const auto &legacy : m_timeline.legacyTasks()) {
+                if (chats.size() >= tunables::kPageSizeChats)
+                    break;
+                if (!taskDialogs.contains(legacy.id))
+                    chats.append(legacy);
+            }
+        } else {
+            ++m_recentStatusGeneration;
             m_timeline.replaceLegacyTasks(std::move(legacyTasks));
-            const auto generation = ++m_recentStatusGeneration;
-            publishRecentChats(chats, false);
-            if (!usersWithoutStatus.isEmpty())
-                hydrateRecentUserStatuses(chats, usersWithoutStatus, generation);
-            if (m_directory.currentUserId().isEmpty() && std::any_of(chats.cbegin(), chats.cend(), [](const Chat &chat) { return chat.dismissed; }))
-                m_session.withCurrentUser(settingsIdentityOp, [](qint64) {});
-            return;
         }
-        for (const auto &legacy : m_timeline.legacyTasks()) {
-            if (chats.size() >= tunables::kPageSizeChats)
-                break;
-            if (!taskDialogs.contains(legacy.id))
-                chats.append(legacy);
-        }
-        ++m_taskTitleGeneration;
-        if (badgesOnly && !m_timeline.showingTaskChats()) {
-            publishRecentChats(std::move(chats), true);
-            return;
-        }
-        resolveTaskChatTitles(std::move(chats), taskRecentOp, [this](QVector<Chat> result) {
-            for (const auto &chat : result)
-                storeChatMetadata(m_recentTitles, chat.id, chat.title);
-            publishRecentChats(std::move(result), true);
-        });
+        if (task && (!badgesOnly || m_timeline.showingTaskChats()))
+            resolveTaskChatTitles(chats);
+        publishRecentChats(chats, task);
+        if (!usersWithoutStatus.isEmpty())
+            hydrateRecentUserStatuses(usersWithoutStatus, m_recentStatusGeneration);
+        if (!task && m_directory.currentUserId().isEmpty() && std::any_of(chats.cbegin(), chats.cend(), [](const Chat &chat) { return chat.dismissed; }))
+            m_session.withCurrentUser(settingsIdentityOp, [](qint64) {});
     });
 }
 
-void ChatsService::hydrateRecentUserStatuses(QVector<Chat> chats, const QStringList &ids, quint64 generation)
+void ChatsService::hydrateRecentUserStatuses(const QStringList &ids, quint64 generation)
 {
     Fields fields;
     QSet<QString> pending;
@@ -359,7 +359,7 @@ void ChatsService::hydrateRecentUserStatuses(QVector<Chat> chats, const QStringL
     }
     const auto url = OriginGuard(m_session.portalOrigin()).resolve(QStringLiteral("/rest/im.user.list.get.json"));
     m_portalHttp.webRequest(url, fields, recentUserStatusOp, QStringLiteral("result"),
-               [this, pending = std::move(pending), chats = std::move(chats), generation](QJsonValue data) mutable {
+               [this, pending = std::move(pending), generation](QJsonValue data) mutable {
         if (data.isNull() || generation != m_recentStatusGeneration)
             return;
         const auto record = [this, &pending](const QJsonObject &user, const QString &id) {
@@ -382,6 +382,7 @@ void ChatsService::hydrateRecentUserStatuses(QVector<Chat> chats, const QStringL
             }
         }
         bool changed = false;
+        auto chats = m_timeline.recentChats(false);
         for (auto &chat : chats) {
             if (pending.contains(chat.id) && cachedDismissalStatus(chat.id) == true && !chat.dismissed) {
                 chat.dismissed = true;
@@ -393,7 +394,7 @@ void ChatsService::hydrateRecentUserStatuses(QVector<Chat> chats, const QStringL
             if (m_directory.currentUserId().isEmpty())
                 m_session.withCurrentUser(settingsIdentityOp, [](qint64) {});
         }
-    }, recentUserStatusOp + QLatin1Char(':') + QString::number(generation));
+    }, recentUserStatusOp + QLatin1Char(':') + QString::number(generation) + QLatin1Char(':') + ids.join(QLatin1Char(',')));
 }
 
 void ChatsService::publishRecentChats(QVector<Chat> chats, bool task)
@@ -477,7 +478,7 @@ QString ChatsService::recentTitle(const QString &dialog, const QString &fallback
     return title ? *title : fallback;
 }
 
-void ChatsService::resolveTaskChatTitles(QVector<Chat> chats, const QString &key, std::function<void(QVector<Chat>)> deliver)
+void ChatsService::resolveTaskChatTitles(QVector<Chat> &chats)
 {
     Fields fields{{QStringLiteral("select[]"), QStringLiteral("ID")},
                   {QStringLiteral("select[]"), QStringLiteral("TITLE")},
@@ -488,23 +489,20 @@ void ChatsService::resolveTaskChatTitles(QVector<Chat> chats, const QString &key
             continue;
         if (const auto *title = m_taskChatTitles.object(chat.taskId)) {
             chat.title = *title;
+            storeChatMetadata(m_recentTitles, chat.id, chat.title);
         } else {
             missing.insert(chat.taskId);
         }
     }
     const auto generation = m_taskTitleGeneration;
-    const auto scope = m_session.accountScopeRevision();
-    // Show available rows even if the optional title batch is unavailable.
-    deliver(chats);
-    if (missing.isEmpty() || scope != m_session.accountScopeRevision() || generation != m_taskTitleGeneration)
+    if (missing.isEmpty())
         return;
     auto ids = missing.values();
     std::sort(ids.begin(), ids.end());
     for (qsizetype i = 0; i < ids.size(); ++i)
         fields.append({QStringLiteral("filter[ID][%1]").arg(i), ids.at(i)});
     m_portalHttp.ajax(QStringLiteral("tasks.task.list"), fields, operationKey(OperationKind::TaskChatTitles),
-         [this, generation, chats = std::move(chats), missing = std::move(missing),
-          deliver = std::move(deliver)](QJsonValue data) mutable {
+         [this, generation, missing = std::move(missing)](QJsonValue data) {
         if (generation != m_taskTitleGeneration)
             return;
         for (const auto row : data.toObject().value(QStringLiteral("tasks")).toArray()) {
@@ -514,16 +512,18 @@ void ChatsService::resolveTaskChatTitles(QVector<Chat> chats, const QString &key
                 rememberTaskTitle(id, field(item, {"title", "TITLE"}));
         }
         bool changed = false;
+        auto chats = m_timeline.recentChats(true);
         for (auto &chat : chats) {
             const auto *title = m_taskChatTitles.object(chat.taskId);
             if (title && chat.title != *title) {
                 chat.title = *title;
+                storeChatMetadata(m_recentTitles, chat.id, chat.title);
                 changed = true;
             }
         }
         if (changed)
-            deliver(std::move(chats));
-    }, operationKey(OperationKind::TaskChatTitlesRequest, key, ids.join(QLatin1Char(','))));
+            publishRecentChats(std::move(chats), true);
+    }, operationKey(OperationKind::TaskChatTitlesRequest, taskRecentOp, ids.join(QLatin1Char(','))));
 }
 
 void ChatsService::applyRecentPull(const QString &command, const QString &dialog, const QString &chatId,

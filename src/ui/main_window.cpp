@@ -96,6 +96,7 @@ MainWindow::MainWindow(Backend *backend, bool readOnly, QWidget *parent, PublicL
             m_accountScope = scope;
             loadComposerDefault();
         }
+        m_chatPanel->restoreFilterForOrigin();
         reloadChatVisibilityPreference();
         m_projectsPanel->updateColumnWidthContext(scope);
         m_railWorkdayCurrent = m_worktime->hasConfirmedWorkday();

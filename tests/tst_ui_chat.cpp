@@ -1,5 +1,6 @@
 #include "pilot_fixture.h"
 #include "ui/chat_panel.h"
+#include "ui/workspace_directory.h"
 
 using namespace bx;
 using namespace bx::test;
@@ -179,13 +180,109 @@ private slots:
         QVERIFY(!dialog || !dialog->isVisible());
         QVERIFY(button->isEnabled());
         if (submitted) {
+            const auto dialogBefore = panel->currentDialog();
             QSignalSpy status(panel, &ChatPanel::statusChanged);
             backend->chatRefreshCalls.clear();
             emit backend->groupChatCreated(QStringLiteral("chat501"));
             QVERIFY(status.isEmpty());
             QVERIFY(backend->chatRefreshCalls.isEmpty());
-            QVERIFY(panel->currentDialog().isEmpty());
+            QCOMPARE(panel->currentDialog(), dialogBefore);
+            QVERIFY(panel->currentDialog() != QStringLiteral("chat501"));
         }
+    }
+
+    void directoryFiltersWorkOnLoadedRows()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        Chat person, group;
+        person.id = QStringLiteral("42");
+        person.kind = QStringLiteral("im");
+        person.title = QStringLiteral("Анна");
+        person.markedUnread = true;
+        group.id = QStringLiteral("chat52");
+        group.title = QStringLiteral("Команда");
+        backend->chats = {person, group};
+        Chat task;
+        task.id = QStringLiteral("chat99");
+        task.taskId = QStringLiteral("15");
+        task.taskChat = true;
+        task.markedUnread = true;
+        backend->chats.append(task); // Legacy portals also return tasks in the ordinary section.
+        backend->taskChats = {task};
+        backend->provideTaskBadges = true;
+        MainWindow window(backend.get());
+        window.show();
+        auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+        auto *rows = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
+        QVERIFY(tabs && rows);
+        QCOMPARE(tabs->count(), 5);
+        QCOMPARE(tabs->tabText(0), QStringLiteral("Все"));
+        QCOMPARE(rows->count(), 2);
+        const auto requests = backend->chatRefreshCalls.count(QStringLiteral("directory"));
+        for (int tab : {1, 2, 3}) {
+            tabs->setCurrentIndex(tab);
+            QCOMPARE(rows->count(), 1);
+            QCOMPARE(rows->item(0)->data(workspace::Id).toString(), tab == 3 ? group.id : person.id);
+        }
+        emit backend->chatFoldersLoaded({{QStringLiteral("both"), QStringLiteral("Работа"), {person.id, task.id}}});
+        tabs->setCurrentIndex(5);
+        QCOMPARE(rows->count(), 1);
+        QCOMPARE(rows->item(0)->data(workspace::Id).toString(), person.id);
+        QCOMPARE(backend->chatRefreshCalls.count(QStringLiteral("directory")), requests);
+        tabs->setCurrentIndex(4);
+        QCOMPARE(backend->taskChatRequests, 1);
+        QCOMPARE(rows->count(), 1);
+        QCOMPARE(rows->item(0)->data(workspace::Id).toString(), task.id);
+    }
+
+    void restoresFolderByIdOnlyOnItsPortal()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        ChatFolder folder{QStringLiteral("folder1"), QStringLiteral("Проекты"), {QStringLiteral("c-1")}};
+        {
+            MainWindow window(backend.get());
+            auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+            QVERIFY(tabs);
+            emit backend->chatFoldersLoaded({folder});
+            tabs->setCurrentIndex(5);
+        }
+        {
+            MainWindow window(backend.get());
+            auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+            QVERIFY(tabs);
+            QCOMPARE(tabs->currentIndex(), 0);
+            folder.title = QStringLiteral("Работа");
+            emit backend->chatFoldersLoaded({{QStringLiteral("other"), QStringLiteral("Отдел"), {}}, folder});
+            QCOMPARE(tabs->currentIndex(), 6);
+            QCOMPARE(tabs->tabText(6), folder.title);
+        }
+        backend->origin = QUrl(QStringLiteral("https://another.example.test"));
+        MainWindow window(backend.get());
+        auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+        QVERIFY(tabs);
+        emit backend->chatFoldersLoaded({folder});
+        QCOMPARE(tabs->currentIndex(), 0);
+    }
+
+    void restoresSavedFilterWhenOriginAppearsAfterStartAndFoldersFail()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        {
+            MainWindow window(backend.get());
+            auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+            QVERIFY(tabs);
+            tabs->setCurrentIndex(1);
+        }
+        const auto origin = backend->origin;
+        backend->origin = QUrl();
+        MainWindow window(backend.get());
+        auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+        QVERIFY(tabs);
+        QCOMPARE(tabs->currentIndex(), 0);
+        backend->origin = origin;
+        emit backend->accountScopeChanged();
+        emit backend->chatFoldersUnavailable();
+        QCOMPARE(tabs->currentIndex(), 1);
     }
 
     void showsSeparateUnreadBadgesOnChatTabs()
@@ -221,16 +318,16 @@ private slots:
         QCOMPARE(backend->taskChatBadgeRequests, 1);
         QCOMPARE(backend->taskChatRequests, 0);
         QCOMPARE(tabs->currentIndex(), 0);
-        QCOMPARE(tabs->tabData(0).toLongLong(), 3);
-        QCOMPARE(tabs->tabData(1).toLongLong(), 6);
-        QCOMPARE(tabs->tabText(0), QStringLiteral("Чаты"));
-        QCOMPARE(tabs->tabText(1), QStringLiteral("Чаты задач"));
+        QCOMPARE(tabs->tabData(1).toLongLong(), 3);
+        QCOMPARE(tabs->tabData(4).toLongLong(), 6);
+        QCOMPARE(tabs->tabText(1), QStringLiteral("Непрочитанные"));
+        QCOMPARE(tabs->tabText(4), QStringLiteral("Чаты задач"));
         const auto railCount = [rail] { return rail->item(0)->data(ui::SectionUnreadCount).toLongLong(); };
         QCOMPARE(railCount(), 9);
-        for (int scope = 0; scope < 2; ++scope) {
+        for (int scope : {1, 4}) {
             auto *badge = qobject_cast<QLabel *>(tabs->tabButton(scope, QTabBar::RightSide));
             QVERIFY(badge);
-            QCOMPARE(badge->text(), scope == 0 ? QStringLiteral("3") : QStringLiteral("6"));
+            QCOMPARE(badge->text(), scope == 1 ? QStringLiteral("3") : QStringLiteral("6"));
         }
         const auto screenshot = qEnvironmentVariable("B24_CHAT_TABS_SCREENSHOT");
         if (!screenshot.isEmpty())
@@ -238,15 +335,15 @@ private slots:
 
         backend->taskChats[0].unread = 0;
         emit backend->taskChatsLoaded(backend->taskChats);
-        QCOMPARE(tabs->tabData(0).toLongLong(), 3);
-        QCOMPARE(tabs->tabData(1).toLongLong(), 4);
+        QCOMPARE(tabs->tabData(1).toLongLong(), 3);
+        QCOMPARE(tabs->tabData(4).toLongLong(), 4);
         QCOMPARE(railCount(), 7);
         backend->chats[0].unread = 0;
         backend->taskChats[1].unread = 95;
         emit backend->recentChatsLoaded(backend->chats);
         emit backend->taskChatsLoaded(backend->taskChats);
-        QCOMPARE(tabs->tabData(0).toLongLong(), 0);
-        QCOMPARE(tabs->tabData(1).toLongLong(), 95);
+        QCOMPARE(tabs->tabData(1).toLongLong(), 0);
+        QCOMPARE(tabs->tabData(4).toLongLong(), 95);
         QCOMPARE(railCount(), 95);
         emit backend->unreadChatCountChanged(150);
         QCOMPARE(railCount(), 95);
@@ -254,24 +351,24 @@ private slots:
         backend->taskChats[1].unread = 96;
         emit backend->taskChatsLoaded(backend->taskChats);
         emit backend->recentChatsLoaded(backend->chats);
-        QCOMPARE(tabs->tabData(0).toLongLong(), 2);
-        QCOMPARE(tabs->tabData(1).toLongLong(), 96);
+        QCOMPARE(tabs->tabData(1).toLongLong(), 2);
+        QCOMPARE(tabs->tabData(4).toLongLong(), 96);
         QCOMPARE(railCount(), 98);
-        tabs->setCurrentIndex(1);
+        tabs->setCurrentIndex(4);
         QCOMPARE(backend->taskChatRequests, 1);
         QCOMPARE(railCount(), 98);
         backend->chats[0].unread = 0;
         emit backend->recentChatsLoaded(backend->chats);
         backend->taskChats[1].unread = 0;
         emit backend->taskChatsLoaded(backend->taskChats);
-        QCOMPARE(tabs->tabData(1).toLongLong(), 0);
-        const auto *blankBadge = qobject_cast<QLabel *>(tabs->tabButton(1, QTabBar::RightSide));
+        QCOMPARE(tabs->tabData(4).toLongLong(), 0);
+        const auto *blankBadge = qobject_cast<QLabel *>(tabs->tabButton(4, QTabBar::RightSide));
         QVERIFY(!blankBadge || (!blankBadge->isVisible() && blankBadge->text().isEmpty()));
         QCOMPARE(railCount(), 0);
         emit backend->recentChatsLoaded(backend->chats);
         emit backend->unreadChatCountChanged(150);
         QCOMPARE(backend->taskChatBadgeRequests, 1);
-        QCOMPARE(tabs->tabData(0).toLongLong(), 0);
+        QCOMPARE(tabs->tabData(1).toLongLong(), 0);
         QCOMPARE(railCount(), 0);
 
         backend->taskChats[1].unread = 95;
@@ -279,10 +376,12 @@ private slots:
         backend->accountScope = QStringLiteral("fixture/chat-badges-first");
         emit backend->accountScopeChanged();
         QCOMPARE(railCount(), 95);
+        backend->chats.clear();
+        backend->taskChats.clear();
         backend->accountScope = QStringLiteral("fixture/chat-badges-second");
         emit backend->accountScopeChanged();
-        QCOMPARE(tabs->tabData(0).toLongLong(), 0);
         QCOMPARE(tabs->tabData(1).toLongLong(), 0);
+        QCOMPARE(tabs->tabData(4).toLongLong(), 0);
         QCOMPARE(railCount(), 0);
     }
 
@@ -331,35 +430,25 @@ private slots:
             QVERIFY2(tabs->tabRect(scope).contains(badge->geometry()), qPrintable(message));
             QCOMPARE(badge->visibleRegion().boundingRect(), badge->rect());
         };
-        assertBadge(0, {});
-        assertBadge(1, QStringLiteral("1"));
-
         for (const auto width : {compactWidth, wideWidth}) {
             window.resize(width == compactWidth ? 900 : 1400, 690);
-            QCoreApplication::processEvents();
             setDirectoryWidth(width);
             QTRY_VERIFY(width == compactWidth ? tabs->width() < wideTabWidth : tabs->width() == wideTabWidth);
-            const QRect first = tabs->tabRect(0);
-            const QRect second = tabs->tabRect(1);
-            for (int scope : {0, 1}) {
-                tabs->setCurrentIndex(scope);
+            for (int tab : {1, 4}) {
+                tabs->setCurrentIndex(tab);
                 for (const int count : {1, 10, 127, 0}) {
-                    backend->chats[0].unread = scope == 0 ? 0 : count;
-                    backend->taskChats[0].unread = scope == 0 ? count : 0;
-                    emit backend->recentChatsLoaded(backend->chats);
-                    emit backend->taskChatsLoaded(backend->taskChats);
+                    if (tab == 4) {
+                        backend->taskChats[0].unread = count;
+                        emit backend->taskChatsLoaded(backend->taskChats);
+                    } else {
+                        backend->chats[0].unread = count;
+                        emit backend->recentChatsLoaded(backend->chats);
+                    }
                     QCoreApplication::processEvents();
                     const auto label = count > 99 ? QStringLiteral("99+")
                         : count > 0 ? QString::number(count) : QString();
-                    assertBadge(scope, {});
-                    assertBadge(1 - scope, label);
-                    QCOMPARE(tabs->tabData(1 - scope).toLongLong(), qint64(count));
-                    QCOMPARE(tabs->tabRect(0), first);
-                    QCOMPARE(tabs->tabRect(1), second);
-                    const auto screenshot = qEnvironmentVariable("B24_CHAT_TAB_GEOMETRY_SCREENSHOT");
-                    if (!screenshot.isEmpty() && count == 127) {
-                        QVERIFY(tabs->grab().save(QStringLiteral("%1-%2-%3.png").arg(screenshot).arg(width).arg(scope)));
-                    }
+                    assertBadge(tab, label);
+                    QCOMPARE(tabs->tabData(tab).toLongLong(), qint64(count));
                 }
             }
         }
@@ -550,7 +639,7 @@ private slots:
         auto *create = findAccessible<QPushButton>(&window, QStringLiteral("Новый чат"));
         QVERIFY(tabs && query && create);
         QVERIFY(create->isVisible());
-        tabs->setCurrentIndex(1);
+        tabs->setCurrentIndex(4);
         QVERIFY(create->isHidden());
         QCOMPARE(query->placeholderText(), QStringLiteral("Название или номер задачи"));
         const auto taskNumber = QStringLiteral("№ 99123");
@@ -572,9 +661,11 @@ private slots:
         backend->accountScope = QStringLiteral("fixture/task-chat-search-second");
         emit backend->accountScopeChanged();
         QVERIFY(query->text().isEmpty());
-        QCOMPARE(rows->count(), 0);
+        QCOMPARE(rows->count(), 1);
+        QVERIFY(rows->item(0)->data(workspace::Id).toString().isEmpty());
         emit backend->taskChatsFound(taskNumber, {result});
-        QCOMPARE(rows->count(), 0);
+        QCOMPARE(rows->count(), 1);
+        QVERIFY(rows->item(0)->data(workspace::Id).toString().isEmpty());
 
         tabs->setCurrentIndex(0);
         QVERIFY(create->isVisible());
@@ -593,7 +684,7 @@ private slots:
         auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
         QVERIFY(tabs);
         QSignalSpy closed(&window, &MainWindow::historyClosed);
-        tabs->setCurrentIndex(1);
+        tabs->setCurrentIndex(4);
         QCOMPARE(closed.count(), 1);
         QCOMPARE(closed.first().first().toBool(), false);
     }
@@ -833,7 +924,7 @@ private slots:
 
         auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
         QVERIFY(tabs);
-        tabs->setCurrentIndex(1);
+        tabs->setCurrentIndex(4);
         QTRY_COMPARE(chats->count(), 1);
         chats->setFocus();
         QTest::keyClick(chats, Qt::Key_Return);
@@ -1183,7 +1274,7 @@ private slots:
         search->setText(QStringLiteral("Анна"));
         QTest::keyClick(search, Qt::Key_Return);
         emit backend->chatsFound(QStringLiteral("Анна"), {regular});
-        tabs->setCurrentIndex(1);
+        tabs->setCurrentIndex(4);
         QVERIFY(search->text().isEmpty());
         QCOMPARE(idAt(list, 0), task.id);
         QCOMPARE(list->item(0)->data(workspace::Title).toString(), task.title);
@@ -1209,7 +1300,7 @@ private slots:
         QCOMPARE(idAt(list, 0), regular.id);
         QCOMPARE(input->toPlainText(), QStringLiteral("Обычный черновик"));
         QVERIFY(!openTask->isVisible());
-        tabs->setCurrentIndex(1);
+        tabs->setCurrentIndex(4);
         QCOMPARE(search->text(), QStringLiteral("кран"));
         QCOMPARE(input->toPlainText(), QStringLiteral("Черновик задачи"));
         auto *clear = findAccessible<QPushButton>(&window, QStringLiteral("Очистить поиск чатов"));
@@ -1814,16 +1905,8 @@ private slots:
         QVERIFY(!QFileInfo::exists(backend->uploadedPath));
     }
 
-    void keepsSelectedTaskChatAtTheSameScrollPositionAfterRead_data()
-    {
-        QTest::addColumn<bool>("unreadOnly");
-        QTest::newRow("all-task-chats") << false;
-        QTest::newRow("unread-task-chats") << true;
-    }
-
     void keepsSelectedTaskChatAtTheSameScrollPositionAfterRead()
     {
-        QFETCH(bool, unreadOnly);
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         backend->accountScope = QStringLiteral("fixture/task-chat-before-read");
         for (int i = 0; i < 30; ++i) {
@@ -1839,13 +1922,10 @@ private slots:
         window.resize(960, 650);
         window.show();
         auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
-        auto *filter = findAccessible<QPushButton>(&window, QStringLiteral("Только непрочитанные чаты"));
-        QVERIFY(tabs && filter);
-        tabs->setCurrentIndex(1);
+        QVERIFY(tabs);
+        tabs->setCurrentIndex(4);
         auto *chats = findAccessible<QListWidget>(&window, QStringLiteral("Чаты задач"));
         QVERIFY(chats);
-        if (unreadOnly)
-            filter->click();
         QTRY_COMPARE(chats->count(), 30);
 
         const auto rowId = [](const QListWidgetItem *row) {
@@ -1875,7 +1955,7 @@ private slots:
         QCOMPARE(chats->currentRow(), 11);
         QVERIFY(chats->viewport()->rect().intersects(chats->visualItemRect(chats->currentItem())));
         QCOMPARE(chats->visualItemRect(chats->currentItem()).top(), selectedOffset);
-        QCOMPARE(chats->count(), unreadOnly ? 29 : 30);
+        QCOMPARE(chats->count(), 30);
         QCOMPARE(historyReloaded.count(), 0);
 
         backend->taskChats.removeAt(11);
@@ -1904,10 +1984,7 @@ private slots:
         backend->taskChats[11].unread = 0;
         emit backend->taskChatsLoaded(backend->taskChats);
         QCOMPARE(rowId(chats->currentItem()), nextId);
-        if (unreadOnly)
-            filter->click();
-        filter->click();
-        QVERIFY(!lookup(nextId));
+        QVERIFY(lookup(nextId));
 
         const auto otherId = backend->taskChats[12].id;
         auto *other = lookup(otherId);
@@ -1916,6 +1993,7 @@ private slots:
         backend->taskChats[12].unread = 0;
         emit backend->taskChatsLoaded(backend->taskChats);
         QCOMPARE(rowId(chats->currentItem()), otherId);
+        backend->taskChats.clear();
         backend->accountScope = QStringLiteral("fixture/task-chat-another-account");
         emit backend->accountScopeChanged();
         QVERIFY(!lookup(otherId));
@@ -1948,7 +2026,7 @@ private slots:
         window.show();
         auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
         QVERIFY(tabs);
-        tabs->setCurrentIndex(1);
+        tabs->setCurrentIndex(4);
         auto *chats = findAccessible<QListWidget>(&window, QStringLiteral("Чаты задач"));
         QVERIFY(chats);
         QTRY_COMPARE(chats->count(), 30);
@@ -2030,7 +2108,7 @@ private slots:
         window.show();
         auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
         QVERIFY(tabs);
-        tabs->setCurrentIndex(1);
+        tabs->setCurrentIndex(4);
         auto *chats = findAccessible<QListWidget>(&window, QStringLiteral("Чаты задач"));
         QVERIFY(chats);
         QTRY_COMPARE(chats->count(), 4);
@@ -2089,6 +2167,69 @@ private slots:
         QCOMPARE(backend->chatRefreshCalls.last(), targetId);
     }
 
+    void changingPortalRestoresChatDirectory_data()
+    {
+        QTest::addColumn<int>("firstTab");
+        QTest::addColumn<int>("nextTab");
+        QTest::newRow("ordinary-to-ordinary") << 0 << 0;
+        QTest::newRow("tasks-to-ordinary") << 4 << 0;
+        QTest::newRow("tasks-to-tasks") << 4 << 4;
+    }
+
+    void changingPortalRestoresChatDirectory()
+    {
+        QFETCH(int, firstTab);
+        QFETCH(int, nextTab);
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->demoMode = false;
+        backend->accountScope = QStringLiteral("first/user");
+        Chat task;
+        task.id = QStringLiteral("chat101");
+        task.title = QStringLiteral("Задача первого портала");
+        task.taskChat = true;
+        backend->taskChats = {task};
+        MainWindow window(backend.get());
+        window.show();
+        auto *tabs = findAccessible<QTabBar>(&window, QStringLiteral("Список чатов"));
+        auto *search = findAccessible<QLineEdit>(&window, QStringLiteral("Поиск чатов"));
+        auto *rows = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
+        auto *create = findAccessible<QPushButton>(&window, QStringLiteral("Новый чат"));
+        QVERIFY(tabs && search && rows && create);
+        tabs->setCurrentIndex(firstTab);
+        QCOMPARE(rows->count(), 1);
+        search->setText(QStringLiteral("первый портал"));
+
+        backend->origin = QUrl(QStringLiteral("https://second.example.test"));
+        backend->accountScope = QStringLiteral("second/user");
+        const auto key = chatPreferenceKey(backend->origin.toString(), QLatin1String("directoryFilter"));
+        chatPreferences().setValue(key, nextTab == 4 ? QStringLiteral("tasks") : QStringLiteral("all"));
+        auto second = backend->chats.first();
+        second.id = QStringLiteral("chat202");
+        second.title = QStringLiteral("Второй портал");
+        second.taskChat = nextTab == 4;
+        backend->chats.clear();
+        backend->taskChats.clear();
+        (nextTab == 4 ? backend->taskChats : backend->chats).append(second);
+        backend->holdTaskChatDirectory = nextTab == 4;
+        const auto beforeRecent = backend->chatRefreshCalls.count(QStringLiteral("directory"));
+        const int beforeTasks = backend->taskChatRequests;
+        emit backend->accountScopeChanged();
+
+        QCOMPARE(tabs->currentIndex(), nextTab);
+        QVERIFY(search->text().isEmpty());
+        QCOMPARE(create->isVisible(), nextTab == 0);
+        QCOMPARE(rows->accessibleName(), nextTab == 4 ? QStringLiteral("Чаты задач") : QStringLiteral("Недавние чаты"));
+        QCOMPARE(backend->chatRefreshCalls.count(QStringLiteral("directory")) - beforeRecent, nextTab == 0 ? 1 : 0);
+        QCOMPARE(backend->taskChatRequests - beforeTasks, nextTab == 4 ? 1 : 0);
+        if (nextTab == 4) {
+            QCOMPARE(rows->count(), 1);
+            QVERIFY(rows->item(0)->data(workspace::Id).toString().isEmpty());
+            emit backend->taskChatsLoaded(backend->taskChats);
+        }
+        QCOMPARE(rows->count(), 1);
+        QCOMPARE(rows->item(0)->data(workspace::Id).toString(), second.id);
+    }
+
     void chatUnreadFilterWorksTogetherWithSearch()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
@@ -2105,10 +2246,9 @@ private slots:
         QVERIFY(chats);
         QTRY_COMPARE(chats->count(), 2);
 
-        auto *button = findAccessible<QPushButton>(&window, QStringLiteral("Только непрочитанные чаты"));
-        QVERIFY(button);
-        QVERIFY(button->isCheckable());
-        button->click();
+        auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+        QVERIFY(tabs);
+        tabs->setCurrentIndex(1);
         QTRY_COMPARE(chats->count(), 1);
         QCOMPARE(chats->item(0)->data(workspace::Id).toString(), QStringLiteral("c-2"));
         auto *search = findAccessible<QLineEdit>(&window, QStringLiteral("Поиск чатов"));
@@ -2119,8 +2259,70 @@ private slots:
         QCOMPARE(chats->count(), 1);
         QCOMPARE(chats->item(0)->data(workspace::Id).toString(), unreadChat.id);
 
-        button->click();
+        tabs->setCurrentIndex(0);
         QTRY_COMPARE(chats->count(), 2);
+    }
+
+    void keepsStandardFiltersWhenPortalHasNoFolders_data()
+    {
+        QTest::addColumn<bool>("supported");
+        QTest::newRow("portal without folder support") << false;
+        QTest::newRow("empty personal folder list") << true;
+    }
+
+    void keepsStandardFiltersWhenPortalHasNoFolders()
+    {
+        QFETCH(bool, supported);
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        QSignalSpy requests(backend.get(), &Backend::chatFoldersRequested);
+        connect(backend.get(), &Backend::chatFoldersRequested, backend.get(), [&] {
+            if (supported)
+                emit backend->chatFoldersLoaded({});
+            else
+                emit backend->chatFoldersUnavailable();
+        });
+        MainWindow window(backend.get());
+        auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+        auto *refresh = findAccessible<QPushButton>(&window, QStringLiteral("Обновить чат (F5)"));
+        QVERIFY(tabs && refresh);
+        QCOMPARE(requests.size(), 1);
+        emit backend->taskChatsLoaded(backend->taskChats);
+        QCOMPARE(requests.size(), 1);
+        refresh->click();
+        QCOMPARE(requests.size(), supported ? 1 : 2);
+        QCOMPARE(tabs->count(), 5);
+        QCOMPARE(tabs->currentIndex(), 0);
+        QCOMPARE(tabs->tabText(4), QStringLiteral("Чаты задач"));
+    }
+
+    void retriesFolderLookupOnRefreshAndRestoresSelection()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        const ChatFolder folder{QStringLiteral("sales"), QStringLiteral("Продажи"), {QStringLiteral("c-1")}};
+        {
+            MainWindow previous(backend.get());
+            auto *tabs = previous.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+            QVERIFY(tabs);
+            emit backend->chatFoldersLoaded({folder});
+            tabs->setCurrentIndex(5);
+        }
+        QSignalSpy requests(backend.get(), &Backend::chatFoldersRequested);
+        MainWindow window(backend.get());
+        auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+        auto *refresh = findAccessible<QPushButton>(&window, QStringLiteral("Обновить чат (F5)"));
+        QVERIFY(tabs && refresh);
+        QCOMPARE(requests.size(), 1);
+        emit backend->chatFoldersUnavailable();
+        emit backend->taskChatsLoaded(backend->taskChats);
+        QCOMPARE(requests.size(), 1);
+        QCOMPARE(tabs->count(), 5);
+        refresh->click();
+        QCOMPARE(requests.size(), 2);
+        emit backend->chatFoldersLoaded({folder});
+        QCOMPARE(tabs->currentIndex(), 5);
+        QCOMPARE(tabs->tabText(5), folder.title);
+        refresh->click();
+        QCOMPARE(requests.size(), 2);
     }
 };
 

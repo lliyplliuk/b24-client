@@ -161,6 +161,10 @@ private slots:
     void evictsLeastRecentlyUsedChatMetadata_data();
     void evictsLeastRecentlyUsedChatMetadata();
     void searchesOutsideRecentAndLoadedHistory();
+    void temporaryFolderRequestFailure();
+    void temporaryFolderRequestFailure_data();
+    void optionalChatFolders_data();
+    void optionalChatFolders();
     void uploadsChatAndTaskFiles();
     void uploadsChatImagesWithCaption_data();
     void uploadsChatImagesWithCaption();
@@ -183,6 +187,84 @@ private slots:
     void loadsOnlyViewersOfTheExactOutgoingMessage();
     void streamsOriginalPhotoAndCancelsIndependently();
 };
+
+void TestCloudChannels::temporaryFolderRequestFailure_data()
+{
+    QTest::addColumn<QByteArray>("status");
+    QTest::newRow("service unavailable") << QByteArray("503 Service Unavailable");
+    QTest::newRow("connection closed mid-response") << QByteArray("200 OK");
+    QTest::newRow("rate limited") << QByteArray("429 Too Many Requests");
+}
+
+void TestCloudChannels::temporaryFolderRequestFailure()
+{
+    QFETCH(QByteArray, status);
+    Fixture fixture;
+    QVERIFY(fixture.listen());
+    const auto action = operationKey(OperationKind::ChatFolders);
+    fixture.responder = [&](const Request &request) {
+        if (request.action() == action) {
+            Response response{"{}", status};
+            if (status == "200 OK")
+                response.advertisedLength = 100;
+            return response;
+        }
+        return ajax("{}");
+    };
+    CloudBackend backend(fixture.session(), true);
+    backend.start();
+    QSignalSpy loaded(&backend, &Backend::chatFoldersLoaded);
+    QSignalSpy unavailable(&backend, &Backend::chatFoldersUnavailable);
+    QSignalSpy errors(&backend, &Backend::failed);
+    backend.requestChatFolders();
+    QTRY_COMPARE(unavailable.size(), 1);
+    QVERIFY(loaded.isEmpty());
+    for (const auto &error : errors)
+        QVERIFY(parseOperation(error.first().toString()).kind != OperationKind::ChatFolders);
+}
+
+void TestCloudChannels::optionalChatFolders_data()
+{
+    QTest::addColumn<bool>("supported");
+    QTest::newRow("personal folders") << true;
+    QTest::newRow("action unavailable") << false;
+}
+
+void TestCloudChannels::optionalChatFolders()
+{
+    QFETCH(bool, supported);
+    Fixture fixture;
+    QVERIFY(fixture.listen());
+    const auto action = QStringLiteral("im.v2.Folder.list");
+    fixture.responder = [&](const Request &request) {
+        if (request.action() != action)
+            return ajax("{}");
+        if (!supported)
+            return Response{R"({"status":"error","errors":[{"message":"Unknown action"}]})"};
+        return ajax(R"({"folders":[{"id":1,"type":"system","title":"Chats"},
+            {"id":2,"type":"personal","title":"Clients","visible":true,
+             "definition":{"chats":[{"dialogId":"chat42"},{"dialogId":"17"}]}},
+            {"id":3,"type":"personal","title":"Hidden","visible":false}]})");
+    };
+    CloudBackend backend(fixture.session(), true);
+    backend.start();
+    QSignalSpy loaded(&backend, &Backend::chatFoldersLoaded);
+    QSignalSpy unavailable(&backend, &Backend::chatFoldersUnavailable);
+    QSignalSpy errors(&backend, &Backend::failed);
+    backend.requestChatFolders();
+    QTRY_COMPARE(loaded.size() + unavailable.size(), 1);
+    QCOMPARE(loaded.size(), supported ? 1 : 0);
+    QCOMPARE(fixture.matching(action).size(), 1);
+    if (supported) {
+        const auto folders = loaded.first().first().value<QVector<ChatFolder>>();
+        QCOMPARE(folders.size(), 1);
+        QCOMPARE(folders.first().id, QStringLiteral("2"));
+        QCOMPARE(folders.first().title, QStringLiteral("Clients"));
+        QCOMPARE(folders.first().dialogIds, (QSet<QString>{"chat42", "17"}));
+    }
+    for (const auto &error : errors)
+        QVERIFY(parseOperation(error.first().toString()).kind != OperationKind::ChatFolders);
+}
 
 void TestCloudChannels::evictsLeastRecentlyUsedChatMetadata_data()
 {

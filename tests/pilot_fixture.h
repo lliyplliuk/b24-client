@@ -130,7 +130,8 @@ public:
     bool portalSendByEnter() const override { return portalEnter; }
     bool isDemo() const override { return demoMode; }
     QString settingsScope() const override { return accountScope; }
-    QUrl portalOrigin() const override { return QUrl(QStringLiteral("https://example.bitrix24.ru")); }
+    QUrl origin = QUrl(QStringLiteral("https://example.bitrix24.ru"));
+    QUrl portalOrigin() const override { return origin; }
     void start() override {}
     void stop() override {}
 
@@ -373,6 +374,7 @@ class PilotFixture : public QObject {
 
 private slots:
     void initTestCase();
+    void init();
 
 private:
     QTemporaryDir m_settings;

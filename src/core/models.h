@@ -2,6 +2,7 @@
 
 #include <QDateTime>
 #include <QMetaType>
+#include <QSet>
 #include <QSize>
 #include <QString>
 #include <QStringList>
@@ -32,6 +33,12 @@ struct Chat {
     bool hasMention = false;
     bool hasReaction = false;
     qint64 serverChatId = 0;
+};
+
+struct ChatFolder {
+    QString id;
+    QString title;
+    QSet<QString> dialogIds;
 };
 
 struct MessageFile {
@@ -310,6 +317,8 @@ struct Notification {
 
 } // namespace bx
 
+Q_DECLARE_METATYPE(bx::ChatFolder)
+Q_DECLARE_METATYPE(QVector<bx::ChatFolder>)
 Q_DECLARE_METATYPE(bx::Chat)
 Q_DECLARE_METATYPE(bx::Message)
 Q_DECLARE_METATYPE(bx::Project)

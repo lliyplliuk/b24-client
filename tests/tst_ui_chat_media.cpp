@@ -662,7 +662,7 @@ private slots:
         QTRY_COMPARE(backend->linkPreviewRequests.size(), 3);
         complete();
         QTRY_VERIFY(history->sizeHintForRow(0) > history->sizeHintForRow(4));
-        tabs->setCurrentIndex(1);
+        tabs->setCurrentIndex(4);
         QTRY_VERIFY(!backend->linkPreviewRequests.isEmpty());
         QCOMPARE(backend->linkPreviewRequests.size(), 1);
         QCOMPARE(backend->linkPreviewRequests.first().first.path(), other);

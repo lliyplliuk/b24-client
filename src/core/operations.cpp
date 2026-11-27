@@ -27,6 +27,7 @@ constexpr OperationSpec operations[] = {
     {OperationKind::Chat, QLatin1String("chat:"), 1, RequestPolicy::Required},
     {OperationKind::ChatAssets, QLatin1String("chat-assets:"), 3, RequestPolicy::Required},
     {OperationKind::ChatBadgesSnapshot, QLatin1String("chat-badges-snapshot"), 0, RequestPolicy::Optional},
+    {OperationKind::ChatFolders, QLatin1String("im.v2.Folder.list"), 0, RequestPolicy::Optional},
     {OperationKind::ChatHistoryIdentity, QLatin1String("chat-history-identity"), 0, RequestPolicy::Required},
     {OperationKind::ChatHistoryRead, QLatin1String("chat-history-read:"), 1, RequestPolicy::HistoryRead},
     {OperationKind::ChatHistorySnapshot, QLatin1String("chat-history-snapshot:"), 1, RequestPolicy::HistorySnapshot},

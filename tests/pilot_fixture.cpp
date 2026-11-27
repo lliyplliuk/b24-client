@@ -1,4 +1,5 @@
 #include "pilot_fixture.h"
+#include "ui/workspace_directory.h"
 
 namespace bx::test {
 
@@ -500,6 +501,13 @@ FixtureBackend *makeFixture()
     empty.taskCount = 0;
     backend->stages = {stage, empty};
     return backend;
+}
+
+void PilotFixture::init()
+{
+    auto settings = chatPreferences();
+    for (const auto &portal : {QStringLiteral("https://example.bitrix24.ru"), QStringLiteral("demo")})
+        settings.remove(chatPreferenceKey(portal, QLatin1String("directoryFilter")));
 }
 
 void PilotFixture::initTestCase()

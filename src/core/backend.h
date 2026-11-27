@@ -42,6 +42,7 @@ public:
     virtual void stop() = 0;
 
     // Bounded, on-demand reads (see core/tunables.h for the bound values).
+    virtual void requestChatFolders() { emit chatFoldersRequested(); }
     virtual void requestRecentChats() = 0;
     virtual void requestTaskChats() { emit taskChatsLoaded({}); }
     virtual void requestTaskChatBadges() {}
@@ -237,6 +238,9 @@ signals:
     void workdayChanged(const WorkdayStatus &status);
     void worktimeSheetLoaded(const WorktimeSheet &sheet);
     void worktimeSheetExported(const QDate &month, const QString &targetPath);
+    void chatFoldersRequested();
+    void chatFoldersUnavailable();
+    void chatFoldersLoaded(const QVector<ChatFolder> &folders);
     void recentChatsLoaded(const QVector<Chat> &chats);
     void taskChatsLoaded(const QVector<Chat> &chats);
     void projectTaskChatsLoaded(const QString &projectId, int offset, const QVector<Chat> &chats, int nextOffset);

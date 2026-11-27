@@ -253,6 +253,8 @@ private slots:
         emit backend->accountScopeChanged();
         QCOMPARE(input->toPlainText(), QStringLiteral("Открытый черновик A"));
         QVERIFY(card && card->isVisible());
+        const auto sharedChats = backend->chats;
+        backend->chats.clear();
         backend->accountScope = QStringLiteral("fixture/drafts-second");
         emit backend->accountScopeChanged();
         QVERIFY(input->toPlainText().isEmpty());
@@ -261,6 +263,7 @@ private slots:
         QVERIFY(!chats->currentItem());
         QTRY_VERIFY(card.isNull());
 
+        backend->chats = sharedChats;
         emit backend->recentChatsLoaded(backend->chats);
         for (int row = 0; row < 2; ++row) {
             chats->setCurrentRow(row);
@@ -612,6 +615,10 @@ private slots:
         const auto taskDialog = QStringLiteral("chat154729");
         const auto linkedMessage = QStringLiteral("5381055");
         const auto address = QStringLiteral("https://example.bitrix24.ru/online/?IM_TASK=chat154729&IM_MESSAGE=5381055");
+        Chat legacyTask;
+        legacyTask.id = taskDialog;
+        legacyTask.taskChat = true;
+        backend->chats.append(legacyTask);
         backend->messages.first().text = address;
         backend->stages.first().tasks.first().chatDialogId = taskDialog;
         LocalFileOpener intercepted;
@@ -640,7 +647,7 @@ private slots:
         QVERIFY(!anchor.isNull());
         QTest::mouseClick(history->viewport(), Qt::LeftButton, Qt::NoModifier, anchor);
         QVERIFY(intercepted.opened.isEmpty());
-        QCOMPARE(tabs->currentIndex(), 1);
+        QCOMPARE(tabs->currentIndex(), 4);
         QCOMPARE(backend->contextDialog, taskDialog);
         QCOMPARE(backend->contextMessage, linkedMessage);
         Message selected;

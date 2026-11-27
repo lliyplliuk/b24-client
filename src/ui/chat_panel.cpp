@@ -126,6 +126,7 @@ ChatPanel::ChatPanel(Backend *backend, bool readOnly, Workspace workspace, QWidg
     splitter->setStretchFactor(1, 1);
     connect(splitter, &QSplitter::splitterMoved, this, &ChatPanel::avatarsRequested);
     connectBackend();
+    setDirectoryScope(restoreChatTabs({}));
 }
 
 bool ChatPanel::eventFilter(QObject *watched, QEvent *event)

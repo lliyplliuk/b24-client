@@ -70,6 +70,7 @@ public:
     void addMessageActions(QMenu &menu, const QPersistentModelIndex &message, const QString &dialog, bool taskChat,
                            const QString &href);
     void resetAccount();
+    void restoreFilterForOrigin();
     void showMessageContext(const QString &dialogId, const QString &messageId, const QVector<Message> &messages);
     bool handleFailure(const QString &operation, OperationKind kind, const QStringList &ids,
                               const QString &reason, bool networkFailure, QString &footer, bool &statusPresented);
@@ -112,7 +113,14 @@ private:
     void onChatsFound(int scope, const QString &query, const QVector<Chat> &chats);
     void requestCurrentChatList();
     void closeCurrentChat(bool scopeChanged = false);
-    void onChatScopeChanged(int scope);
+    enum DirectoryFilter { All, Unread, Personal, Groups, Tasks, FirstFolder };
+    void onChatFilterChanged(int tab);
+    void applyChatFilter(int tab);
+    void setDirectoryScope(int tab);
+    QString filterPreferenceKey() const;
+    int restoreChatTabs(const QVector<ChatFolder> &folders);
+    QString m_restoredFilterKey;
+    void setChatFolders(const QVector<ChatFolder> &folders);
     void runSearchChats();
     void clearChatSearch();
     void runMessageSearch();
@@ -176,10 +184,10 @@ private:
     QPushButton *m_newChatButton = nullptr;
     QPointer<ui::NewChatDialog> m_newChatDialog;
     std::optional<QString> m_pendingGroupTitle;
-    ui::GlyphButton *m_unreadOnlyButton = nullptr;
-    bool m_unreadOnlyChats = false;
+    QVector<ChatFolder> m_chatFolders;
+    enum class FolderLookup { Pending, Requested, RetryOnRefresh };
+    FolderLookup m_folderLookup = FolderLookup::Pending;
     QVector<Chat> m_chatSource;
-    bool m_chatSourceSearching = false;
     Chat m_retainedTaskChat;
     int m_retainedTaskChatRow = -1;
     bool m_taskChatPressActive = false;

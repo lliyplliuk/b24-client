@@ -24,6 +24,7 @@ public:
     void requestMessageImage(const QUrl &url) override;
     void downloadMessageFile(const QUrl &url, const QString &path) override;
     void downloadMessageVideo(const QUrl &url, const QString &path) override;
+    void requestChatFolders() override;
     void requestRecentChats() override;
     void requestTaskChats() override;
     void createGroupChat(const QString &title, const QStringList &members) override;

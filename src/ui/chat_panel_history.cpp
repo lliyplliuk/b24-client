@@ -179,7 +179,7 @@ void ChatPanel::closeCurrentChat(bool scopeChanged)
     static_cast<ui::HistoryList *>(m_chatMessages)->resetHistory();
     resetMessageContext();
     clearMessageSearch();
-    m_chatTitle->setText(m_chatTabs->tabText(m_chatScope));
+    m_chatTitle->setText(m_chatTabs->tabText(m_chatTabs->currentIndex()));
     m_chatTitle->setToolTip({});
     m_chatAvatar->setTitle({});
     m_chatContactIsPerson = false;
@@ -209,7 +209,7 @@ void ChatPanel::openLinkedChat(const NotificationTarget &target, Chat linkedChat
                 return chat.id == target.id;
             });
             if (match != list->cend()) {
-                scope = candidate;
+                scope = candidate == 1 || target.taskChat || match->taskChat || !match->taskId.isEmpty();
                 linkedChat = *match;
             }
         }
@@ -217,7 +217,7 @@ void ChatPanel::openLinkedChat(const NotificationTarget &target, Chat linkedChat
     const bool sectionWillReloadChat = !m_active && m_chatScope == scope &&
         m_currentChatId == target.id && !m_messageSearchActive && m_contextDialogId.isEmpty();
     emit sectionRequested();
-    m_chatTabs->setCurrentIndex(scope);
+    m_chatTabs->setCurrentIndex(scope == 1 ? Tasks : All);
     auto &directory = m_chatDirectories[scope];
     m_chatSearchTimer->stop();
     m_messageSearchTimer->stop();

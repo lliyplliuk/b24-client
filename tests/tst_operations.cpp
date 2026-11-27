@@ -25,6 +25,7 @@ private slots:
             {K::Chat, "chat:", 1, P::Required},
             {K::ChatAssets, "chat-assets:", 3, P::Required},
             {K::ChatBadgesSnapshot, "chat-badges-snapshot", 0, P::Optional},
+            {K::ChatFolders, "im.v2.Folder.list", 0, P::Optional},
             {K::ChatHistoryIdentity, "chat-history-identity", 0, P::Required},
             {K::ChatHistoryRead, "chat-history-read:", 1, P::HistoryRead},
             {K::ChatHistorySnapshot, "chat-history-snapshot:", 1, P::HistorySnapshot},

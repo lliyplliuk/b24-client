@@ -13,6 +13,7 @@ enum class OperationKind {
     Chat,
     ChatAssets,
     ChatBadgesSnapshot,
+    ChatFolders,
     ChatHistoryIdentity,
     ChatHistoryRead,
     ChatHistorySnapshot,
