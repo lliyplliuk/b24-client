@@ -415,6 +415,7 @@ void NotificationsService::applyChatPopupSettings(const QJsonObject &settings, C
 {
     const bool push = source == ChatPopupSettingsSource::Push;
     const bool initial = source == ChatPopupSettingsSource::InitialSnapshot;
+    const bool sendByEnterBefore = sendByEnter();
     if (settings.value(notifyScheme) == simpleNotifyScheme && !notificationFlag(settings.value(notifyOnComputer))) {
         if (push && m_chatPopupSettings.value(notifyScheme) != simpleNotifyScheme) {
             // A scheme change can omit the computer setting. Refresh it before displaying a banner.
@@ -433,6 +434,8 @@ void NotificationsService::applyChatPopupSettings(const QJsonObject &settings, C
         if (!setting.isUndefined() && (!initial || !m_chatPopupSettings.contains(*key)))
             m_chatPopupSettings.insert(*key, setting);
     }
+    if (sendByEnter() != sendByEnterBefore)
+        emit sendByEnterChanged();
     deliverChatPopups();
 }
 

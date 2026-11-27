@@ -300,6 +300,7 @@ signals:
     void portalStatusLoaded(const QString &status);
     void portalStatusUpdated(const QString &status);
     void notificationSettingsLoaded(const QVariantMap &settings, const QString &updated = {});
+    void portalSendByEnterChanged();
     void messageContextLoaded(const QString &dialogId, const QString &messageId, const QVector<Message> &messages);
     void personLoaded(const Person &person);
     void chatReadConfirmed(const QString &dialogId, const QStringList &exactlyRead, qint64 readThrough);

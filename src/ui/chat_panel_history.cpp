@@ -1,5 +1,6 @@
 #include "ui/chat_panel.h"
 #include "ui/chat_widgets.h"
+#include "ui/chat_view_bar.h"
 #include "ui/workspace_presentation.h"
 #include "ui/workspace_message_previews.h"
 #include "ui/workspace_message_viewers.h"
@@ -8,7 +9,6 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QPushButton>
-#include <QTabBar>
 #include <QTimer>
 #include <QSignalBlocker>
 
@@ -179,7 +179,7 @@ void ChatPanel::closeCurrentChat(bool scopeChanged)
     static_cast<ui::HistoryList *>(m_chatMessages)->resetHistory();
     resetMessageContext();
     clearMessageSearch();
-    m_chatTitle->setText(m_chatTabs->tabText(m_chatTabs->currentIndex()));
+    m_chatTitle->setText(m_chatTabs->viewTitle(m_chatTabs->view()));
     m_chatTitle->setToolTip({});
     m_chatAvatar->setTitle({});
     m_chatContactIsPerson = false;
@@ -217,7 +217,8 @@ void ChatPanel::openLinkedChat(const NotificationTarget &target, Chat linkedChat
     const bool sectionWillReloadChat = !m_active && m_chatScope == scope &&
         m_currentChatId == target.id && !m_messageSearchActive && m_contextDialogId.isEmpty();
     emit sectionRequested();
-    m_chatTabs->setCurrentIndex(scope == 1 ? Tasks : All);
+    m_chatTabs->setState(scope == 1 ? Tasks : All, m_chatTabs->unreadOnly());
+    m_unreadKeepId = target.id;
     auto &directory = m_chatDirectories[scope];
     m_chatSearchTimer->stop();
     m_messageSearchTimer->stop();
@@ -325,7 +326,7 @@ void ChatPanel::openMessageViewers(const QString &messageId, const QPoint &ancho
             menu->close();
     };
     connect(m_chats, &QListWidget::currentItemChanged, menu, closeIfScopeChanged, Qt::QueuedConnection);
-    connect(m_chatTabs, &QTabBar::currentChanged, menu, closeIfScopeChanged, Qt::QueuedConnection);
+    connect(m_chatTabs, &ui::ChatViewBar::changed, menu, closeIfScopeChanged, Qt::QueuedConnection);
     connect(this, &ChatPanel::sectionActiveChanged, menu, closeIfScopeChanged, Qt::QueuedConnection);
 }
 

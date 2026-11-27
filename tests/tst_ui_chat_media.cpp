@@ -1,3 +1,4 @@
+#include "ui/chat_view_bar.h"
 #include "ui/chat_photo_canvas.h"
 #include "pilot_fixture.h"
 
@@ -649,7 +650,7 @@ private slots:
         window.resize(1020, 850);
         window.show();
         auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
-        auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         QVERIFY(history && tabs);
         const auto complete = [&backend] {
             for (auto &request : backend->linkPreviewRequests) {
@@ -662,7 +663,7 @@ private slots:
         QTRY_COMPARE(backend->linkPreviewRequests.size(), 3);
         complete();
         QTRY_VERIFY(history->sizeHintForRow(0) > history->sizeHintForRow(4));
-        tabs->setCurrentIndex(4);
+        tabs->setState(ui::ChatViewBar::Tasks, false);
         QTRY_VERIFY(!backend->linkPreviewRequests.isEmpty());
         QCOMPARE(backend->linkPreviewRequests.size(), 1);
         QCOMPARE(backend->linkPreviewRequests.first().first.path(), other);

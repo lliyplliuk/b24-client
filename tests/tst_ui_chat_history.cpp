@@ -1,3 +1,4 @@
+#include "ui/chat_view_bar.h"
 #include "ui/history_list.h"
 #include "pilot_fixture.h"
 
@@ -135,6 +136,26 @@ private slots:
         input->selectAll();
         QTest::keyClick(input, Qt::Key_U, Qt::ControlModifier);
         QCOMPARE(composer.wireText(), QStringLiteral("текст"));
+    }
+
+    void portalSendKeyItemShowsPortalValue()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->demoMode = false;
+        backend->portalEnter = false;
+        MainWindow window(backend.get());
+        window.show();
+        emit backend->connectionChanged(true);
+        auto *profile = findAccessible<QPushButton>(&window, QStringLiteral("Настройки профиля"));
+        QVERIFY(profile);
+        profile->click();
+        auto *scheme = findAccessible<QComboBox>(&window, QStringLiteral("Отправка"));
+        QVERIFY(scheme);
+        QCOMPARE(scheme->itemText(0), QStringLiteral("Как на портале (Ctrl+Enter)"));
+        backend->portalEnter = true;
+        emit backend->portalSendByEnterChanged();
+        QCOMPARE(scheme->itemText(0), QStringLiteral("Как на портале (Enter)"));
+        QCOMPARE(scheme->itemText(1), QStringLiteral("Enter"));
     }
 
     void composerSendKeys_data()
@@ -1037,7 +1058,7 @@ private slots:
         MainWindow window(backend.get());
         window.show();
         auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
-        auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         QVERIFY(history && tabs);
         QTRY_COMPARE(history->count(), 1);
         const auto messageId = history->item(0)->data(workspace::ReceiptMessageId);
@@ -1075,7 +1096,7 @@ private slots:
         QCOMPARE(history->count(), 1);
         QCOMPARE(history->item(0)->data(workspace::ReceiptMessageId), messageId);
 
-        tabs->setCurrentIndex(4);
+        tabs->setState(ui::ChatViewBar::Tasks, false);
         QCOMPARE(closed.size(), 1);
         QCOMPARE(closed.takeFirst().first().toBool(), false);
     }
@@ -1478,9 +1499,9 @@ private slots:
         QCOMPARE(backend->contextDialog, contact.id);
         QCOMPARE(backend->contextMessage, second.id);
 
-        auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         QVERIFY(tabs);
-        tabs->setCurrentIndex(4);
+        tabs->setState(ui::ChatViewBar::Tasks, false);
         QVERIFY(!header->isVisible());
         QVERIFY(bar->isVisible());
         bar->click();
@@ -2095,9 +2116,9 @@ private slots:
         QApplication::setActiveWindow(&window);
         QWidget *pane = &window;
         if (taskDirectory) {
-            auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+            auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
             QVERIFY(tabs);
-            tabs->setCurrentIndex(4);
+            tabs->setState(ui::ChatViewBar::Tasks, false);
         } else if (task) {
             window.openTaskCard(QStringLiteral("501"));
             pane = window.findChild<QDialog *>(QStringLiteral("taskCardDialog"));

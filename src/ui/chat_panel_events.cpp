@@ -28,6 +28,7 @@ void ChatPanel::resetAccount()
     for (auto &directory : m_chatDirectories)
         directory = {};
     m_chatSearchTimer->stop();
+    m_unreadKeepId.clear();
     setDirectoryScope(restoreChatTabs({}));
     m_chats->clear();
     ui::setStatusLabel(m_chatSearchProgress, {});

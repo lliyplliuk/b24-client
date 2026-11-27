@@ -5,11 +5,12 @@
 #include "ui/workspace_directory.h"
 #include <QInputDialog>
 #include "ui/new_chat_dialog.h"
+#include "ui/chat_view_bar.h"
+#include "ui/glyph_button.h"
 #include <QAction>
 #include <QLineEdit>
 #include <QMenu>
 #include <QPushButton>
-#include <QTabBar>
 #include <QTimer>
 #include <QSignalBlocker>
 #include <QStyle>
@@ -31,8 +32,10 @@ qint64 directoryServerId(const Chat &chat)
     return chat.id.startsWith(QLatin1String("chat")) ? portalTaskIdentifier(chat.id.mid(4)).toLongLong() : 0;
 }
 
-const QStringList filterKeys{QStringLiteral("all"), QStringLiteral("unread"), QStringLiteral("personal"),
-                             QStringLiteral("groups"), QStringLiteral("tasks")};
+// Saved view keys; "unread" is a legacy view that now means "all chats" with the unread filter on.
+const QStringList filterKeys{QStringLiteral("all"), QStringLiteral("personal"), QStringLiteral("groups"),
+                             QStringLiteral("tasks")};
+const auto legacyUnreadKey = QStringLiteral("unread");
 }
 
 QWidget *ChatPanel::createDirectory(QWidget *splitter)
@@ -61,37 +64,10 @@ QWidget *ChatPanel::createDirectory(QWidget *splitter)
     sideLayout->setContentsMargins(8, 13, 8, 8);
     sideLayout->setSpacing(6);
     sideLayout->itemAt(0)->widget()->hide();
-    m_chatTabs = new QTabBar(side);
-    m_chatTabs->setObjectName(QStringLiteral("chatScopeTabs"));
-    m_chatTabs->setAccessibleName(QStringLiteral("Список чатов"));
-    m_chatTabs->addTab(QStringLiteral("Все"));
-    m_chatTabs->addTab(QStringLiteral("Непрочитанные"));
-    m_chatTabs->addTab(QStringLiteral("Личные"));
-    m_chatTabs->addTab(QStringLiteral("Группы"));
-    m_chatTabs->addTab(QStringLiteral("Чаты задач"));
-    m_chatTabs->setExpanding(true);
-    m_chatTabs->setDrawBase(false);
-    m_chatTabs->setUsesScrollButtons(true);
-    m_chatTabs->setElideMode(Qt::ElideNone);
-    m_chatTabs->ensurePolished();
-    for (int scope : {Unread, Tasks}) {
-        auto *badge = new QLabel(m_chatTabs);
-        badge->setObjectName(QStringLiteral("chatScopeUnreadBadge"));
-        badge->setAlignment(Qt::AlignCenter);
-        badge->setAttribute(Qt::WA_TransparentForMouseEvents);
-        badge->ensurePolished();
-        const auto metrics = badge->fontMetrics();
-        // QTabBar positions the button with its current size when it is installed.
-        badge->setFixedSize(qMax(20, metrics.horizontalAdvance(QStringLiteral("99+")) + 8), metrics.height() + 2);
-        m_chatTabs->setTabButton(scope, QTabBar::RightSide, badge);
-        badge->hide();
-    }
-    const auto margins = sideLayout->contentsMargins();
-    const auto arrowWidth = m_chatTabs->style()->pixelMetric(QStyle::PM_TabBarScrollButtonWidth, nullptr, m_chatTabs);
-    const auto unreadWidth = m_chatTabs->tabRect(Unread).width() + 2 * arrowWidth;
-    side->setMinimumWidth(qMax(196, unreadWidth + margins.left() + margins.right()));
+    m_chatTabs = new ui::ChatViewBar(side);
+    side->setMinimumWidth(196);
     sideLayout->insertWidget(0, m_chatTabs);
-    connect(m_chatTabs, &QTabBar::currentChanged, this, &ChatPanel::onChatFilterChanged);
+    connect(m_chatTabs, &ui::ChatViewBar::changed, this, &ChatPanel::onChatFilterChanged);
     m_chats->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_chats, &QWidget::customContextMenuRequested, this,
             [this](const QPoint &point) { showChatPinMenu(m_chats, point); });
@@ -111,16 +87,24 @@ QWidget *ChatPanel::createDirectory(QWidget *splitter)
     m_newChatAction->setVisible(!m_readOnly);
     window()->addAction(m_newChatAction);
     connect(m_newChatAction, &QAction::triggered, this, &ChatPanel::promptNewChat);
-    m_newChatButton = ui::button(newChat, newChat, side);
+    m_newChatButton = new ui::GlyphButton(ui::Glyph::Plus, newChat, side);
     m_newChatButton->setToolTip(QStringLiteral("Новый чат (Ctrl+N)"));
     m_newChatButton->setVisible(!m_readOnly);
     connect(m_newChatButton, &QPushButton::clicked, m_newChatAction, &QAction::trigger);
-    chatSearchRow->addWidget(m_newChatButton);
+    m_chatTabs->addTrailing(m_newChatButton);
+    QWidget::setTabOrder(m_chatTabs->unreadButton(), m_newChatButton);
+    QWidget::setTabOrder(m_newChatButton, m_chatSearch);
     sideLayout->insertLayout(1, chatSearchRow);
     m_chatSearchProgress = label({}, "quiet", side);
     m_chatSearchProgress->setAccessibleName(QStringLiteral("Состояние поиска чатов"));
     m_chatSearchProgress->hide();
     sideLayout->insertWidget(2, m_chatSearchProgress);
+    m_clearUnreadFilter = ui::button(QStringLiteral("Снять фильтр «Непрочитанные»"),
+                                     QStringLiteral("Снять фильтр непрочитанных"), side);
+    m_clearUnreadFilter->hide();
+    connect(m_clearUnreadFilter, &QPushButton::clicked, this,
+            [this] { m_chatTabs->setState(m_chatTabs->view(), false); });
+    sideLayout->insertWidget(3, m_clearUnreadFilter);
     connect(m_chatSearch, &QLineEdit::returnPressed, this, &ChatPanel::runSearchChats);
     connect(m_chatSearch, &QLineEdit::textChanged, this, [this](const QString &text) {
         if (text.trimmed().isEmpty())
@@ -138,6 +122,8 @@ void ChatPanel::onChatSelected()
     if (!item)
         return;
     const auto id = item->data(workspace::Id).toString();
+    if (m_chatTabs->unreadOnly() && !id.isEmpty())
+        m_unreadKeepId = id;
     const bool leftRetainedTask = !m_retainedTaskChat.id.isEmpty() && id != m_retainedTaskChat.id;
     openChatRow(*item);
     if (leftRetainedTask) {
@@ -210,29 +196,9 @@ void ChatPanel::updateChatUnreadBadges()
         else if (!counter.dismissed || m_showDismissedChats)
             ordinaryUnread += counter.unread;
     }
-    setChatTabUnreadCount(Unread, ordinaryUnread);
-    setChatTabUnreadCount(Tasks, taskUnread);
+    m_chatTabs->setUnreadCount(ordinaryUnread);
+    m_chatTabs->setTaskUnreadCount(taskUnread);
     emit unreadCountChanged(total);
-}
-
-void ChatPanel::setChatTabUnreadCount(int scope, qint64 count)
-{
-    if (m_chatTabs->tabData(scope).toLongLong() == count)
-        return;
-    m_chatTabs->setTabData(scope, count);
-    auto *badge = static_cast<QLabel *>(m_chatTabs->tabButton(scope, QTabBar::RightSide));
-    if (count == 0) {
-        badge->hide();
-        badge->clear();
-        badge->setAccessibleName({});
-        m_chatTabs->setTabToolTip(scope, {});
-        return;
-    }
-    const auto detail = QStringLiteral("Непрочитанных сообщений · %1").arg(count);
-    badge->setText(count > 99 ? QStringLiteral("99+") : QString::number(count));
-    badge->setAccessibleName(detail);
-    badge->show();
-    m_chatTabs->setTabToolTip(scope, m_chatTabs->tabText(scope) + QStringLiteral(" · ") + detail);
 }
 
 void ChatPanel::requestCurrentChatList()
@@ -240,6 +206,7 @@ void ChatPanel::requestCurrentChatList()
     if (m_folderLookup == FolderLookup::RetryOnRefresh)
         m_folderLookup = FolderLookup::Pending;
     if (!m_chatDirectories[m_chatScope].loaded) {
+        m_clearUnreadFilter->hide();
         m_chats->clear();
         workspace::loadingRow(m_chats, QStringLiteral("Загружаем чаты…"));
     }
@@ -249,31 +216,34 @@ void ChatPanel::requestCurrentChatList()
         m_backend->requestTaskChats();
 }
 
-QString ChatPanel::filterPreferenceKey() const
+QString ChatPanel::filterPreferenceKey(QLatin1String name) const
 {
     const auto origin = m_backend->portalOrigin();
     const auto portal = origin.isEmpty() && m_backend->isDemo() ? QStringLiteral("demo")
         : origin.toString(QUrl::RemovePath | QUrl::RemoveQuery | QUrl::RemoveFragment | QUrl::RemoveUserInfo);
-    return chatPreferenceKey(portal, QLatin1String("directoryFilter"));
+    return chatPreferenceKey(portal, name);
 }
 
 int ChatPanel::restoreChatTabs(const QVector<ChatFolder> &folders)
 {
     const QSignalBlocker blocker(m_chatTabs);
-    while (m_chatTabs->count() > FirstFolder)
-        m_chatTabs->removeTab(FirstFolder);
     m_chatFolders = folders;
+    QStringList titles;
     for (const auto &folder : folders)
-        m_chatTabs->addTab(folder.title);
+        titles.append(folder.title);
+    m_chatTabs->setFolders(titles);
 
     m_restoredFilterKey = filterPreferenceKey();
-    const auto saved = chatPreferences().value(m_restoredFilterKey).toString();
+    const auto preferences = chatPreferences();
+    const auto saved = preferences.value(m_restoredFilterKey).toString();
     auto index = filterKeys.indexOf(saved);
     for (qsizetype i = 0; i < m_chatFolders.size(); ++i)
         if (saved == QStringLiteral("folder/") + m_chatFolders[i].id)
             index = FirstFolder + i;
-    m_chatTabs->setCurrentIndex(index < 0 ? All : int(index));
-    return m_chatTabs->currentIndex();
+    const auto unreadKey = filterPreferenceKey(QLatin1String("directoryUnreadOnly"));
+    const bool unreadOnly = saved == legacyUnreadKey || preferences.value(unreadKey).toBool();
+    m_chatTabs->setState(index < 0 ? All : int(index), unreadOnly);
+    return m_chatTabs->view();
 }
 
 void ChatPanel::restoreFilterForOrigin()
@@ -289,14 +259,16 @@ void ChatPanel::setChatFolders(const QVector<ChatFolder> &folders)
     applyChatFilter(restoreChatTabs(folders));
 }
 
-void ChatPanel::onChatFilterChanged(int tab)
+void ChatPanel::onChatFilterChanged()
 {
-    if (tab < 0)
-        return;
+    m_unreadKeepId.clear();
+    const int tab = m_chatTabs->view();
     const auto key = filterPreferenceKey();
     if (!key.isEmpty()) {
-        chatPreferences().setValue(key, tab < FirstFolder ? filterKeys[tab]
+        auto preferences = chatPreferences();
+        preferences.setValue(key, tab < FirstFolder ? filterKeys[tab]
             : QStringLiteral("folder/") + m_chatFolders.at(tab - FirstFolder).id);
+        preferences.setValue(filterPreferenceKey(QLatin1String("directoryUnreadOnly")), m_chatTabs->unreadOnly());
     }
     applyChatFilter(tab);
 }
@@ -335,6 +307,7 @@ void ChatPanel::applyChatFilter(int tab)
 void ChatPanel::setDirectoryScope(int tab)
 {
     m_chatScope = tab == Tasks;
+    m_clearUnreadFilter->hide();
     const QSignalBlocker blocker(m_chatSearch);
     m_chatSearch->setText(m_chatDirectories[m_chatScope].input);
     const auto searchLabel = m_chatScope == 0 ? QStringLiteral("Поиск чатов") : QStringLiteral("Поиск чатов задач");
@@ -377,8 +350,8 @@ void ChatPanel::showChatResults(const QVector<Chat> &chats, bool useSearchMode, 
     }
     m_retainedTaskChat = {};
     m_retainedTaskChatRow = -1;
-    const int filter = m_chatTabs->currentIndex();
-    const bool unreadOnly = filter == Unread;
+    const int filter = m_chatTabs->view();
+    const bool unreadOnly = m_chatTabs->unreadOnly();
     auto ordered = chats;
     m_chatSource = chats;
     if (!searching && !directory.linked.id.isEmpty() &&
@@ -413,8 +386,9 @@ void ChatPanel::showChatResults(const QVector<Chat> &chats, bool useSearchMode, 
         if (m_chatScope == 0 && (chat.taskChat || !chat.taskId.isEmpty() || taskDialogs.contains(chat.id)
                                 || taskServerIds.contains(directoryServerId(chat))))
             return true;
+        if (unreadOnly && chat.unread <= 0 && !chat.markedUnread && chat.id != m_unreadKeepId)
+            return true;
         switch (filter) {
-        case Unread: return chat.unread <= 0 && !chat.markedUnread;
         case Personal: return chat.kind != QLatin1String("im");
         case Groups: return chat.kind == QLatin1String("im");
         default: return filter >= FirstFolder && !m_chatFolders[filter - FirstFolder].dialogIds.contains(chat.id);
@@ -467,7 +441,7 @@ void ChatPanel::showChatResults(const QVector<Chat> &chats, bool useSearchMode, 
             if (searching)
                 text = QStringLiteral("Ничего не найдено");
             else if (unreadOnly)
-                text = QStringLiteral("Непрочитанных чатов пока нет");
+                text = QStringLiteral("Нет непрочитанных в «%1»").arg(m_chatTabs->viewTitle(filter));
             else if (filter >= FirstFolder)
                 text = QStringLiteral("В папке пока нет чатов");
             else if (filter == Personal)
@@ -481,6 +455,7 @@ void ChatPanel::showChatResults(const QVector<Chat> &chats, bool useSearchMode, 
             else
                 workspace::emptyRow(m_chats, text);
         }
+        m_clearUnreadFilter->setVisible(ordered.isEmpty() && unreadOnly && !searching);
         if (preserveViewport) {
             if (selected && !m_retainedTaskChat.id.isEmpty() && m_chats->viewport()->rect().intersects(selectedRect))
                 restoreListViewport(m_chats, {{initialId}, selectedRect.top(), anchor.scroll});
@@ -555,7 +530,7 @@ void ChatPanel::promptNewChat()
 {
     if (!writable() || m_pendingGroupTitle || m_newChatDialog)
         return;
-    m_chatTabs->setCurrentIndex(0);
+    m_chatTabs->setState(All, m_chatTabs->unreadOnly());
     emit sectionRequested();
     auto *dialog = new ui::NewChatDialog(m_backend, this);
     m_newChatDialog = dialog;
@@ -591,8 +566,6 @@ void ChatPanel::promptNewChat()
 
 void ChatPanel::openChosenChat(const Chat &chat)
 {
-    if (m_chatTabs->currentIndex() == Unread)
-        m_chatTabs->setCurrentIndex(All);
     NotificationTarget target;
     target.id = chat.id;
     openLinkedChat(target, chat);

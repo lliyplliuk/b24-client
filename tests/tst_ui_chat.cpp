@@ -1,3 +1,4 @@
+#include "ui/chat_view_bar.h"
 #include "pilot_fixture.h"
 #include "ui/chat_panel.h"
 #include "ui/workspace_directory.h"
@@ -127,9 +128,9 @@ private slots:
         MainWindow window(backend.get());
         window.show();
         auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
-        auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         QVERIFY(sections && tabs);
-        tabs->setCurrentIndex(1);
+        tabs->setState(ui::ChatViewBar::Groups, true);
         sections->setCurrentRow(1);
         auto *projects = findAccessible<QListWidget>(&window, QStringLiteral("Проекты"));
         QVERIFY(projects && projects->isVisible());
@@ -137,7 +138,9 @@ private slots:
         projects->setFocus();
         QTest::keyClick(projects, Qt::Key_N, Qt::ControlModifier);
         QCOMPARE(sections->currentRow(), 0);
-        QCOMPARE(tabs->currentIndex(), 0);
+        QCOMPARE(tabs->view(), int(ui::ChatViewBar::All));
+        QVERIFY(tabs->unreadOnly()); // Ctrl+N keeps the user's unread filter
+        tabs->setState(ui::ChatViewBar::All, false);
         QTRY_VERIFY(QApplication::activeModalWidget());
         QCOMPARE(QApplication::activeModalWidget()->windowTitle(), QStringLiteral("Новый чат"));
     }
@@ -212,24 +215,36 @@ private slots:
         backend->provideTaskBadges = true;
         MainWindow window(backend.get());
         window.show();
-        auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         auto *rows = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
         QVERIFY(tabs && rows);
-        QCOMPARE(tabs->count(), 5);
-        QCOMPARE(tabs->tabText(0), QStringLiteral("Все"));
+        QCOMPARE(tabs->viewCount(), 4);
+        QCOMPARE(tabs->viewTitle(0), QStringLiteral("Все чаты"));
+        QCOMPARE(tabs->viewButton()->text(), QStringLiteral("Все чаты"));
         QCOMPARE(rows->count(), 2);
         const auto requests = backend->chatRefreshCalls.count(QStringLiteral("directory"));
-        for (int tab : {1, 2, 3}) {
-            tabs->setCurrentIndex(tab);
+        tabs->setState(ui::ChatViewBar::All, true);
+        QCOMPARE(rows->count(), 1);
+        QCOMPARE(rows->item(0)->data(workspace::Id).toString(), person.id);
+        for (int tab : {1, 2}) {
+            tabs->setState(tab, false);
             QCOMPARE(rows->count(), 1);
-            QCOMPARE(rows->item(0)->data(workspace::Id).toString(), tab == 3 ? group.id : person.id);
+            QCOMPARE(rows->item(0)->data(workspace::Id).toString(), tab == 2 ? group.id : person.id);
         }
+        // The unread filter stays on top of every view.
+        tabs->setState(ui::ChatViewBar::Groups, true);
+        QCOMPARE(rows->count(), 1);
+        QVERIFY(rows->item(0)->data(workspace::Id).toString().isEmpty());
+        tabs->setState(ui::ChatViewBar::Personal, true);
+        QCOMPARE(rows->count(), 1);
+        QCOMPARE(rows->item(0)->data(workspace::Id).toString(), person.id);
+        tabs->setState(ui::ChatViewBar::Personal, false);
         emit backend->chatFoldersLoaded({{QStringLiteral("both"), QStringLiteral("Работа"), {person.id, task.id}}});
-        tabs->setCurrentIndex(5);
+        tabs->setState(ui::ChatViewBar::FirstFolder, false);
         QCOMPARE(rows->count(), 1);
         QCOMPARE(rows->item(0)->data(workspace::Id).toString(), person.id);
         QCOMPARE(backend->chatRefreshCalls.count(QStringLiteral("directory")), requests);
-        tabs->setCurrentIndex(4);
+        tabs->setState(ui::ChatViewBar::Tasks, false);
         QCOMPARE(backend->taskChatRequests, 1);
         QCOMPARE(rows->count(), 1);
         QCOMPARE(rows->item(0)->data(workspace::Id).toString(), task.id);
@@ -241,27 +256,27 @@ private slots:
         ChatFolder folder{QStringLiteral("folder1"), QStringLiteral("Проекты"), {QStringLiteral("c-1")}};
         {
             MainWindow window(backend.get());
-            auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+            auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
             QVERIFY(tabs);
             emit backend->chatFoldersLoaded({folder});
-            tabs->setCurrentIndex(5);
+            tabs->setState(ui::ChatViewBar::FirstFolder, false);
         }
         {
             MainWindow window(backend.get());
-            auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+            auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
             QVERIFY(tabs);
-            QCOMPARE(tabs->currentIndex(), 0);
+            QCOMPARE(tabs->view(), int(ui::ChatViewBar::All));
             folder.title = QStringLiteral("Работа");
             emit backend->chatFoldersLoaded({{QStringLiteral("other"), QStringLiteral("Отдел"), {}}, folder});
-            QCOMPARE(tabs->currentIndex(), 6);
-            QCOMPARE(tabs->tabText(6), folder.title);
+            QCOMPARE(tabs->view(), int(ui::ChatViewBar::FirstFolder) + 1);
+            QCOMPARE(tabs->viewTitle(ui::ChatViewBar::FirstFolder + 1), folder.title);
         }
         backend->origin = QUrl(QStringLiteral("https://another.example.test"));
         MainWindow window(backend.get());
-        auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         QVERIFY(tabs);
         emit backend->chatFoldersLoaded({folder});
-        QCOMPARE(tabs->currentIndex(), 0);
+        QCOMPARE(tabs->view(), int(ui::ChatViewBar::All));
     }
 
     void restoresSavedFilterWhenOriginAppearsAfterStartAndFoldersFail()
@@ -269,20 +284,22 @@ private slots:
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         {
             MainWindow window(backend.get());
-            auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+            auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
             QVERIFY(tabs);
-            tabs->setCurrentIndex(1);
+            tabs->setState(ui::ChatViewBar::Personal, true);
         }
         const auto origin = backend->origin;
         backend->origin = QUrl();
         MainWindow window(backend.get());
-        auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         QVERIFY(tabs);
-        QCOMPARE(tabs->currentIndex(), 0);
+        QCOMPARE(tabs->view(), int(ui::ChatViewBar::All));
+        QVERIFY(!tabs->unreadOnly());
         backend->origin = origin;
         emit backend->accountScopeChanged();
         emit backend->chatFoldersUnavailable();
-        QCOMPARE(tabs->currentIndex(), 1);
+        QCOMPARE(tabs->view(), int(ui::ChatViewBar::Personal));
+        QVERIFY(tabs->unreadOnly());
     }
 
     void showsSeparateUnreadBadgesOnChatTabs()
@@ -312,38 +329,37 @@ private slots:
 
         MainWindow window(backend.get());
         window.show();
-        auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         auto *rail = window.findChild<QListWidget *>(QStringLiteral("sections"));
         QVERIFY(tabs && rail);
         QCOMPARE(backend->taskChatBadgeRequests, 1);
         QCOMPARE(backend->taskChatRequests, 0);
-        QCOMPARE(tabs->currentIndex(), 0);
-        QCOMPARE(tabs->tabData(1).toLongLong(), 3);
-        QCOMPARE(tabs->tabData(4).toLongLong(), 6);
-        QCOMPARE(tabs->tabText(1), QStringLiteral("Непрочитанные"));
-        QCOMPARE(tabs->tabText(4), QStringLiteral("Чаты задач"));
+        QCOMPARE(tabs->view(), int(ui::ChatViewBar::All));
+        QCOMPARE(tabs->unreadCount(), 3);
+        QCOMPARE(tabs->taskUnreadCount(), 6);
+        QCOMPARE(tabs->viewTitle(ui::ChatViewBar::Tasks), QStringLiteral("Чаты задач"));
+        QCOMPARE(tabs->unreadButton()->toolTip(), QStringLiteral("Только непрочитанные · 3"));
         const auto railCount = [rail] { return rail->item(0)->data(ui::SectionUnreadCount).toLongLong(); };
         QCOMPARE(railCount(), 9);
-        for (int scope : {1, 4}) {
-            auto *badge = qobject_cast<QLabel *>(tabs->tabButton(scope, QTabBar::RightSide));
-            QVERIFY(badge);
-            QCOMPARE(badge->text(), scope == 1 ? QStringLiteral("3") : QStringLiteral("6"));
-        }
+        auto *unreadBadge = tabs->unreadButton()->findChild<QLabel *>(QStringLiteral("chatScopeUnreadBadge"));
+        QVERIFY(unreadBadge);
+        QCOMPARE(unreadBadge->text(), QStringLiteral("3"));
+        QVERIFY(tabs->viewMenu()->actions().at(ui::ChatViewBar::Tasks)->text().endsWith(QStringLiteral("· 6")));
         const auto screenshot = qEnvironmentVariable("B24_CHAT_TABS_SCREENSHOT");
         if (!screenshot.isEmpty())
             QVERIFY(tabs->grab().save(screenshot));
 
         backend->taskChats[0].unread = 0;
         emit backend->taskChatsLoaded(backend->taskChats);
-        QCOMPARE(tabs->tabData(1).toLongLong(), 3);
-        QCOMPARE(tabs->tabData(4).toLongLong(), 4);
+        QCOMPARE(tabs->unreadCount(), 3);
+        QCOMPARE(tabs->taskUnreadCount(), 4);
         QCOMPARE(railCount(), 7);
         backend->chats[0].unread = 0;
         backend->taskChats[1].unread = 95;
         emit backend->recentChatsLoaded(backend->chats);
         emit backend->taskChatsLoaded(backend->taskChats);
-        QCOMPARE(tabs->tabData(1).toLongLong(), 0);
-        QCOMPARE(tabs->tabData(4).toLongLong(), 95);
+        QCOMPARE(tabs->unreadCount(), 0);
+        QCOMPARE(tabs->taskUnreadCount(), 95);
         QCOMPARE(railCount(), 95);
         emit backend->unreadChatCountChanged(150);
         QCOMPARE(railCount(), 95);
@@ -351,24 +367,22 @@ private slots:
         backend->taskChats[1].unread = 96;
         emit backend->taskChatsLoaded(backend->taskChats);
         emit backend->recentChatsLoaded(backend->chats);
-        QCOMPARE(tabs->tabData(1).toLongLong(), 2);
-        QCOMPARE(tabs->tabData(4).toLongLong(), 96);
+        QCOMPARE(tabs->unreadCount(), 2);
+        QCOMPARE(tabs->taskUnreadCount(), 96);
         QCOMPARE(railCount(), 98);
-        tabs->setCurrentIndex(4);
+        tabs->setState(ui::ChatViewBar::Tasks, false);
         QCOMPARE(backend->taskChatRequests, 1);
         QCOMPARE(railCount(), 98);
         backend->chats[0].unread = 0;
         emit backend->recentChatsLoaded(backend->chats);
         backend->taskChats[1].unread = 0;
         emit backend->taskChatsLoaded(backend->taskChats);
-        QCOMPARE(tabs->tabData(4).toLongLong(), 0);
-        const auto *blankBadge = qobject_cast<QLabel *>(tabs->tabButton(4, QTabBar::RightSide));
-        QVERIFY(!blankBadge || (!blankBadge->isVisible() && blankBadge->text().isEmpty()));
+        QCOMPARE(tabs->taskUnreadCount(), 0);
         QCOMPARE(railCount(), 0);
         emit backend->recentChatsLoaded(backend->chats);
         emit backend->unreadChatCountChanged(150);
         QCOMPARE(backend->taskChatBadgeRequests, 1);
-        QCOMPARE(tabs->tabData(1).toLongLong(), 0);
+        QCOMPARE(tabs->unreadCount(), 0);
         QCOMPARE(railCount(), 0);
 
         backend->taskChats[1].unread = 95;
@@ -380,78 +394,9 @@ private slots:
         backend->taskChats.clear();
         backend->accountScope = QStringLiteral("fixture/chat-badges-second");
         emit backend->accountScopeChanged();
-        QCOMPARE(tabs->tabData(1).toLongLong(), 0);
-        QCOMPARE(tabs->tabData(4).toLongLong(), 0);
+        QCOMPARE(tabs->unreadCount(), 0);
+        QCOMPARE(tabs->taskUnreadCount(), 0);
         QCOMPARE(railCount(), 0);
-    }
-
-    void chatTabUnreadBadgesStayInsideTheirTabsOnResize()
-    {
-        const auto applicationFont = QApplication::font();
-        const auto restoreFont = qScopeGuard([applicationFont] { QApplication::setFont(applicationFont); });
-        ui::installApplicationTypography(*qApp);
-        std::unique_ptr<FixtureBackend> backend(makeFixture());
-        backend->provideTaskBadges = true;
-        auto task = backend->chats.first();
-        task.id = QStringLiteral("chat72");
-        task.taskChat = true;
-        task.taskId = QStringLiteral("502");
-        task.unread = 1;
-        backend->taskChats = {task};
-        MainWindow window(backend.get());
-        window.resize(1400, 690);
-        window.show();
-        auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
-        auto *splitter = window.findChild<QSplitter *>(QStringLiteral("chatDirectorySplitter"));
-        QVERIFY(tabs && splitter);
-        QTRY_VERIFY(tabs->isVisible());
-        const int compactWidth = splitter->widget(0)->minimumWidth();
-        const int wideWidth = compactWidth + 130;
-        const auto setDirectoryWidth = [splitter](int width) {
-            const int available = splitter->contentsRect().width() - splitter->handle(1)->width();
-            splitter->setSizes({width, available - width});
-            QTRY_COMPARE(splitter->sizes().first(), width);
-        };
-        setDirectoryWidth(wideWidth);
-        const int wideTabWidth = tabs->width();
-        const auto assertBadge = [tabs](int scope, const QString &text) {
-            const auto *badge = qobject_cast<QLabel *>(tabs->tabButton(scope, QTabBar::RightSide));
-            if (text.isEmpty()) {
-                QVERIFY(!badge || !badge->isVisible());
-                return;
-            }
-            QVERIFY(badge && badge->isVisible());
-            QCOMPARE(badge->text(), text);
-            const auto message = QStringLiteral("scope %1, tab %2×%3 at %4, badge %5×%6 at %7, tabs width %8")
-                .arg(scope).arg(tabs->tabRect(scope).width()).arg(tabs->tabRect(scope).height())
-                .arg(tabs->tabRect(scope).x()).arg(badge->width()).arg(badge->height())
-                .arg(badge->x()).arg(tabs->width());
-            QVERIFY2(tabs->rect().contains(badge->geometry()), qPrintable(message));
-            QVERIFY2(tabs->tabRect(scope).contains(badge->geometry()), qPrintable(message));
-            QCOMPARE(badge->visibleRegion().boundingRect(), badge->rect());
-        };
-        for (const auto width : {compactWidth, wideWidth}) {
-            window.resize(width == compactWidth ? 900 : 1400, 690);
-            setDirectoryWidth(width);
-            QTRY_VERIFY(width == compactWidth ? tabs->width() < wideTabWidth : tabs->width() == wideTabWidth);
-            for (int tab : {1, 4}) {
-                tabs->setCurrentIndex(tab);
-                for (const int count : {1, 10, 127, 0}) {
-                    if (tab == 4) {
-                        backend->taskChats[0].unread = count;
-                        emit backend->taskChatsLoaded(backend->taskChats);
-                    } else {
-                        backend->chats[0].unread = count;
-                        emit backend->recentChatsLoaded(backend->chats);
-                    }
-                    QCoreApplication::processEvents();
-                    const auto label = count > 99 ? QStringLiteral("99+")
-                        : count > 0 ? QString::number(count) : QString();
-                    assertBadge(tab, label);
-                    QCOMPARE(tabs->tabData(tab).toLongLong(), qint64(count));
-                }
-            }
-        }
     }
 
     void upEditsLatestEligibleMessageOnlyFromEmptyComposer()
@@ -634,12 +579,12 @@ private slots:
         window.resize(960, 720);
         window.show();
         QApplication::setActiveWindow(&window);
-        auto *tabs = findAccessible<QTabBar>(&window, QStringLiteral("Список чатов"));
+        auto *tabs = findAccessible<ui::ChatViewBar>(&window, QStringLiteral("Список чатов"));
         auto *query = findAccessible<QLineEdit>(&window, QStringLiteral("Поиск чатов"));
         auto *create = findAccessible<QPushButton>(&window, QStringLiteral("Новый чат"));
         QVERIFY(tabs && query && create);
         QVERIFY(create->isVisible());
-        tabs->setCurrentIndex(4);
+        tabs->setState(ui::ChatViewBar::Tasks, false);
         QVERIFY(create->isHidden());
         QCOMPARE(query->placeholderText(), QStringLiteral("Название или номер задачи"));
         const auto taskNumber = QStringLiteral("№ 99123");
@@ -667,7 +612,7 @@ private slots:
         QCOMPARE(rows->count(), 1);
         QVERIFY(rows->item(0)->data(workspace::Id).toString().isEmpty());
 
-        tabs->setCurrentIndex(0);
+        tabs->setState(ui::ChatViewBar::All, false);
         QVERIFY(create->isVisible());
         QCOMPARE(query->placeholderText(), QStringLiteral("Поиск чатов"));
         query->setText(QStringLiteral("Команда"));
@@ -681,10 +626,10 @@ private slots:
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         backend->chats.clear();
         MainWindow window(backend.get());
-        auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         QVERIFY(tabs);
         QSignalSpy closed(&window, &MainWindow::historyClosed);
-        tabs->setCurrentIndex(4);
+        tabs->setState(ui::ChatViewBar::Tasks, false);
         QCOMPARE(closed.count(), 1);
         QCOMPARE(closed.first().first().toBool(), false);
     }
@@ -922,9 +867,9 @@ private slots:
         QCOMPARE(search->text(), QStringLiteral("Beta"));
         QCOMPARE(input->toPlainText(), readOnly ? QString() : QStringLiteral("bтекст"));
 
-        auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         QVERIFY(tabs);
-        tabs->setCurrentIndex(4);
+        tabs->setState(ui::ChatViewBar::Tasks, false);
         QTRY_COMPARE(chats->count(), 1);
         chats->setFocus();
         QTest::keyClick(chats, Qt::Key_Return);
@@ -933,7 +878,7 @@ private slots:
         history->setFocus();
         QTest::keyClick(history, Qt::Key_T);
         QCOMPARE(input->toPlainText(), readOnly ? QString() : QStringLiteral("t"));
-        tabs->setCurrentIndex(0);
+        tabs->setState(ui::ChatViewBar::All, false);
         QCOMPARE(input->toPlainText(), readOnly ? QString() : QStringLiteral("bтекст"));
 
         auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
@@ -1250,7 +1195,7 @@ private slots:
         window.resize(720, 500);
         window.show();
         QApplication::setActiveWindow(&window);
-        auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         auto *list = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
         auto *search = findAccessible<QLineEdit>(&window, QStringLiteral("Поиск чатов"));
         auto *input = findAccessible<QPlainTextEdit>(&window, QStringLiteral("Текст сообщения"));
@@ -1274,7 +1219,7 @@ private slots:
         search->setText(QStringLiteral("Анна"));
         QTest::keyClick(search, Qt::Key_Return);
         emit backend->chatsFound(QStringLiteral("Анна"), {regular});
-        tabs->setCurrentIndex(4);
+        tabs->setState(ui::ChatViewBar::Tasks, false);
         QVERIFY(search->text().isEmpty());
         QCOMPARE(idAt(list, 0), task.id);
         QCOMPARE(list->item(0)->data(workspace::Title).toString(), task.title);
@@ -1295,12 +1240,12 @@ private slots:
         auto *card = window.findChild<QDialog *>(QStringLiteral("taskCardDialog"));
         QVERIFY(card);
         card->close();
-        tabs->setCurrentIndex(0);
+        tabs->setState(ui::ChatViewBar::All, false);
         QCOMPARE(search->text(), QStringLiteral("Анна"));
         QCOMPARE(idAt(list, 0), regular.id);
         QCOMPARE(input->toPlainText(), QStringLiteral("Обычный черновик"));
         QVERIFY(!openTask->isVisible());
-        tabs->setCurrentIndex(4);
+        tabs->setState(ui::ChatViewBar::Tasks, false);
         QCOMPARE(search->text(), QStringLiteral("кран"));
         QCOMPARE(input->toPlainText(), QStringLiteral("Черновик задачи"));
         auto *clear = findAccessible<QPushButton>(&window, QStringLiteral("Очистить поиск чатов"));
@@ -1921,9 +1866,9 @@ private slots:
         MainWindow window(backend.get());
         window.resize(960, 650);
         window.show();
-        auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         QVERIFY(tabs);
-        tabs->setCurrentIndex(4);
+        tabs->setState(ui::ChatViewBar::Tasks, false);
         auto *chats = findAccessible<QListWidget>(&window, QStringLiteral("Чаты задач"));
         QVERIFY(chats);
         QTRY_COMPARE(chats->count(), 30);
@@ -2024,9 +1969,9 @@ private slots:
         MainWindow window(backend.get());
         window.resize(960, 650);
         window.show();
-        auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         QVERIFY(tabs);
-        tabs->setCurrentIndex(4);
+        tabs->setState(ui::ChatViewBar::Tasks, false);
         auto *chats = findAccessible<QListWidget>(&window, QStringLiteral("Чаты задач"));
         QVERIFY(chats);
         QTRY_COMPARE(chats->count(), 30);
@@ -2106,9 +2051,9 @@ private slots:
         MainWindow window(backend.get());
         window.resize(960, 650);
         window.show();
-        auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         QVERIFY(tabs);
-        tabs->setCurrentIndex(4);
+        tabs->setState(ui::ChatViewBar::Tasks, false);
         auto *chats = findAccessible<QListWidget>(&window, QStringLiteral("Чаты задач"));
         QVERIFY(chats);
         QTRY_COMPARE(chats->count(), 4);
@@ -2172,8 +2117,8 @@ private slots:
         QTest::addColumn<int>("firstTab");
         QTest::addColumn<int>("nextTab");
         QTest::newRow("ordinary-to-ordinary") << 0 << 0;
-        QTest::newRow("tasks-to-ordinary") << 4 << 0;
-        QTest::newRow("tasks-to-tasks") << 4 << 4;
+        QTest::newRow("tasks-to-ordinary") << 3 << 0;
+        QTest::newRow("tasks-to-tasks") << 3 << 3;
     }
 
     void changingPortalRestoresChatDirectory()
@@ -2190,38 +2135,38 @@ private slots:
         backend->taskChats = {task};
         MainWindow window(backend.get());
         window.show();
-        auto *tabs = findAccessible<QTabBar>(&window, QStringLiteral("Список чатов"));
+        auto *tabs = findAccessible<ui::ChatViewBar>(&window, QStringLiteral("Список чатов"));
         auto *search = findAccessible<QLineEdit>(&window, QStringLiteral("Поиск чатов"));
         auto *rows = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
         auto *create = findAccessible<QPushButton>(&window, QStringLiteral("Новый чат"));
         QVERIFY(tabs && search && rows && create);
-        tabs->setCurrentIndex(firstTab);
+        tabs->setState(firstTab, false);
         QCOMPARE(rows->count(), 1);
         search->setText(QStringLiteral("первый портал"));
 
         backend->origin = QUrl(QStringLiteral("https://second.example.test"));
         backend->accountScope = QStringLiteral("second/user");
         const auto key = chatPreferenceKey(backend->origin.toString(), QLatin1String("directoryFilter"));
-        chatPreferences().setValue(key, nextTab == 4 ? QStringLiteral("tasks") : QStringLiteral("all"));
+        chatPreferences().setValue(key, nextTab == 3 ? QStringLiteral("tasks") : QStringLiteral("all"));
         auto second = backend->chats.first();
         second.id = QStringLiteral("chat202");
         second.title = QStringLiteral("Второй портал");
-        second.taskChat = nextTab == 4;
+        second.taskChat = nextTab == 3;
         backend->chats.clear();
         backend->taskChats.clear();
-        (nextTab == 4 ? backend->taskChats : backend->chats).append(second);
-        backend->holdTaskChatDirectory = nextTab == 4;
+        (nextTab == 3 ? backend->taskChats : backend->chats).append(second);
+        backend->holdTaskChatDirectory = nextTab == 3;
         const auto beforeRecent = backend->chatRefreshCalls.count(QStringLiteral("directory"));
         const int beforeTasks = backend->taskChatRequests;
         emit backend->accountScopeChanged();
 
-        QCOMPARE(tabs->currentIndex(), nextTab);
+        QCOMPARE(tabs->view(), nextTab);
         QVERIFY(search->text().isEmpty());
         QCOMPARE(create->isVisible(), nextTab == 0);
-        QCOMPARE(rows->accessibleName(), nextTab == 4 ? QStringLiteral("Чаты задач") : QStringLiteral("Недавние чаты"));
+        QCOMPARE(rows->accessibleName(), nextTab == 3 ? QStringLiteral("Чаты задач") : QStringLiteral("Недавние чаты"));
         QCOMPARE(backend->chatRefreshCalls.count(QStringLiteral("directory")) - beforeRecent, nextTab == 0 ? 1 : 0);
-        QCOMPARE(backend->taskChatRequests - beforeTasks, nextTab == 4 ? 1 : 0);
-        if (nextTab == 4) {
+        QCOMPARE(backend->taskChatRequests - beforeTasks, nextTab == 3 ? 1 : 0);
+        if (nextTab == 3) {
             QCOMPARE(rows->count(), 1);
             QVERIFY(rows->item(0)->data(workspace::Id).toString().isEmpty());
             emit backend->taskChatsLoaded(backend->taskChats);
@@ -2246,9 +2191,9 @@ private slots:
         QVERIFY(chats);
         QTRY_COMPARE(chats->count(), 2);
 
-        auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         QVERIFY(tabs);
-        tabs->setCurrentIndex(1);
+        tabs->setState(ui::ChatViewBar::All, true);
         QTRY_COMPARE(chats->count(), 1);
         QCOMPARE(chats->item(0)->data(workspace::Id).toString(), QStringLiteral("c-2"));
         auto *search = findAccessible<QLineEdit>(&window, QStringLiteral("Поиск чатов"));
@@ -2259,9 +2204,202 @@ private slots:
         QCOMPARE(chats->count(), 1);
         QCOMPARE(chats->item(0)->data(workspace::Id).toString(), unreadChat.id);
 
-        tabs->setCurrentIndex(0);
+        tabs->setState(ui::ChatViewBar::All, false);
         QTRY_COMPARE(chats->count(), 2);
     }
+
+    void unreadFilterEmptyStateOffersToClearIt()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->chats = {backend->chats.first()};
+        backend->chats[0].unread = 0;
+        backend->chats[0].markedUnread = false;
+        backend->chats[0].kind = QStringLiteral("chat");
+        MainWindow window(backend.get());
+        window.resize(960, 650);
+        window.show();
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
+        auto *rows = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
+        auto *clear = findAccessible<QPushButton>(&window, QStringLiteral("Снять фильтр непрочитанных"));
+        QVERIFY(tabs && rows && clear);
+        QVERIFY(clear->isHidden());
+        QTRY_COMPARE(rows->count(), 1);
+        tabs->setState(ui::ChatViewBar::Groups, true);
+        QCOMPARE(rows->count(), 1);
+        QVERIFY(rows->item(0)->data(workspace::Id).toString().isEmpty());
+        QVERIFY(rows->item(0)->text().contains(QStringLiteral("Нет непрочитанных в «Группы»")));
+        QVERIFY(clear->isVisible());
+        clear->click();
+        QVERIFY(!tabs->unreadOnly());
+        QCOMPARE(tabs->view(), int(ui::ChatViewBar::Groups));
+        QCOMPARE(rows->count(), 1);
+        QCOMPARE(rows->item(0)->data(workspace::Id).toString(), backend->chats[0].id);
+        QVERIFY(clear->isHidden());
+    }
+
+    void chatViewSelectorMenuAndUnreadToggleAreKeyboardReachable()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        MainWindow window(backend.get());
+        window.show();
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
+        QVERIFY(tabs);
+        emit backend->chatFoldersLoaded({{QStringLiteral("f1"), QStringLiteral("Работа"), {}}});
+        QVERIFY(tabs->viewButton()->focusPolicy() & Qt::TabFocus);
+        QVERIFY(tabs->unreadButton()->focusPolicy() & Qt::TabFocus);
+        QVERIFY(tabs->unreadButton()->isCheckable());
+        QCOMPARE(tabs->unreadButton()->accessibleName(), QStringLiteral("Только непрочитанные"));
+        QVERIFY(!tabs->unreadButton()->toolTip().isEmpty());
+        QVERIFY(tabs->viewButton()->menu());
+        const auto actions = tabs->viewMenu()->actions();
+        QCOMPARE(actions.size(), 6); // All, Personal, Groups, Tasks, separator, folder
+        QVERIFY(actions.at(4)->isSeparator());
+        QCOMPARE(actions.at(5)->text(), QStringLiteral("Работа"));
+        actions.at(5)->trigger();
+        QCOMPARE(tabs->view(), int(ui::ChatViewBar::FirstFolder));
+        QCOMPARE(tabs->viewButton()->text(), QStringLiteral("Работа"));
+        tabs->unreadButton()->click();
+        QVERIFY(tabs->unreadOnly());
+        QCOMPARE(tabs->view(), int(ui::ChatViewBar::FirstFolder));
+        emit backend->chatFoldersLoaded({});
+        QCOMPARE(tabs->viewMenu()->actions().size(), 4); // no folders: no separator, no folder section
+        QCOMPARE(tabs->view(), int(ui::ChatViewBar::All));
+        tabs->setState(ui::ChatViewBar::All, false);
+    }
+
+    void chatViewBarFitsLongFolderTitleAndKeepsButtonsVisible()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        MainWindow window(backend.get());
+        window.resize(900, 650);
+        window.show();
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
+        auto *splitter = window.findChild<QSplitter *>(QStringLiteral("chatDirectorySplitter"));
+        auto *create = findAccessible<QPushButton>(&window, QStringLiteral("Новый чат"));
+        QVERIFY(tabs && splitter && create);
+        const auto title = QString(40, QLatin1Char('Ф'));
+        emit backend->chatFoldersLoaded({{QStringLiteral("long"), title, {}}});
+        tabs->setState(ui::ChatViewBar::FirstFolder, true);
+        const int compact = splitter->widget(0)->minimumWidth();
+        const int available = splitter->contentsRect().width() - splitter->handle(1)->width();
+        splitter->setSizes({compact, available - compact});
+        QTRY_COMPARE(splitter->sizes().first(), compact);
+        QTRY_VERIFY(tabs->width() <= compact);
+        for (auto *button : {static_cast<QWidget *>(tabs->viewButton()), static_cast<QWidget *>(tabs->unreadButton()),
+                             static_cast<QWidget *>(create)}) {
+            QVERIFY(button->isVisible());
+            QVERIFY(tabs->rect().contains(button->geometry()));
+        }
+        QCOMPARE(tabs->viewButton()->toolTip(), title);
+        QVERIFY(tabs->viewButton()->text() != title && tabs->viewButton()->text().endsWith(QChar(0x2026)));
+        QVERIFY(tabs->unreadButton()->geometry().right() < create->geometry().left());
+    }
+
+    void unreadBadgeStaysInsideFilterButtonAfterShow()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->chats[0].unread = 127;
+        MainWindow window(backend.get());
+        window.show();
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
+        QVERIFY(tabs);
+        auto *badge = tabs->unreadButton()->findChild<QLabel *>(QStringLiteral("chatScopeUnreadBadge"));
+        QVERIFY(badge);
+        QTRY_VERIFY(badge->isVisible());
+        QCOMPARE(badge->text(), QStringLiteral("99+"));
+        QVERIFY(tabs->unreadButton()->rect().contains(badge->geometry()));
+        QCOMPARE(badge->visibleRegion().boundingRect(), badge->rect());
+    }
+
+    void chatDirectoryHeaderTabOrderAndKeyboardMenu()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        MainWindow window(backend.get());
+        window.show();
+        QApplication::setActiveWindow(&window);
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
+        auto *create = findAccessible<QPushButton>(&window, QStringLiteral("Новый чат"));
+        auto *search = findAccessible<QLineEdit>(&window, QStringLiteral("Поиск чатов"));
+        QVERIFY(tabs && create && search);
+        const auto nextTab = [](QWidget *widget) {
+            auto *next = widget->nextInFocusChain();
+            while (!(next->focusPolicy() & Qt::TabFocus))
+                next = next->nextInFocusChain();
+            return next;
+        };
+        QCOMPARE(nextTab(tabs->viewButton()), tabs->unreadButton());
+        QCOMPARE(nextTab(tabs->unreadButton()), create);
+        QCOMPARE(nextTab(create), search);
+        QTimer::singleShot(200, [tabs] {
+            auto *menu = tabs->viewMenu();
+            QTest::keyClick(menu, Qt::Key_Down);
+            QTest::keyClick(menu, Qt::Key_Down);
+            QTest::keyClick(menu, Qt::Key_Return);
+        });
+        tabs->viewButton()->showMenu();
+        QCOMPARE(tabs->view(), int(ui::ChatViewBar::Personal));
+    }
+
+    void chatOpenedFromUnreadListStaysListedUntilFilterChanges()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        Chat unreadChat;
+        unreadChat.id = QStringLiteral("c-2");
+        unreadChat.title = QStringLiteral("Непрочитанный чат");
+        unreadChat.unread = 3;
+        backend->chats = {backend->chats.first(), unreadChat};
+        MainWindow window(backend.get());
+        window.resize(960, 650);
+        window.show();
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
+        auto *chats = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
+        QVERIFY(tabs && chats);
+        tabs->setState(ui::ChatViewBar::All, false);
+        QTRY_COMPARE(chats->count(), 2);
+        tabs->setState(ui::ChatViewBar::All, true);
+        QTRY_COMPARE(chats->count(), 1);
+        chats->setCurrentRow(0);
+        QCOMPARE(chats->item(0)->data(workspace::Id).toString(), unreadChat.id);
+        backend->chats[1].unread = 0;
+        emit backend->recentChatsLoaded(backend->chats);
+        QCOMPARE(chats->count(), 1);
+        QCOMPARE(chats->item(0)->data(workspace::Id).toString(), unreadChat.id);
+        QVERIFY(tabs->unreadOnly());
+        tabs->setState(ui::ChatViewBar::Personal, true);
+        QVERIFY(tabs->unreadOnly());
+        QVERIFY(chats->item(0)->data(workspace::Id).toString() != unreadChat.id);
+    }
+
+    void savedUnreadTabMigratesToAllViewWithFilter()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        const auto key = chatPreferenceKey(backend->origin.toString(), QLatin1String("directoryFilter"));
+        const auto unreadKey = chatPreferenceKey(backend->origin.toString(), QLatin1String("directoryUnreadOnly"));
+        chatPreferences().setValue(key, QStringLiteral("unread"));
+        chatPreferences().remove(unreadKey);
+        {
+            MainWindow window(backend.get());
+            auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
+            QVERIFY(tabs);
+            QCOMPARE(tabs->view(), int(ui::ChatViewBar::All));
+            QVERIFY(tabs->unreadOnly());
+            tabs->setState(ui::ChatViewBar::Groups, true);
+        }
+        {
+            MainWindow window(backend.get());
+            auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
+            QCOMPARE(tabs->view(), int(ui::ChatViewBar::Groups));
+            QVERIFY(tabs->unreadOnly());
+            tabs->setState(ui::ChatViewBar::Groups, false);
+        }
+        MainWindow window(backend.get());
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
+        QCOMPARE(tabs->view(), int(ui::ChatViewBar::Groups));
+        QVERIFY(!tabs->unreadOnly());
+        chatPreferences().remove(key);
+        chatPreferences().remove(unreadKey);
+    }
+
 
     void keepsStandardFiltersWhenPortalHasNoFolders_data()
     {
@@ -2282,7 +2420,7 @@ private slots:
                 emit backend->chatFoldersUnavailable();
         });
         MainWindow window(backend.get());
-        auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         auto *refresh = findAccessible<QPushButton>(&window, QStringLiteral("Обновить чат (F5)"));
         QVERIFY(tabs && refresh);
         QCOMPARE(requests.size(), 1);
@@ -2290,9 +2428,9 @@ private slots:
         QCOMPARE(requests.size(), 1);
         refresh->click();
         QCOMPARE(requests.size(), supported ? 1 : 2);
-        QCOMPARE(tabs->count(), 5);
-        QCOMPARE(tabs->currentIndex(), 0);
-        QCOMPARE(tabs->tabText(4), QStringLiteral("Чаты задач"));
+        QCOMPARE(tabs->viewCount(), 4);
+        QCOMPARE(tabs->view(), int(ui::ChatViewBar::All));
+        QCOMPARE(tabs->viewTitle(ui::ChatViewBar::Tasks), QStringLiteral("Чаты задач"));
     }
 
     void retriesFolderLookupOnRefreshAndRestoresSelection()
@@ -2301,26 +2439,26 @@ private slots:
         const ChatFolder folder{QStringLiteral("sales"), QStringLiteral("Продажи"), {QStringLiteral("c-1")}};
         {
             MainWindow previous(backend.get());
-            auto *tabs = previous.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+            auto *tabs = previous.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
             QVERIFY(tabs);
             emit backend->chatFoldersLoaded({folder});
-            tabs->setCurrentIndex(5);
+            tabs->setState(ui::ChatViewBar::FirstFolder, false);
         }
         QSignalSpy requests(backend.get(), &Backend::chatFoldersRequested);
         MainWindow window(backend.get());
-        auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         auto *refresh = findAccessible<QPushButton>(&window, QStringLiteral("Обновить чат (F5)"));
         QVERIFY(tabs && refresh);
         QCOMPARE(requests.size(), 1);
         emit backend->chatFoldersUnavailable();
         emit backend->taskChatsLoaded(backend->taskChats);
         QCOMPARE(requests.size(), 1);
-        QCOMPARE(tabs->count(), 5);
+        QCOMPARE(tabs->viewCount(), 4);
         refresh->click();
         QCOMPARE(requests.size(), 2);
         emit backend->chatFoldersLoaded({folder});
-        QCOMPARE(tabs->currentIndex(), 5);
-        QCOMPARE(tabs->tabText(5), folder.title);
+        QCOMPARE(tabs->view(), int(ui::ChatViewBar::FirstFolder));
+        QCOMPARE(tabs->viewTitle(ui::ChatViewBar::FirstFolder), folder.title);
         refresh->click();
         QCOMPARE(requests.size(), 2);
     }

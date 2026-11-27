@@ -77,6 +77,7 @@ signals:
     void notificationActionFinished(const QString &operation);
     void notificationButtonsAnswered(const QString &id);
     void notificationSettingsLoaded(const QVariantMap &settings, const QString &updated = {});
+    void sendByEnterChanged();
     void notificationReceived(const Notification &notification);
     void failed(const QString &operation, const QString &reason);
 private:

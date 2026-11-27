@@ -213,7 +213,13 @@ void MainWindow::showProfileSettings()
         auto *sendKey = new QComboBox(m_profileSettings);
         sendLabel->setBuddy(sendKey);
         sendKey->setAccessibleName(sendLabel->text());
-        sendKey->addItem(QStringLiteral("Как на портале"));
+        const auto portalSendText = [backend = m_backend] {
+            return QStringLiteral("Как на портале (%1)")
+                .arg(backend->portalSendByEnter() ? QStringLiteral("Enter") : QStringLiteral("Ctrl+Enter"));
+        };
+        sendKey->addItem(portalSendText());
+        connect(m_backend, &Backend::portalSendByEnterChanged, sendKey,
+                [sendKey, portalSendText] { sendKey->setItemText(0, portalSendText()); });
         sendKey->addItem(QStringLiteral("Enter"), true);
         sendKey->addItem(QStringLiteral("Ctrl+Enter"), false);
         const auto local = chatPreferences().value(composerSendByEnterKey);

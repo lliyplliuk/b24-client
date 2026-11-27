@@ -18,13 +18,12 @@ class QMenu;
 class QPersistentModelIndex;
 class QPlainTextEdit;
 class QPushButton;
-class QTabBar;
 class QTimer;
 class QLabel;
 
 namespace bx {
 class WorkspaceMessagePreviews;
-namespace ui { class NewChatDialog; class MessageFiles; class TaskCardDialog; class AvatarBadge; class GlyphButton; class HistoryList; class PinnedMessageBar; }
+namespace ui { class NewChatDialog; class MessageFiles; class TaskCardDialog; class AvatarBadge; class GlyphButton; class ChatViewBar; class HistoryList; class PinnedMessageBar; }
 
 class ChatPanel final : public QWidget {
     Q_OBJECT
@@ -109,15 +108,14 @@ private:
     void onChatListLoaded(int scope, const QVector<Chat> &chats);
     void handleChatTyping(const QString &dialog, const QString &user, int duration);
     void rememberTypingName(const QString &user, const QString &name);
-    void setChatTabUnreadCount(int scope, qint64 count);
     void onChatsFound(int scope, const QString &query, const QVector<Chat> &chats);
     void requestCurrentChatList();
     void closeCurrentChat(bool scopeChanged = false);
-    enum DirectoryFilter { All, Unread, Personal, Groups, Tasks, FirstFolder };
-    void onChatFilterChanged(int tab);
+    enum DirectoryFilter { All, Personal, Groups, Tasks, FirstFolder };
+    void onChatFilterChanged();
     void applyChatFilter(int tab);
     void setDirectoryScope(int tab);
-    QString filterPreferenceKey() const;
+    QString filterPreferenceKey(QLatin1String name = QLatin1String("directoryFilter")) const;
     int restoreChatTabs(const QVector<ChatFolder> &folders);
     QString m_restoredFilterKey;
     void setChatFolders(const QVector<ChatFolder> &folders);
@@ -155,7 +153,8 @@ private:
     bool m_showDismissedChats = false;
 
     QListWidget *m_chats = nullptr;
-    QTabBar *m_chatTabs = nullptr;
+    ui::ChatViewBar *m_chatTabs = nullptr;
+    QPushButton *m_clearUnreadFilter = nullptr;
     QListWidget *m_chatMessages = nullptr;
     QLabel *m_chatTitle = nullptr;
     QLabel *m_chatContactInfo = nullptr;
@@ -188,6 +187,8 @@ private:
     enum class FolderLookup { Pending, Requested, RetryOnRefresh };
     FolderLookup m_folderLookup = FolderLookup::Pending;
     QVector<Chat> m_chatSource;
+    // A chat opened from the unread-filtered list stays listed after it is read, until the view or filter changes.
+    QString m_unreadKeepId;
     Chat m_retainedTaskChat;
     int m_retainedTaskChatRow = -1;
     bool m_taskChatPressActive = false;

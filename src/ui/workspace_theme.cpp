@@ -14,19 +14,20 @@ QString styleSheet()
         QListWidget, QPlainTextEdit { background: transparent; color: #182d3b; border: 0; }
         QListWidget#sections { color: #dce8ec; outline: 0; }
         QWidget#directory { background: #f6f7f1; border-right: 1px solid #dbe6e0; }
-        QTabBar#chatScopeTabs::tab, QTabBar#projectScopeTabs::tab {
+        QTabBar#projectScopeTabs::tab {
             color: #42606a; background: transparent; border: 1px solid transparent;
             min-width: 38px; padding: 6px 5px; margin: 0 2px 2px 0; border-radius: 6px;
             font-weight: 600;
         }
-        QTabBar#chatScopeTabs::tab:hover, QTabBar#projectScopeTabs::tab:hover { background: #ebf1ee; }
-        QTabBar#chatScopeTabs::tab:selected, QTabBar#projectScopeTabs::tab:selected {
+        QTabBar#projectScopeTabs::tab:hover { background: #ebf1ee; }
+        QTabBar#projectScopeTabs::tab:selected {
             color: #215c70; background: #e1efec; border-color: #d3e4df;
         }
-        QTabBar#chatScopeTabs::tab:focus, QTabBar#projectScopeTabs::tab:focus { border-color: #215c70; }
-        QTabBar#chatScopeTabs QLabel#chatScopeUnreadBadge {
-            color: white; background: #aa4c58; border-radius: 8px; font-size: 14px; font-weight: 700;
+        QTabBar#projectScopeTabs::tab:focus { border-color: #215c70; }
+        QWidget#chatViewBar QLabel#chatScopeUnreadBadge {
+            color: white; background: #aa4c58; border-radius: 8px; font-size: 12px; font-weight: 700;
         }
+        QPushButton#chatViewSelector { text-align: left; }
         QSplitter#chatDirectorySplitter::handle:hover { background: #83aba5; }
         QWidget#conversationHeader { background: #fffefa; border-bottom: 1px solid #d9e5df; }
         QLabel#conversationTitle { color: #182d3b; font-size: 18px; font-weight: 650; }

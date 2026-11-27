@@ -1,3 +1,4 @@
+#include "ui/chat_view_bar.h"
 #include "pilot_fixture.h"
 
 using namespace bx;
@@ -628,7 +629,7 @@ private slots:
         window.resize(960, 630);
         window.show();
         auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
-        auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
         QVERIFY(history && tabs);
         QTRY_COMPARE(history->count(), 1);
         const auto row = history->visualItemRect(history->item(0));
@@ -647,7 +648,7 @@ private slots:
         QVERIFY(!anchor.isNull());
         QTest::mouseClick(history->viewport(), Qt::LeftButton, Qt::NoModifier, anchor);
         QVERIFY(intercepted.opened.isEmpty());
-        QCOMPARE(tabs->currentIndex(), 4);
+        QCOMPARE(tabs->view(), int(ui::ChatViewBar::Tasks));
         QCOMPARE(backend->contextDialog, taskDialog);
         QCOMPARE(backend->contextMessage, linkedMessage);
         Message selected;
@@ -684,7 +685,7 @@ private slots:
         card->setDiscardConfirmation([] { return true; });
         window.openMessageLink(other, card->messageList());
         QTRY_VERIFY(!window.findChild<QDialog *>(QStringLiteral("taskCardDialog")));
-        QCOMPARE(tabs->currentIndex(), 0);
+        QCOMPARE(tabs->view(), int(ui::ChatViewBar::All));
         QCOMPARE(backend->contextDialog, QStringLiteral("chat42"));
         QCOMPARE(backend->contextMessage, QStringLiteral("555"));
 
