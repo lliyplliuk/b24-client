@@ -27,6 +27,9 @@ public:
     QString setCalendarVisible(const QString &calendarId, bool visible) override;
     QString trackUserCalendars(const QString &userId) override;
     QString untrackCalendar(const QString &calendarId) override;
+    QString createCalendar(const QString &name, const QString &color) override;
+    QString updateCalendar(const QString &calendarId, const QString &name, const QString &color) override;
+    QString deleteCalendar(const QString &calendarId) override;
 
 private:
     void seed(const QDate &today, const QVector<Person> &people);
@@ -34,7 +37,8 @@ private:
     QVector<int> reach(const CalendarEvent &occurrence, RecurrenceScope scope) const;
     QString applyUpdate(const CalendarEvent &occurrence, const CalendarEvent &changed, RecurrenceScope scope);
     QString finish(CalendarAction action, const std::function<QString()> &apply);
-    QString finishCalendars(CalendarAction action, const std::function<QString()> &apply);
+    // withEvents: the action also changed events (a deleted calendar takes its events along).
+    QString finishCalendars(CalendarAction action, const std::function<QString()> &apply, bool withEvents = false);
     QString nextEventId();
 
     QString m_me;
@@ -43,6 +47,7 @@ private:
     QVector<CalendarEvent> m_events;
     QStringList m_removed; // identity keys deleted by the action being finished
     int m_lastEventId = 0;
+    int m_lastCalendarId = 0;
 };
 
 } // namespace bx

@@ -43,6 +43,10 @@ CalendarPanel::CalendarPanel(CalendarApi *api, const CalendarCulture &culture, Q
     connect(m_api, &CalendarApi::loadFailed, this, &CalendarPanel::onLoadFailed);
     connect(m_api, &CalendarApi::calendarsChanged, this, &CalendarPanel::requestCalendars);
     connect(m_api, &CalendarApi::eventsChanged, this, &CalendarPanel::requestEvents);
+    connect(m_api, &CalendarApi::actionFailed, this, [this](const QString &, CalendarAction action, const QString &) {
+        if (action == CalendarAction::SetCalendarVisible)
+            requestCalendars();
+    });
     showPeriod();
     refreshClock();
 }
@@ -161,6 +165,7 @@ void CalendarPanel::resetAccount()
     m_period = m_period.at(m_clock().date());
     showPeriod();
     showItems();
+    emit calendarsUpdated(m_calendars);
 }
 
 void CalendarPanel::setActive(bool active)
@@ -229,6 +234,21 @@ void CalendarPanel::onCalendarsLoaded(const QString &requestId, const QVector<bx
     m_calendars = calendars;
     m_calendarsRead = true;
     showItems();
+    emit calendarsUpdated(m_calendars);
+}
+
+void CalendarPanel::setCalendarVisible(const QString &calendarId, bool visible)
+{
+    for (auto &calendar : m_calendars)
+        if (calendar.id == calendarId)
+            calendar.visible = visible;
+    showItems();
+    emit calendarsUpdated(m_calendars);
+}
+
+void CalendarPanel::showDate(const QDate &date)
+{
+    setPeriod(m_period.at(date));
 }
 
 void CalendarPanel::onLoadFailed(const QString &requestId, const QString &detail)

@@ -440,6 +440,60 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 2, 1000);
     }
 
+    void ownCalendarsAreCreatedChangedAndDeleted()
+    {
+        DemoCalendar calendar(kToday, kPeople);
+        const auto before = calendarsOf(calendar);
+        QSignalSpy done(&calendar, &CalendarApi::actionFinished);
+        QVERIFY(finished(done, calendar.createCalendar(QStringLiteral("  Семья "), QStringLiteral("#215c70")),
+                         CalendarAction::CreateCalendar));
+        auto after = calendarsOf(calendar);
+        QCOMPARE(after.size(), before.size() + 1);
+        const auto created = after.last();
+        QCOMPARE(created.name, QStringLiteral("Семья"));
+        QCOMPARE(created.ownership, CalendarOwnership::Own);
+        QVERIFY(created.canEdit && created.visible);
+
+        done.clear();
+        QVERIFY(finished(done, calendar.updateCalendar(created.id, QStringLiteral("Дом"), QStringLiteral("#aa4c58")),
+                         CalendarAction::UpdateCalendar));
+        const auto changed = calendarsOf(calendar).last();
+        QCOMPARE(changed.name, QStringLiteral("Дом"));
+        QCOMPARE(changed.color, QStringLiteral("#aa4c58"));
+
+        done.clear();
+        QVERIFY(finished(done, calendar.deleteCalendar(created.id), CalendarAction::DeleteCalendar));
+        QCOMPARE(calendarsOf(calendar), before);
+    }
+
+    void deletingACalendarTakesItsEvents()
+    {
+        DemoCalendar calendar(kToday, kPeople);
+        QSignalSpy removed(&calendar, &CalendarApi::eventsRemoved);
+        QSignalSpy done(&calendar, &CalendarApi::actionFinished);
+        const auto events = load(calendar, kWeek);
+        QVERIFY(std::any_of(events.begin(), events.end(),
+                            [](const CalendarEvent &e) { return e.sectionId == QStringLiteral("s-work"); }));
+        QVERIFY(finished(done, calendar.deleteCalendar(QStringLiteral("s-work")), CalendarAction::DeleteCalendar));
+        QVERIFY(!removed.isEmpty());
+        for (const auto &event : load(calendar, kWeek))
+            QVERIFY(event.sectionId != QStringLiteral("s-work"));
+    }
+
+    void ownCalendarActionsFail()
+    {
+        DemoCalendar calendar(kToday, kPeople);
+        QSignalSpy failed(&calendar, &CalendarApi::actionFailed);
+        calendar.createCalendar(QStringLiteral("  "), QStringLiteral("#215c70"));
+        calendar.createCalendar(QStringLiteral("Имя"), QStringLiteral("не цвет"));
+        calendar.updateCalendar(QStringLiteral("s-company"), QStringLiteral("Чужое"), QStringLiteral("#215c70"));
+        calendar.updateCalendar(QStringLiteral("s-my"), QString(), QStringLiteral("#215c70"));
+        calendar.deleteCalendar(QStringLiteral("s-colleague"));
+        calendar.deleteCalendar(QStringLiteral("nope"));
+        QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 6, 2000);
+        QCOMPARE(calendarsOf(calendar).size(), 5);
+    }
+
     void requestIdsAreUnique()
     {
         DemoCalendar calendar(kToday, kPeople);

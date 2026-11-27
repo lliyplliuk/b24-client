@@ -470,7 +470,8 @@ private slots:
         backend->domains().add(&api);
         QWidget parent;
         auto section = std::make_unique<ui::CalendarSection>(ui::SectionContext{backend.get(), false, &parent, nullptr});
-        QCOMPARE(section->panel()->parentWidget(), &parent);
+        QCOMPARE(section->widget()->parentWidget(), &parent);
+        QCOMPARE(section->panel()->parentWidget(), section->widget());
         QVERIFY(api.eventRequests.isEmpty()); // nothing is read until the section is shown
         section->refresh(ui::SectionRefresh::Shown);
         QCOMPARE(api.eventRequests.size(), 1);

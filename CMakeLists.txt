@@ -266,6 +266,8 @@ add_library(bxwidgets STATIC
     src/ui/calendar/calendar_grid_items.cpp
     src/ui/calendar/calendar_panel.h
     src/ui/calendar/calendar_panel.cpp
+    src/ui/calendar/calendar_sidebar.h
+    src/ui/calendar/calendar_sidebar.cpp
     src/ui/calendar/calendar_section.h
     src/ui/calendar/calendar_section.cpp
     src/ui/universal/time_grid_state.h

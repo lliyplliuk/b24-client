@@ -54,7 +54,15 @@ namespace bx::theme {
     X(iconHover, "#e2efe9")                                                                        \
     X(iconDisabledInk, "#687e84")                                                                  \
     X(iconPrimaryActive, "#174658")                                                                \
-    X(iconPrimaryDisabled, "#e6efeb")
+    X(iconPrimaryDisabled, "#e6efeb")                                                              \
+    X(calendarBlue, "#2b6fd6")                                                                     \
+    X(calendarSky, "#2fc6f6")                                                                      \
+    X(calendarGreen, "#29ad49")                                                                    \
+    X(calendarLime, "#9dcf00")                                                                     \
+    X(calendarOrange, "#f7a700")                                                                   \
+    X(calendarRed, "#ff5752")                                                                      \
+    X(calendarPurple, "#a861ab")                                                                   \
+    X(calendarGray, "#9aa5ad")
 
 struct Palette {
 #define BX_THEME_MEMBER(name, value) QColor name{value};

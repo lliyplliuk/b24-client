@@ -5,9 +5,10 @@
 namespace bx::ui {
 
 class CalendarPanel;
+class CalendarSidebar;
 class SectionRegistry;
 
-// Section «Календарь»: the day and week views over the calendar domain.
+// Section «Календарь»: the calendars sidebar (collapsible) left of the day and week views over the calendar domain.
 class CalendarSection final : public Section {
     Q_OBJECT
 public:
@@ -22,9 +23,12 @@ public:
     void windowStateChanged() override;
 
     CalendarPanel *panel() const { return m_panel; }
+    CalendarSidebar *sidebar() const { return m_sidebar; }
 
 private:
+    QWidget *m_root;
     CalendarPanel *m_panel;
+    CalendarSidebar *m_sidebar;
 };
 
 // Offered only by a backend with the calendar domain (CalendarApi registered).

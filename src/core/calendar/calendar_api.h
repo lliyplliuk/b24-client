@@ -14,6 +14,9 @@ enum class CalendarAction {
     SetCalendarVisible,
     TrackUserCalendars,
     UntrackCalendar,
+    CreateCalendar,
+    UpdateCalendar,
+    DeleteCalendar,
 };
 
 // Domain "Календарь": calendars, events of a range and the actions on them. Every call returns a
@@ -51,6 +54,14 @@ public:
     virtual QString trackUserCalendars(const QString &userId) = 0;
     virtual QString untrackCalendar(const QString &calendarId) = 0;
 
+    // Own calendars (the sidebar). color: "#rrggbb". The base class answers actionFailed("not supported"),
+    // so a domain without them still compiles; DemoCalendar implements all of them.
+    virtual QString createCalendar(const QString &name, const QString &color);
+    // Renames and recolors in one action: the sidebar editor changes both together.
+    virtual QString updateCalendar(const QString &calendarId, const QString &name, const QString &color);
+    // Deletes the calendar with its events: eventsRemoved and eventsChanged follow with calendarsChanged.
+    virtual QString deleteCalendar(const QString &calendarId);
+
 signals:
     void calendarsLoaded(const QString &requestId, const QVector<bx::CalendarSection> &calendars);
     void eventsLoaded(const QString &requestId, const bx::CalendarRange &range, const QVector<bx::CalendarEvent> &events);
@@ -68,6 +79,8 @@ signals:
 
 protected:
     QString nextRequestId();
+    // Answers actionFailed(request, action, detail) on the next turn of the event loop; returns the request id.
+    QString failLater(CalendarAction action, const QString &detail);
 
 private:
     quint64 m_lastRequest = 0;

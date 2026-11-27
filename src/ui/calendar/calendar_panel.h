@@ -44,10 +44,19 @@ public:
     QString errorText() const;
     const QVector<CalendarEvent> &events() const { return m_events; }
     TimeGrid *grid() const { return m_grid; }
+    const QVector<bx::CalendarSection> &calendars() const { return m_calendars; }
+
+    // Hides or shows one calendar's events at once, before the portal confirms (the sidebar checkbox).
+    // A failed action reads the calendars again, which puts the portal's state back.
+    void setCalendarVisible(const QString &calendarId, bool visible);
+    // Shows the period of the given date in the current mode (the sidebar mini-calendar).
+    void showDate(const QDate &date);
 
 signals:
     void eventOpenRequested(const bx::CalendarEvent &event);
     void eventCreateRequested(const QDateTime &start, bool allDay);
+    // The calendars as the panel knows them: read, or changed by setCalendarVisible.
+    void calendarsUpdated(const QVector<bx::CalendarSection> &calendars);
 
 private:
     void buildUi();

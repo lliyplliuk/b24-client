@@ -1,5 +1,6 @@
 #include "core/calendar/demo_calendar.h"
 
+#include <QRegularExpression>
 #include <QTimeZone>
 #include <QTimer>
 
@@ -17,6 +18,12 @@ constexpr int kLastSeriesWeek = 3;
 CalendarAttendee attendee(const Person &person, AttendeeStatus status)
 {
     return {person.id, person.name, status};
+}
+
+bool isHexColor(const QString &color)
+{
+    static const QRegularExpression pattern(QStringLiteral("^#[0-9a-fA-F]{6}$"));
+    return pattern.match(color).hasMatch();
 }
 
 void setMyStatus(CalendarEvent &event, const QString &me, AttendeeStatus status)
@@ -351,7 +358,58 @@ QString DemoCalendar::untrackCalendar(const QString &calendarId)
                                       [&](const CalendarEvent &e) { return e.sectionId == calendarId; }),
                        m_events.end());
         return {};
+    }, true);
+}
+
+QString DemoCalendar::createCalendar(const QString &name, const QString &color)
+{
+    return finishCalendars(CalendarAction::CreateCalendar, [&]() -> QString {
+        if (name.trimmed().isEmpty())
+            return QStringLiteral("Укажите название календаря");
+        if (!isHexColor(color))
+            return QStringLiteral("Неверный цвет календаря");
+        m_calendars.append({QStringLiteral("s-new-%1").arg(++m_lastCalendarId), name.trimmed(), color,
+                            QStringLiteral("user"), m_me, CalendarOwnership::Own, true, true});
+        return {};
     });
+}
+
+QString DemoCalendar::updateCalendar(const QString &calendarId, const QString &name, const QString &color)
+{
+    return finishCalendars(CalendarAction::UpdateCalendar, [&]() -> QString {
+        const auto section = std::find_if(m_calendars.begin(), m_calendars.end(),
+                                          [&](const CalendarSection &s) { return s.id == calendarId; });
+        if (section == m_calendars.end() || section->ownership != CalendarOwnership::Own)
+            return QStringLiteral("Можно изменить только свой календарь");
+        if (name.trimmed().isEmpty())
+            return QStringLiteral("Укажите название календаря");
+        if (!isHexColor(color))
+            return QStringLiteral("Неверный цвет календаря");
+        section->name = name.trimmed();
+        section->color = color;
+        return {};
+    });
+}
+
+QString DemoCalendar::deleteCalendar(const QString &calendarId)
+{
+    return finishCalendars(
+        CalendarAction::DeleteCalendar,
+        [&]() -> QString {
+            const auto section = std::find_if(m_calendars.begin(), m_calendars.end(),
+                                              [&](const CalendarSection &s) { return s.id == calendarId; });
+            if (section == m_calendars.end() || section->ownership != CalendarOwnership::Own)
+                return QStringLiteral("Можно удалить только свой календарь");
+            m_calendars.erase(section);
+            for (const auto &event : std::as_const(m_events))
+                if (event.sectionId == calendarId)
+                    m_removed.append(event.identityKey());
+            m_events.erase(std::remove_if(m_events.begin(), m_events.end(),
+                                          [&](const CalendarEvent &e) { return e.sectionId == calendarId; }),
+                           m_events.end());
+            return {};
+        },
+        true);
 }
 
 QVector<int> DemoCalendar::reach(const CalendarEvent &occurrence, RecurrenceScope scope) const
@@ -388,15 +446,20 @@ QString DemoCalendar::finish(CalendarAction action, const std::function<QString(
     return request;
 }
 
-QString DemoCalendar::finishCalendars(CalendarAction action, const std::function<QString()> &apply)
+QString DemoCalendar::finishCalendars(CalendarAction action, const std::function<QString()> &apply, bool withEvents)
 {
     const auto request = nextRequestId();
     const auto error = apply();
-    QTimer::singleShot(0, this, [this, request, action, error] {
+    const auto removed = std::exchange(m_removed, {});
+    QTimer::singleShot(0, this, [this, request, action, error, withEvents, removed] {
         if (!error.isEmpty()) {
             emit actionFailed(request, action, error);
             return;
         }
+        if (!removed.isEmpty())
+            emit eventsRemoved(removed);
+        if (withEvents)
+            emit eventsChanged();
         emit calendarsChanged();
         emit actionFinished(request, action);
     });
