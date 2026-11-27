@@ -17,6 +17,8 @@ struct SectionDescriptor {
     Glyph icon = Glyph::Chat;
     std::function<Section *(const SectionContext &)> create;
     std::function<void(LinkResolvers &)> registerLinks;   // portal URLs the section recognises; optional
+    // Whether the backend offers this section (its domain is registered); empty means always.
+    std::function<bool(Backend &)> available;
 };
 
 } // namespace bx::ui

@@ -6,6 +6,7 @@ function(bx_add_test name)
 endfunction()
 
 bx_add_test(tst_operations)
+bx_add_test(tst_domain_registry)
 bx_add_test(tst_keyboard_buttons)
 bx_add_test(tst_demo_backend)
 bx_add_test(tst_origin_guard)

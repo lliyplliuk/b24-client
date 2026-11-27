@@ -39,7 +39,7 @@ using workspace::label;
 
 MainWindow::MainWindow(Backend *backend, const ui::SectionRegistry &sections, bool readOnly, QWidget *parent,
                        PublicLinkRequest publicLinkRequest)
-    : QMainWindow(parent), m_backend(backend), m_readOnly(readOnly), m_online(backend->isDemo()), m_registry(sections)
+    : QMainWindow(parent), m_backend(backend), m_readOnly(readOnly), m_online(backend->isDemo()), m_registry(sections.availableFor(*backend))
 {
     // The rail opens on the first section; the backend learns it before the panels make requests.
     m_backend->setVisibleAreas(sectionAreas(0));

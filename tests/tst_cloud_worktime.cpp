@@ -1,4 +1,5 @@
 #include "cloud/cloud_backend.h"
+#include "core/worktime/worktime_api.h"
 
 #include <QDateTime>
 #include <QFile>
@@ -19,6 +20,17 @@ QNetworkRequest networkRequest(const QUrl &portal, const QUrl &url, const QByteA
                                bool allowLoopback, bool exportDownload);
 bool isExportWorkbook(const QUrl &url, const QByteArray &type, const QByteArray &attachment, const QByteArray &data);
 }
+
+// Friend of CloudBackend: drives an account switch and an expired session without a full portal.
+class CloudTestAccess {
+public:
+    static void resetAccount(CloudBackend &backend) { backend.resetAccountScopedState(); }
+    static void expireSession(CloudBackend &backend, const QString &userId)
+    {
+        backend.rememberCurrentUser(userId);
+        backend.rejectSession();
+    }
+};
 
 namespace {
 
@@ -127,7 +139,102 @@ private slots:
     void readsExactMonthAndDownloadsExcel();
     void rejectsOffOriginWorkbook();
     void downloadsOfficialCdnWorkbookWithoutWebSessionHeaders();
+    void ignoresWorkdayOfPreviousAccount();
+    void sessionRecoveryResetsWorktimeAndReloadsWithRenewedSession();
 };
+
+void TestCloudWorktime::ignoresWorkdayOfPreviousAccount()
+{
+    Fixture fixture;
+    CloudBackend *current = nullptr;
+    int updates = 0;
+    fixture.respond = [&](const Request &request) -> Response {
+        if (request.url.path() != u"/bitrix/tools/timeman.php")
+            return {"{}", "text/html"};
+        // The account changes while the second read is on the wire; its answer belongs to the old account.
+        if (++updates == 2) {
+            CloudTestAccess::resetAccount(*current);
+            return {status("OPENED", "Y")};
+        }
+        return {status("CLOSED")};
+    };
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    current = &backend;
+    auto &worktime = *backend.domains().get<WorktimeApi>();
+    QVector<WorkdayStatus> loaded;
+    QStringList failures;
+    connect(&worktime, &WorktimeApi::workdayLoaded, this, [&](const WorkdayStatus &s) { loaded.append(s); });
+    connect(&backend, &Backend::failed, this, [&](const QString &op, const QString &) {
+        if (op.startsWith(u"workday"_s))
+            failures.append(op);
+    });
+    backend.start();
+    worktime.requestWorkday();
+    QTRY_COMPARE(loaded.size(), 1);
+    worktime.requestWorkday();
+    QTRY_COMPARE(updates, 2);
+    QTest::qWait(100);
+    QCOMPARE(loaded.size(), 1);
+    worktime.requestWorkday();
+    QTRY_COMPARE(loaded.size(), 2);
+    QCOMPARE(updates, 3);
+    QCOMPARE(loaded.at(0).state, WorkdayState::Closed);
+    QCOMPARE(loaded.at(1).state, WorkdayState::Closed);
+    QVERIFY(failures.isEmpty());
+}
+
+void TestCloudWorktime::sessionRecoveryResetsWorktimeAndReloadsWithRenewedSession()
+{
+    const QDate month(2026, 2, 1);
+    const QByteArray renewedCookie = "b24=renewed";
+    Fixture fixture;
+    QList<QByteArray> workdayCookies;
+    fixture.respond = [&](const Request &request) -> Response {
+        if (request.url.path() == u"/timeman/timeman.php")
+            return {sheet(month), "text/html"};
+        if (request.url.path() == u"/bitrix/tools/timeman.php") {
+            workdayCookies.append(request.cookie);
+            return {status("CLOSED")};
+        }
+        if (QUrlQuery(request.url).queryItemValue(u"action"_s) == u"main.bitrix.main.controller.loadext.resolveextensions")
+            return {R"({"status":"success","data":[{"extension":"socialnetwork.v2.current-user","settings":{"id":11}}]})"};
+        return {"{}", "text/html"};
+    };
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    auto &worktime = *backend.domains().get<WorktimeApi>();
+    QVector<WorktimeSheet> sheets;
+    QVector<WorkdayStatus> loaded;
+    QStringList exportFailures;
+    int recovered = 0;
+    connect(&worktime, &WorktimeApi::worktimeSheetLoaded, this, [&](const WorktimeSheet &s) { sheets.append(s); });
+    connect(&worktime, &WorktimeApi::workdayLoaded, this, [&](const WorkdayStatus &s) { loaded.append(s); });
+    connect(&backend, &Backend::failed, this, [&](const QString &op, const QString &) {
+        if (op.startsWith(u"worktime-export"_s))
+            exportFailures.append(op);
+    });
+    connect(&backend, &CloudBackend::sessionRecovered, this, [&] { ++recovered; });
+    backend.start();
+    worktime.requestWorktimeSheet(month);
+    QTRY_COMPARE(sheets.size(), 1);
+    QVERIFY(sheets.first().canExport);
+
+    CloudTestAccess::expireSession(backend, u"11"_s);
+    auto renewed = fixture.session();
+    renewed.cookie = renewedCookie;
+    backend.recoverSession(renewed);
+    QTRY_COMPARE(recovered, 1);
+
+    // The export prepared under the old session is gone: the sheet has to be opened again.
+    QTemporaryDir dir;
+    worktime.exportWorktimeSheet(month, dir.filePath(u"timesheet.xls"_s));
+    QCOMPARE(exportFailures.size(), 1);
+    worktime.requestWorkday();
+    QTRY_COMPARE(loaded.size(), 1);
+    QCOMPARE(loaded.first().state, WorkdayState::Closed);
+    QCOMPARE(workdayCookies, QList<QByteArray>{renewedCookie});
+}
 
 void TestCloudWorktime::readsAndChangesWorkdayByOfficialActions()
 {
@@ -148,35 +255,36 @@ void TestCloudWorktime::readsAndChangesWorkdayByOfficialActions()
     };
     QVERIFY(fixture.start());
     CloudBackend backend(fixture.session(), true);
+    auto &worktime = *backend.domains().get<WorktimeApi>();
     QVector<WorkdayStatus> loaded;
     QVector<WorkdayStatus> changed;
     QStringList failures;
-    connect(&backend, &Backend::workdayLoaded, this, [&](const WorkdayStatus &s) { loaded.append(s); });
-    connect(&backend, &Backend::workdayChanged, this, [&](const WorkdayStatus &s) { changed.append(s); });
+    connect(&worktime, &WorktimeApi::workdayLoaded, this, [&](const WorkdayStatus &s) { loaded.append(s); });
+    connect(&worktime, &WorktimeApi::workdayChanged, this, [&](const WorkdayStatus &s) { changed.append(s); });
     connect(&backend, &Backend::failed, this, [&](const QString &op, const QString &) {
         if (op.startsWith(u"workday"_s))
             failures.append(op);
     });
     backend.start();
-    backend.requestWorkday();
+    worktime.requestWorkday();
     QTRY_COMPARE(loaded.size(), 1);
     QCOMPARE(loaded.last().state, WorkdayState::Closed);
     QVERIFY(loaded.last().canStart);
-    backend.changeWorkday(WorkdayAction::Start);
+    worktime.changeWorkday(WorkdayAction::Start);
     QTRY_COMPARE(changed.size(), 1);
     QCOMPARE(changed.last().state, WorkdayState::Running);
     QVERIFY(changed.last().canPause);
-    backend.changeWorkday(WorkdayAction::Pause);
+    worktime.changeWorkday(WorkdayAction::Pause);
     QTRY_COMPARE(changed.size(), 2);
     QCOMPARE(changed.last().state, WorkdayState::Paused);
     QCOMPARE(changed.last().elapsedSeconds, 500);
-    backend.changeWorkday(WorkdayAction::Resume);
+    worktime.changeWorkday(WorkdayAction::Resume);
     QTRY_COMPARE(changed.size(), 3);
     QVERIFY(changed.last().requiresReport);
-    backend.changeWorkday(WorkdayAction::Finish);
+    worktime.changeWorkday(WorkdayAction::Finish);
     QCOMPARE(failures, QStringList{u"workday-change"_s});
     QCOMPARE(timeman.size(), 4);
-    backend.changeWorkday(WorkdayAction::Finish, u"  Line & note  "_s);
+    worktime.changeWorkday(WorkdayAction::Finish, u"  Line & note  "_s);
     QTRY_COMPARE(changed.size(), 4);
     QCOMPARE(changed.last().state, WorkdayState::Closed);
     QCOMPARE(timeman.size(), 5);
@@ -218,29 +326,30 @@ void TestCloudWorktime::changesSelectedTimeAndKeepsReasonSeparateFromDailyReport
     };
     QVERIFY(fixture.start());
     CloudBackend backend(fixture.session(), true);
+    auto &worktime = *backend.domains().get<WorktimeApi>();
     QVector<WorkdayStatus> loaded;
     QVector<WorkdayStatus> changed;
     QStringList failures;
-    connect(&backend, &Backend::workdayLoaded, this, [&](const WorkdayStatus &s) { loaded.append(s); });
-    connect(&backend, &Backend::workdayChanged, this, [&](const WorkdayStatus &s) { changed.append(s); });
+    connect(&worktime, &WorktimeApi::workdayLoaded, this, [&](const WorkdayStatus &s) { loaded.append(s); });
+    connect(&worktime, &WorktimeApi::workdayChanged, this, [&](const WorkdayStatus &s) { changed.append(s); });
     connect(&backend, &Backend::failed, this, [&](const QString &op, const QString &) {
         if (op == u"workday-change")
             failures.append(op);
     });
     backend.start();
-    backend.requestWorkday();
+    worktime.requestWorkday();
     QTRY_COMPARE(loaded.size(), 1);
     QVERIFY(loaded.first().canStartAt);
-    backend.changeWorkdayAt(WorkdayAction::Start, QDate(2026, 4, 15), QTime(8, 10), u" "_s);
+    worktime.changeWorkdayAt(WorkdayAction::Start, QDate(2026, 4, 15), QTime(8, 10), u" "_s);
     QCOMPARE(failures.size(), 1);
     QCOMPARE(writes.size(), 0);
-    backend.changeWorkdayAt(WorkdayAction::Start, QDate(2026, 4, 15), QTime(8, 10), u" Reason & start "_s);
+    worktime.changeWorkdayAt(WorkdayAction::Start, QDate(2026, 4, 15), QTime(8, 10), u" Reason & start "_s);
     QTRY_COMPARE(changed.size(), 1);
     QVERIFY(changed.last().canFinishAt);
-    backend.changeWorkdayAt(WorkdayAction::Finish, QDate(2026, 4, 15), QTime(16, 20), u"Reason & finish"_s);
+    worktime.changeWorkdayAt(WorkdayAction::Finish, QDate(2026, 4, 15), QTime(16, 20), u"Reason & finish"_s);
     QCOMPARE(failures.size(), 2);
     QCOMPARE(writes.size(), 1);
-    backend.changeWorkdayAt(WorkdayAction::Finish, QDate(2026, 4, 15), QTime(16, 20),
+    worktime.changeWorkdayAt(WorkdayAction::Finish, QDate(2026, 4, 15), QTime(16, 20),
                             u"Reason & finish"_s, u"Daily report"_s);
     QTRY_COMPARE(changed.size(), 2);
     QCOMPARE(changed.last().elapsedSeconds, 420);
@@ -285,33 +394,34 @@ void TestCloudWorktime::customTimeRespectsRightsAndRepairsExpiredDay()
     };
     QVERIFY(fixture.start());
     CloudBackend backend(fixture.session(), true);
+    auto &worktime = *backend.domains().get<WorktimeApi>();
     QVector<WorkdayStatus> loaded;
     QVector<WorkdayStatus> changed;
-    connect(&backend, &Backend::workdayLoaded, this, [&](const WorkdayStatus &s) { loaded.append(s); });
-    connect(&backend, &Backend::workdayChanged, this, [&](const WorkdayStatus &s) { changed.append(s); });
+    connect(&worktime, &WorktimeApi::workdayLoaded, this, [&](const WorkdayStatus &s) { loaded.append(s); });
+    connect(&worktime, &WorktimeApi::workdayChanged, this, [&](const WorkdayStatus &s) { changed.append(s); });
     backend.start();
-    backend.requestWorkday();
+    worktime.requestWorkday();
     QTRY_COMPARE(loaded.size(), 1);
     QVERIFY(loaded.last().canStartAt);
     QVERIFY(!loaded.last().requiresTimeReason);
-    backend.requestWorkday();
+    worktime.requestWorkday();
     QTRY_COMPARE(loaded.size(), 2);
     QVERIFY(loaded.last().canStartAt);
     QCOMPARE(loaded.last().startDate, today);
-    backend.requestWorkday();
+    worktime.requestWorkday();
     QTRY_COMPARE(loaded.size(), 3);
     QVERIFY(loaded.last().canFinish);
     QVERIFY(!loaded.last().canFinishAt);
-    backend.changeWorkdayAt(WorkdayAction::Finish, QDate(2026, 4, 15), QTime(18, 5), u"Denied"_s);
+    worktime.changeWorkdayAt(WorkdayAction::Finish, QDate(2026, 4, 15), QTime(18, 5), u"Denied"_s);
     QCOMPARE(writes.size(), 0);
-    backend.requestWorkday();
+    worktime.requestWorkday();
     QTRY_COMPARE(loaded.size(), 4);
     QVERIFY(loaded.last().canFinishAt);
     QVERIFY(!loaded.last().canFinish);
     QCOMPARE(loaded.last().suggestedFinishTime, QTime(0, 0));
-    backend.changeWorkdayAt(WorkdayAction::Finish, QDate(2026, 4, 15), QTime(0, 0), u"Midnight"_s);
+    worktime.changeWorkdayAt(WorkdayAction::Finish, QDate(2026, 4, 15), QTime(0, 0), u"Midnight"_s);
     QCOMPARE(writes.size(), 0);
-    backend.changeWorkdayAt(WorkdayAction::Finish, QDate(2026, 4, 15), QTime(18, 5), u"End explanation"_s);
+    worktime.changeWorkdayAt(WorkdayAction::Finish, QDate(2026, 4, 15), QTime(18, 5), u"End explanation"_s);
     QTRY_COMPARE(changed.size(), 1);
     QCOMPARE(writes.size(), 1);
     const auto finish = writes.first().form;
@@ -338,13 +448,14 @@ void TestCloudWorktime::usesServerDisplayStartAndConfirmedDuration()
     };
     QVERIFY(fixture.start());
     CloudBackend backend(fixture.session(), true);
+    auto &worktime = *backend.domains().get<WorktimeApi>();
     QVector<WorkdayStatus> loaded;
-    connect(&backend, &Backend::workdayLoaded, this, [&](const WorkdayStatus &s) { loaded.append(s); });
+    connect(&worktime, &WorktimeApi::workdayLoaded, this, [&](const WorkdayStatus &s) { loaded.append(s); });
     backend.start();
-    backend.requestWorkday();
+    worktime.requestWorkday();
     QTRY_COMPARE(loaded.size(), 1);
     QVERIFY(loaded.last().elapsedSeconds >= 600 && loaded.last().elapsedSeconds < 610);
-    backend.requestWorkday();
+    worktime.requestWorkday();
     QTRY_COMPARE(loaded.size(), 2);
     QCOMPARE(loaded.last().elapsedSeconds, 0);
 }
@@ -361,22 +472,23 @@ void TestCloudWorktime::refusesUnknownAndHandlesPortalErrors()
     };
     QVERIFY(fixture.start());
     CloudBackend backend(fixture.session(), true);
+    auto &worktime = *backend.domains().get<WorktimeApi>();
     QVector<WorkdayStatus> loaded;
     QStringList failures;
-    connect(&backend, &Backend::workdayLoaded, this, [&](const WorkdayStatus &s) { loaded.append(s); });
+    connect(&worktime, &WorktimeApi::workdayLoaded, this, [&](const WorkdayStatus &s) { loaded.append(s); });
     connect(&backend, &Backend::failed, this, [&](const QString &op, const QString &) {
         if (op.startsWith(u"workday"_s))
             failures.append(op);
     });
     backend.start();
-    backend.changeWorkday(WorkdayAction::Start);
+    worktime.changeWorkday(WorkdayAction::Start);
     QCOMPARE(received, 0);
     QCOMPARE(failures.size(), 1);
-    backend.requestWorkday();
+    worktime.requestWorkday();
     QTRY_COMPARE(loaded.size(), 1);
     QCOMPARE(loaded.last().state, WorkdayState::Unavailable);
     QCOMPARE(loaded.last().details, u"No access"_s);
-    backend.changeWorkday(WorkdayAction::Start);
+    worktime.changeWorkday(WorkdayAction::Start);
     QCOMPARE(received, 1);
     QCOMPARE(failures.size(), 2);
 }
@@ -427,6 +539,7 @@ void TestCloudWorktime::checksCanonicalSessionBeforeRejectingLegacyExpiry()
     QVERIFY(fixture.start());
 
     CloudBackend backend(fixture.session(), true);
+    auto &worktime = *backend.domains().get<WorktimeApi>();
     int rejected = 0;
     int workdayFailed = 0;
     Session saved;
@@ -436,9 +549,9 @@ void TestCloudWorktime::checksCanonicalSessionBeforeRejectingLegacyExpiry()
         workdayFailed += operation == u"workday";
     });
     QVector<WorkdayStatus> statuses;
-    connect(&backend, &Backend::workdayLoaded, this, [&](const WorkdayStatus &status) { statuses.append(status); });
+    connect(&worktime, &WorktimeApi::workdayLoaded, this, [&](const WorkdayStatus &status) { statuses.append(status); });
     backend.start();
-    backend.requestWorkday();
+    worktime.requestWorkday();
     QTRY_VERIFY_WITH_TIMEOUT(canonicalRequests > 0, 1000);
     QTRY_COMPARE(canonicalRequests, decision == u"renew" ? 2 : 1);
     if (decision == u"renew" || decision == u"cookie") {
@@ -458,7 +571,7 @@ void TestCloudWorktime::checksCanonicalSessionBeforeRejectingLegacyExpiry()
         QCOMPARE(workdayRequests, 1);
         return;
     }
-    backend.requestWorkday();
+    worktime.requestWorkday();
     QTRY_COMPARE(statuses.size(), 1);
     QCOMPARE(workdayRequests, 2);
     QCOMPARE(rejected, 0);
@@ -492,12 +605,13 @@ void TestCloudWorktime::readsExactMonthAndDownloadsExcel()
     QVERIFY(fixture.start());
 
     CloudBackend backend(fixture.session(), true);
+    auto &worktime = *backend.domains().get<WorktimeApi>();
     QVector<WorktimeSheet> loaded;
     QStringList exported;
-    connect(&backend, &Backend::worktimeSheetLoaded, this, [&](const WorktimeSheet &s) { loaded.append(s); });
-    connect(&backend, &Backend::worktimeSheetExported, this, [&](const QDate &, const QString &p) { exported.append(p); });
+    connect(&worktime, &WorktimeApi::worktimeSheetLoaded, this, [&](const WorktimeSheet &s) { loaded.append(s); });
+    connect(&worktime, &WorktimeApi::worktimeSheetExported, this, [&](const QDate &, const QString &p) { exported.append(p); });
     backend.start();
-    backend.requestWorktimeSheet(QDate(2026, 2, 18));
+    worktime.requestWorktimeSheet(QDate(2026, 2, 18));
     QTRY_COMPARE(loaded.size(), 1);
     QCOMPARE(grids.size(), 1);
     const QUrlQuery q(grids.first().url);
@@ -516,7 +630,7 @@ void TestCloudWorktime::readsExactMonthAndDownloadsExcel()
 
     QTemporaryDir dir;
     const auto output = dir.filePath(u"timesheet.xls"_s);
-    backend.exportWorktimeSheet(month, output);
+    worktime.exportWorktimeSheet(month, output);
     QTRY_COMPARE(exported, QStringList{output});
     QCOMPARE(jobs.size(), 2);
     QCOMPARE(jobs.at(0).form.queryItemValue(u"EXPORT_TYPE"_s), u"excel"_s);
@@ -548,19 +662,20 @@ void TestCloudWorktime::rejectsOffOriginWorkbook()
     };
     QVERIFY(fixture.start());
     CloudBackend backend(fixture.session(), true);
+    auto &worktime = *backend.domains().get<WorktimeApi>();
     bool allowed = false;
     QStringList failures;
-    connect(&backend, &Backend::worktimeSheetLoaded, this, [&](const WorktimeSheet &s) { allowed = s.canExport; });
+    connect(&worktime, &WorktimeApi::worktimeSheetLoaded, this, [&](const WorktimeSheet &s) { allowed = s.canExport; });
     connect(&backend, &Backend::failed, this, [&](const QString &op, const QString &) {
         if (op.startsWith(u"worktime-export:"_s))
             failures.append(op);
     });
     backend.start();
-    backend.requestWorktimeSheet(month);
+    worktime.requestWorktimeSheet(month);
     QTRY_VERIFY(allowed);
     QTemporaryDir dir;
     const auto output = dir.filePath(u"timesheet.xls"_s);
-    backend.exportWorktimeSheet(month, output);
+    worktime.exportWorktimeSheet(month, output);
     QTRY_COMPARE(failures, QStringList{u"worktime-export:2026-02"_s});
     QCOMPARE(external.requests.size(), 0);
     QVERIFY(!QFile::exists(output));

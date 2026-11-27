@@ -3,6 +3,7 @@
 #include <utility>
 #include "core/stage_color.h"
 #include "core/tunables.h"
+#include "core/worktime/demo_worktime.h"
 
 #include <QFileInfo>
 #include <QTimer>
@@ -110,6 +111,7 @@ QVector<T> latest(const QVector<T> &items, qsizetype limit)
 
 DemoBackend::DemoBackend(QObject *parent) : Backend(parent)
 {
+    domains().add(new DemoWorktime(this));
     m_projects = {{QStringLiteral("p-1"), QStringLiteral("Внедрение CRM"), QStringLiteral("Клиенты")},
                   {QStringLiteral("p-2"), QStringLiteral("Портал поддержки"), QStringLiteral("Внутренние")}};
     m_boards.insert(m_projects.first().id, demoBoard());

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/demo_backend.h"
+#include "core/worktime/demo_worktime.h"
 #include "ui/board_widget.h"
 #include "ui/chat_photo_viewer.h"
 #include "ui/chat_composer.h"
@@ -119,12 +120,28 @@ private slots:
     void open(const QUrl &url) { opened.append(url); }
 };
 
+// Fixture worktime domain: answers the workday with workdayStatus unless held.
+class FixtureWorktime : public DemoWorktime {
+    Q_OBJECT
+public:
+    using DemoWorktime::DemoWorktime;
+    void requestWorkday() override;
+    int workdayRequests = 0;
+    bool holdWorkday = false;
+    WorkdayStatus workdayStatus;
+};
+
 // Fixture transport for native workspace interactions.
 
 class FixtureBackend : public Backend {
     Q_OBJECT
 public:
-    explicit FixtureBackend(QObject *parent = nullptr) : Backend(parent) {}
+    explicit FixtureBackend(QObject *parent = nullptr, bool withWorktime = true) : Backend(parent)
+    {
+        if (withWorktime)
+            domains().add(worktime);
+    }
+    FixtureWorktime *const worktime = new FixtureWorktime(this);
 
     QString displayName() const override { return QStringLiteral("Тестовый портал"); }
     bool portalEnter = true;
@@ -220,12 +237,8 @@ public:
     void searchPeople(const QString &requestId, const QString &query, const QString &dialogId) override;
     void requestNotifications() override;
     void requestOlderNotifications() override;
-    void requestWorkday() override;
     int noticeHistoryRequests = 0;
     int olderNoticeRequests = 0;
-    int workdayRequests = 0;
-    bool holdWorkday = false;
-    WorkdayStatus workdayStatus;
     void searchNotifications(const QString &query) override { noticeQuery = query; }
     void markNotificationRead(const QString &id) override { noticeReadId = id; }
     void markNotificationsRead(const QStringList &ids) override { noticeReadBatches.append(ids); }
@@ -372,7 +385,7 @@ public:
     QString sentReplyId;
 };
 
-FixtureBackend *makeFixture();
+FixtureBackend *makeFixture(bool withWorktime = true);
 
 class PilotFixture : public QObject {
     Q_OBJECT

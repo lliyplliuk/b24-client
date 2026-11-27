@@ -24,6 +24,7 @@ namespace {
 
 class WorktimeFixture final : public Backend {
 public:
+    WorktimeFixture() { domains().add(&worktime); }
     QString displayName() const override { return QStringLiteral("Тестовый портал"); }
     bool isDemo() const override { return true; }
     QUrl portalOrigin() const override { return {}; }
@@ -49,22 +50,26 @@ public:
     void uploadChatFile(const QString &, const QString &, bool) override {}
     void attachTaskFile(const QString &, const QString &) override {}
 
-    void requestWorkday() override { ++workdayRequests; }
-    void requestWorktimeSheet(const QDate &month) override { months.append(month); }
-    void changeWorkday(WorkdayAction action, const QString &report) override { changes.append({action, report}); }
-    void changeWorkdayAt(WorkdayAction action, const QDate &date, const QTime &time,
-                         const QString &reason, const QString &report) override
-    {
-        manualChanges.append({action, date, time, reason, report});
-    }
-    void exportWorktimeSheet(const QDate &month, const QString &path) override { exports.append({month, path}); }
 
-    int workdayRequests = 0;
-    QVector<QDate> months;
-    QVector<QPair<WorkdayAction, QString>> changes;
-    struct ManualChange { WorkdayAction action; QDate date; QTime time; QString reason; QString report; };
-    QVector<ManualChange> manualChanges;
-    QVector<QPair<QDate, QString>> exports;
+    class Worktime final : public WorktimeApi {
+    public:
+        void requestWorkday() override { ++workdayRequests; }
+        void requestWorktimeSheet(const QDate &month) override { months.append(month); }
+        void changeWorkday(WorkdayAction action, const QString &report) override { changes.append({action, report}); }
+        void changeWorkdayAt(WorkdayAction action, const QDate &date, const QTime &time,
+                             const QString &reason, const QString &report) override
+        {
+            manualChanges.append({action, date, time, reason, report});
+        }
+        void exportWorktimeSheet(const QDate &month, const QString &path) override { exports.append({month, path}); }
+
+        int workdayRequests = 0;
+        QVector<QDate> months;
+        QVector<QPair<WorkdayAction, QString>> changes;
+        struct ManualChange { WorkdayAction action; QDate date; QTime time; QString reason; QString report; };
+        QVector<ManualChange> manualChanges;
+        QVector<QPair<QDate, QString>> exports;
+    } worktime;
 };
 
 template<typename Widget>
@@ -113,7 +118,7 @@ private slots:
     void explainsUnavailableDemoWithoutOfferingTimesheetActions()
     {
         DemoBackend fixture;
-        WorktimePanel panel(&fixture);
+        WorktimePanel panel(&fixture, fixture.domains().get<WorktimeApi>());
         panel.resize(680, 550);
         panel.show();
         panel.refresh();
@@ -132,11 +137,11 @@ private slots:
     void followsConfirmedWorkdayAndRequiresReports()
     {
         WorktimeFixture fixture;
-        WorktimePanel panel(&fixture);
+        WorktimePanel panel(&fixture, &fixture.worktime);
         panel.resize(680, 480);
         panel.show();
         panel.refresh();
-        QCOMPARE(fixture.workdayRequests, 1);
+        QCOMPARE(fixture.worktime.workdayRequests, 1);
         auto *status = named<QLabel>(panel, QStringLiteral("Статус рабочего дня"));
         auto *start = named<QPushButton>(panel, QStringLiteral("Начать день"));
         auto *timer = panel.findChild<QTimer *>(QStringLiteral("worktimeElapsedTimer"));
@@ -147,27 +152,27 @@ private slots:
         QCOMPARE(poll->interval(), 60000);
         QVERIFY(poll->isActive());
 
-        emit fixture.workdayLoaded(closed());
+        emit fixture.worktime.workdayLoaded(closed());
         QVERIFY(start->isEnabled());
         start->click();
         QVERIFY(!start->isEnabled());
         start->click();
-        QCOMPARE(fixture.changes.size(), 1);
-        QCOMPARE(fixture.changes.first().first, WorkdayAction::Start);
+        QCOMPARE(fixture.worktime.changes.size(), 1);
+        QCOMPARE(fixture.worktime.changes.first().first, WorkdayAction::Start);
         QCOMPARE(status->text(), QStringLiteral("Рабочий день закрыт"));
         emit fixture.failed(QStringLiteral("workday-change"), QStringLiteral("Портал отказал"));
         QVERIFY(start->isEnabled());
         QCOMPARE(named<QLabel>(panel, QStringLiteral("Ошибка рабочего дня"))->text(), QStringLiteral("Портал отказал"));
 
         start->click();
-        emit fixture.workdayChanged(running());
+        emit fixture.worktime.workdayChanged(running());
         QCOMPARE(status->text(), QStringLiteral("Рабочий день идёт"));
         QVERIFY(timer->isActive());
-        const auto requestedSheets = fixture.months.size();
+        const auto requestedSheets = fixture.worktime.months.size();
         QVERIFY(QMetaObject::invokeMethod(poll, "timeout"));
-        QCOMPARE(fixture.workdayRequests, 2);
-        QCOMPARE(fixture.months.size(), requestedSheets);
-        emit fixture.workdayLoaded(running());
+        QCOMPARE(fixture.worktime.workdayRequests, 2);
+        QCOMPARE(fixture.worktime.months.size(), requestedSheets);
+        emit fixture.worktime.workdayLoaded(running());
         auto *finish = named<QPushButton>(panel, QStringLiteral("Завершить рабочий день"));
         QVERIFY(finish && finish->isEnabled());
         QTimer::singleShot(0, &panel, [] {
@@ -177,21 +182,21 @@ private slots:
             dialog->accept();
         });
         finish->click();
-        QCOMPARE(fixture.changes.size(), 3);
-        QCOMPARE(fixture.changes.last().first, WorkdayAction::Finish);
-        QCOMPARE(fixture.changes.last().second, QStringLiteral("Проверил табель"));
+        QCOMPARE(fixture.worktime.changes.size(), 3);
+        QCOMPARE(fixture.worktime.changes.last().first, WorkdayAction::Finish);
+        QCOMPARE(fixture.worktime.changes.last().second, QStringLiteral("Проверил табель"));
         QVERIFY(!finish->isEnabled());
         panel.hide();
         QVERIFY(!timer->isActive());
         QVERIFY(!poll->isActive());
-        emit fixture.workdayChanged(closed());
+        emit fixture.worktime.workdayChanged(closed());
         QVERIFY(!timer->isActive());
     }
 
     void submitsAnotherTimeOnlyAfterConfirmationAndWithRequiredReport()
     {
         WorktimeFixture fixture;
-        WorktimePanel panel(&fixture);
+        WorktimePanel panel(&fixture, &fixture.worktime);
         panel.resize(650, 450);
         panel.show();
         panel.refresh();
@@ -202,7 +207,7 @@ private slots:
         auto closedDay = closed();
         closedDay.canStartAt = true;
         closedDay.requiresTimeReason = true;
-        emit fixture.workdayLoaded(closedDay);
+        emit fixture.worktime.workdayLoaded(closedDay);
         QVERIFY(start->isVisible() && start->isEnabled());
         QVERIFY(!finish->isVisible());
         auto *details = named<QLabel>(panel, QStringLiteral("Подробности рабочего дня"));
@@ -213,7 +218,7 @@ private slots:
             dialog->reject();
         });
         start->click();
-        QVERIFY(fixture.manualChanges.isEmpty());
+        QVERIFY(fixture.worktime.manualChanges.isEmpty());
 
         const auto fill = [](bool needsReport, QTime suggested = {}) {
             auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
@@ -240,13 +245,13 @@ private slots:
         };
         QTimer::singleShot(0, &panel, [fill] { fill(false); });
         start->click();
-        QCOMPARE(fixture.manualChanges.size(), 1);
-        QCOMPARE(fixture.manualChanges.first().action, WorkdayAction::Start);
-        QCOMPARE(fixture.manualChanges.first().time, QTime(8, 41));
-        QVERIFY(fixture.manualChanges.first().date.isValid());
+        QCOMPARE(fixture.worktime.manualChanges.size(), 1);
+        QCOMPARE(fixture.worktime.manualChanges.first().action, WorkdayAction::Start);
+        QCOMPARE(fixture.worktime.manualChanges.first().time, QTime(8, 41));
+        QVERIFY(fixture.worktime.manualChanges.first().date.isValid());
         QVERIFY(!start->isEnabled());
         start->click();
-        QCOMPARE(fixture.manualChanges.size(), 1);
+        QCOMPARE(fixture.worktime.manualChanges.size(), 1);
 
         auto active = running();
         active.state = WorkdayState::Expired;
@@ -254,22 +259,22 @@ private slots:
         active.requiresTimeReason = true;
         active.finishDate = QDate::currentDate().addDays(-1);
         active.suggestedFinishTime = QTime(17, 26);
-        emit fixture.workdayChanged(active);
+        emit fixture.worktime.workdayChanged(active);
         QVERIFY(!start->isVisible());
         QVERIFY(finish->isVisible() && finish->isEnabled());
         QTimer::singleShot(0, &panel, [fill] { fill(true, QTime(17, 26)); });
         finish->click();
-        QCOMPARE(fixture.manualChanges.size(), 2);
-        QCOMPARE(fixture.manualChanges.last().action, WorkdayAction::Finish);
-        QCOMPARE(fixture.manualChanges.last().date, active.finishDate);
-        QCOMPARE(fixture.manualChanges.last().reason, QStringLiteral("Уточнил время"));
-        QCOMPARE(fixture.manualChanges.last().report, QStringLiteral("Закрыл задачи"));
+        QCOMPARE(fixture.worktime.manualChanges.size(), 2);
+        QCOMPARE(fixture.worktime.manualChanges.last().action, WorkdayAction::Finish);
+        QCOMPARE(fixture.worktime.manualChanges.last().date, active.finishDate);
+        QCOMPARE(fixture.worktime.manualChanges.last().reason, QStringLiteral("Уточнил время"));
+        QCOMPARE(fixture.worktime.manualChanges.last().report, QStringLiteral("Закрыл задачи"));
         emit fixture.failed(QStringLiteral("workday-change"), QStringLiteral("Время отклонено порталом"));
         QVERIFY(finish->isEnabled());
 
         panel.refresh();
         active.suggestedFinishTime = {};
-        emit fixture.workdayLoaded(active);
+        emit fixture.worktime.workdayLoaded(active);
         QTimer::singleShot(0, &panel, [] {
             auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
             QVERIFY(dialog);
@@ -286,17 +291,17 @@ private slots:
             confirm->click();
         });
         finish->click();
-        QCOMPARE(fixture.manualChanges.size(), 3);
-        QCOMPARE(fixture.manualChanges.last().time, QTime(0, 0));
+        QCOMPARE(fixture.worktime.manualChanges.size(), 3);
+        QCOMPARE(fixture.worktime.manualChanges.last().time, QTime(0, 0));
     }
 
     void elapsedTicksOnlyWhileRunning()
     {
         WorktimeFixture fixture;
-        WorktimePanel panel(&fixture);
+        WorktimePanel panel(&fixture, &fixture.worktime);
         panel.show();
         panel.refresh();
-        emit fixture.workdayLoaded(running());
+        emit fixture.worktime.workdayLoaded(running());
         auto *elapsed = named<QLabel>(panel, QStringLiteral("Отработано"));
         QVERIFY(elapsed && elapsed->isVisible());
         const auto initial = elapsed->text();
@@ -306,7 +311,7 @@ private slots:
         auto paused = running();
         paused.state = WorkdayState::Paused;
         paused.elapsedSeconds += 11;
-        emit fixture.workdayLoaded(paused);
+        emit fixture.worktime.workdayLoaded(paused);
         QCOMPARE(elapsed->text(), QStringLiteral("Отработано 02:38:11"));
         auto *timer = panel.findChild<QTimer *>(QStringLiteral("worktimeElapsedTimer"));
         QVERIFY(!timer->isActive());
@@ -317,13 +322,13 @@ private slots:
     void reopensClosedDayWhenThePortalAllowsIt()
     {
         WorktimeFixture fixture;
-        WorktimePanel panel(&fixture);
+        WorktimePanel panel(&fixture, &fixture.worktime);
         panel.show();
         panel.refresh();
         auto reopen = closed();
         reopen.canStart = false;
         reopen.canResume = true;
-        emit fixture.workdayLoaded(reopen);
+        emit fixture.worktime.workdayLoaded(reopen);
         auto *action = named<QPushButton>(panel, QStringLiteral("Открыть снова"));
         auto *manual = named<QPushButton>(panel, QStringLiteral("Начать с другим временем"));
         auto *details = named<QLabel>(panel, QStringLiteral("Подробности рабочего дня"));
@@ -332,20 +337,20 @@ private slots:
         QVERIFY(details && details->isVisible());
         QVERIFY(details->text().contains(QStringLiteral("с прежним временем начала")));
         manual->click();
-        QVERIFY(fixture.manualChanges.isEmpty());
-        QVERIFY(fixture.changes.isEmpty());
+        QVERIFY(fixture.worktime.manualChanges.isEmpty());
+        QVERIFY(fixture.worktime.changes.isEmpty());
         action->click();
         QVERIFY(!action->isEnabled());
-        QCOMPARE(fixture.changes.size(), 1);
-        QCOMPARE(fixture.changes.last().first, WorkdayAction::Resume);
+        QCOMPARE(fixture.worktime.changes.size(), 1);
+        QCOMPARE(fixture.worktime.changes.last().first, WorkdayAction::Resume);
         emit fixture.failed(QStringLiteral("workday-change"), QStringLiteral("Повторите попытку"));
         QVERIFY(action->isEnabled());
         action->click();
-        QCOMPARE(fixture.changes.size(), 2);
-        QCOMPARE(fixture.changes.last().first, WorkdayAction::Resume);
+        QCOMPARE(fixture.worktime.changes.size(), 2);
+        QCOMPARE(fixture.worktime.changes.last().first, WorkdayAction::Resume);
         auto active = running();
         active.canFinishAt = true;
-        emit fixture.workdayChanged(active);
+        emit fixture.worktime.workdayChanged(active);
         QCOMPARE(action->text(), QStringLiteral("Пауза"));
         QVERIFY(manual->isVisible() && !manual->isEnabled());
         QVERIFY(details->text().contains(QStringLiteral("Рабочий день уже начат")));
@@ -355,7 +360,7 @@ private slots:
         panel.refresh();
         active.state = WorkdayState::Paused;
         active.canFinishAt = false;
-        emit fixture.workdayLoaded(active);
+        emit fixture.worktime.workdayLoaded(active);
         QVERIFY(manual->isVisible() && !manual->isEnabled());
         QVERIFY(!finish->isVisible());
     }
@@ -363,33 +368,33 @@ private slots:
     void canReturnToAMonthSkippedByThePortal()
     {
         WorktimeFixture fixture;
-        WorktimePanel panel(&fixture);
+        WorktimePanel panel(&fixture, &fixture.worktime);
         panel.show();
         panel.refresh();
-        QCOMPARE(fixture.months.size(), 1);
-        const auto current = fixture.months.first();
+        QCOMPARE(fixture.worktime.months.size(), 1);
+        const auto current = fixture.worktime.months.first();
         auto *previous = named<QPushButton>(panel, QStringLiteral("Предыдущий месяц"));
         auto *next = named<QPushButton>(panel, QStringLiteral("Следующий месяц"));
         QVERIFY(previous && next);
         previous->click();
         previous->click();
         next->click();
-        QCOMPARE(fixture.months, QVector<QDate>({current, current.addMonths(-1), current.addMonths(-2), current.addMonths(-1)}));
-        emit fixture.worktimeSheetLoaded(populated(current.addMonths(-2)));
+        QCOMPARE(fixture.worktime.months, QVector<QDate>({current, current.addMonths(-1), current.addMonths(-2), current.addMonths(-1)}));
+        emit fixture.worktime.worktimeSheetLoaded(populated(current.addMonths(-2)));
         auto *table = named<QTableView>(panel, QStringLiteral("Табель по сотрудникам и дням"));
         QVERIFY(table);
         QCOMPARE(table->model()->rowCount(), 0);
-        emit fixture.worktimeSheetLoaded(populated(current.addMonths(-1)));
+        emit fixture.worktime.worktimeSheetLoaded(populated(current.addMonths(-1)));
         QCOMPARE(table->model()->rowCount(), 3);
         next->click();
         next->click();
-        QCOMPARE(fixture.months.last(), current.addMonths(1));
+        QCOMPARE(fixture.worktime.months.last(), current.addMonths(1));
     }
 
     void keepsMonthsAndExportsScopedAndClearsOnAccountChange()
     {
         WorktimeFixture fixture;
-        WorktimePanel panel(&fixture);
+        WorktimePanel panel(&fixture, &fixture.worktime);
         panel.resize(680, 470);
         panel.show();
         panel.refresh();
@@ -399,13 +404,13 @@ private slots:
         auto *save = named<QPushButton>(panel, QStringLiteral("Скачать табель Excel"));
         auto *notice = named<QLabel>(panel, QStringLiteral("Состояние табеля"));
         QVERIFY(table && previous && next && save && notice);
-        QCOMPARE(fixture.months.size(), 1);
-        const auto current = fixture.months.first();
+        QCOMPARE(fixture.worktime.months.size(), 1);
+        const auto current = fixture.worktime.months.first();
         previous->click();
-        QCOMPARE(fixture.months.size(), 2);
+        QCOMPARE(fixture.worktime.months.size(), 2);
         const auto older = current.addMonths(-1);
-        QCOMPARE(fixture.months.last(), older);
-        emit fixture.worktimeSheetLoaded(populated(current));
+        QCOMPARE(fixture.worktime.months.last(), older);
+        emit fixture.worktime.worktimeSheetLoaded(populated(current));
         QCOMPARE(table->model()->rowCount(), 0);
         QVERIFY(!save->isEnabled());
         emit fixture.failed(QStringLiteral("worktime-sheet:") + older.toString(QStringLiteral("yyyy-MM")),
@@ -413,14 +418,14 @@ private slots:
         QCOMPARE(notice->text(), QStringLiteral("Нет доступа к табелю"));
 
         panel.refresh();
-        emit fixture.worktimeSheetLoaded({older, {}, false, QStringLiteral("Модуль рабочего времени отключён")});
+        emit fixture.worktime.worktimeSheetLoaded({older, {}, false, QStringLiteral("Модуль рабочего времени отключён")});
         QCOMPARE(notice->text(), QStringLiteral("Модуль рабочего времени отключён"));
         panel.refresh();
-        emit fixture.worktimeSheetLoaded({older, {}, false, {}});
+        emit fixture.worktime.worktimeSheetLoaded({older, {}, false, {}});
         QCOMPARE(notice->text(), QStringLiteral("За выбранный месяц записей нет."));
 
         next->click();
-        emit fixture.worktimeSheetLoaded(populated(current));
+        emit fixture.worktime.worktimeSheetLoaded(populated(current));
         QCOMPARE(table->model()->columnCount(), current.daysInMonth());
         QCOMPARE(table->model()->rowCount(), 3);
         table->setCurrentIndex(table->model()->index(0, 0));
@@ -434,7 +439,7 @@ private slots:
         previous->click();
         QCOMPARE(table->model()->rowCount(), 3);
         emit fixture.connectionChanged(true);
-        emit fixture.worktimeSheetLoaded(populated(current));
+        emit fixture.worktime.worktimeSheetLoaded(populated(current));
         QTemporaryDir destination;
         QVERIFY(destination.isValid());
         const auto path = destination.filePath(QStringLiteral("табель.xls"));
@@ -445,13 +450,13 @@ private slots:
             QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
         });
         save->click();
-        QCOMPARE(fixture.exports.size(), 1);
-        QCOMPARE(fixture.exports.first().first, current);
-        QCOMPARE(fixture.exports.first().second, path);
+        QCOMPARE(fixture.worktime.exports.size(), 1);
+        QCOMPARE(fixture.worktime.exports.first().first, current);
+        QCOMPARE(fixture.worktime.exports.first().second, path);
         QVERIFY(!save->isEnabled());
-        emit fixture.worktimeSheetExported(current, path + QStringLiteral(".other"));
+        emit fixture.worktime.worktimeSheetExported(current, path + QStringLiteral(".other"));
         QVERIFY(!save->isEnabled());
-        emit fixture.worktimeSheetExported(current, path);
+        emit fixture.worktime.worktimeSheetExported(current, path);
         QVERIFY(save->isEnabled());
 
         emit fixture.accountScopeChanged();
@@ -470,15 +475,15 @@ private slots:
         QApplication::setActiveWindow(&window);
         auto *rail = named<QListWidget>(window, QStringLiteral("Разделы"));
         QVERIFY(rail);
-        QCOMPARE(fixture.workdayRequests, 0);
+        QCOMPARE(fixture.worktime.workdayRequests, 0);
         QTest::keyClick(&window, Qt::Key_4, Qt::AltModifier);
         QTRY_COMPARE(rail->currentRow(), 3);
-        QCOMPARE(fixture.workdayRequests, 1);
+        QCOMPARE(fixture.worktime.workdayRequests, 1);
         auto active = running();
         active.canFinishAt = true;
-        emit fixture.workdayLoaded(active);
-        QVERIFY(!fixture.months.isEmpty());
-        emit fixture.worktimeSheetLoaded(populated(fixture.months.last()));
+        emit fixture.worktime.workdayLoaded(active);
+        QVERIFY(!fixture.worktime.months.isEmpty());
+        emit fixture.worktime.worktimeSheetLoaded(populated(fixture.worktime.months.last()));
         auto *panel = window.findChild<QWidget *>(QStringLiteral("worktimePanel"));
         QVERIFY(panel && panel->isVisible());
         auto *table = named<QTableView>(*panel, QStringLiteral("Табель по сотрудникам и дням"));
@@ -516,8 +521,8 @@ private slots:
             reopen.canStart = false;
             reopen.canResume = true;
             reopen.elapsedSeconds = 2 * 3600 + 38 * 60;
-            emit fixture.workdayLoaded(reopen);
-            emit fixture.worktimeSheetLoaded(populated(fixture.months.last()));
+            emit fixture.worktime.workdayLoaded(reopen);
+            emit fixture.worktime.worktimeSheetLoaded(populated(fixture.worktime.months.last()));
             table->setCurrentIndex(table->model()->index(0, 0));
             QCoreApplication::processEvents();
             QVERIFY(window.grab().save(reopenCapture));

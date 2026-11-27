@@ -20,6 +20,14 @@ add_library(bxcore STATIC
     src/core/keyboard_buttons.cpp
     src/core/message_markup.cpp
     src/core/worktime.h
+    src/core/domain_api.h
+    src/core/domain_api.cpp
+    src/core/domain_registry.h
+    src/core/domain_registry.cpp
+    src/core/worktime/worktime_api.h
+    src/core/worktime/worktime_api.cpp
+    src/core/worktime/demo_worktime.h
+    src/core/worktime/demo_worktime.cpp
     src/core/backend.h
     src/core/session.h
     src/signin/session_capture.h
@@ -95,7 +103,8 @@ add_library(bxcloud STATIC
     src/cloud/chats_service_actions.cpp
     src/cloud/chats_service_polls.cpp
     src/cloud/cloud_portal_status.cpp
-    src/cloud/cloud_worktime.cpp
+    src/cloud/worktime/cloud_worktime.h
+    src/cloud/worktime/cloud_worktime.cpp
     src/cloud/cloud_module.h
     src/cloud/cloud_module_host.h
     src/cloud/chats_module.h

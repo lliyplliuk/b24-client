@@ -19,6 +19,16 @@ int SectionRegistry::indexOf(const QString &id) const
     return -1;
 }
 
+SectionRegistry SectionRegistry::availableFor(Backend &backend) const
+{
+    SectionRegistry offered;
+    for (const auto &descriptor : m_descriptors) {
+        if (!descriptor.available || descriptor.available(backend))
+            offered.m_descriptors.append(descriptor);
+    }
+    return offered;
+}
+
 QString SectionRegistry::shortcut(int index)
 {
     if (index < 0 || index >= 9)

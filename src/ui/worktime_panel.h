@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/backend.h"
+#include "core/worktime/worktime_api.h"
 
 #include <QElapsedTimer>
 #include <QSet>
@@ -18,7 +19,8 @@ class WorktimeSheetModel;
 
 class WorktimePanel final : public QWidget {
 public:
-    explicit WorktimePanel(Backend *backend, QWidget *parent = nullptr, bool readOnly = false);
+    // backend gives the shared state (connection, account, failures); worktime is the section domain.
+    WorktimePanel(Backend *backend, WorktimeApi *worktime, QWidget *parent = nullptr, bool readOnly = false);
 
     void refresh(bool forceWorkday = true);
     void setPortalOnline(bool online);
@@ -47,6 +49,7 @@ private:
     bool onScreen() const;
 
     Backend *const m_backend;
+    WorktimeApi *const m_worktime;
     const bool m_readOnly;
     bool m_online;
     bool m_loadingWorkday = false;

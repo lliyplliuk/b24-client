@@ -13,6 +13,8 @@ public:
     bool add(SectionDescriptor descriptor);
     const QVector<SectionDescriptor> &descriptors() const { return m_descriptors; }
     int indexOf(const QString &id) const;
+    // The sections this backend offers, in the same order: a section without its domain is left out.
+    SectionRegistry availableFor(Backend &backend) const;
 
     // Alt+1…Alt+9 for the first nine sections; empty for the rest.
     static QString shortcut(int index);

@@ -2,7 +2,7 @@
 
 #include "core/operations.h"
 #include "core/models.h"
-#include "core/worktime.h"
+#include "core/domain_registry.h"
 
 #include <QByteArray>
 #include <QHash>
@@ -26,8 +26,16 @@ namespace bx {
 class Backend : public QObject {
     Q_OBJECT
 public:
-    explicit Backend(QObject *parent = nullptr) : QObject(parent) {}
+    explicit Backend(QObject *parent = nullptr) : QObject(parent)
+    {
+        connect(&m_domains, &DomainRegistry::failed, this, &Backend::failed);
+    }
     ~Backend() override = default;
+
+    // Section domains (core/domain_api.h). A new section registers its domain here; Backend
+    // itself does not grow for it.
+    DomainRegistry &domains() { return m_domains; }
+    const DomainRegistry &domains() const { return m_domains; }
 
     virtual QString displayName() const = 0;
     virtual bool isDemo() const = 0;
@@ -152,25 +160,6 @@ public:
     }
     virtual void requestPortalStatus() {}
     virtual void updatePortalStatus(const QString &, const QString &) {}
-    virtual void requestWorkday() { emit workdayLoaded({}); }
-    virtual void changeWorkday(WorkdayAction, const QString & = {})
-    {
-        emit failed(operationKey(OperationKind::WorkdayChange), QStringLiteral("Рабочий день недоступен"));
-    }
-    virtual void changeWorkdayAt(WorkdayAction, const QDate &, const QTime &, const QString &,
-                                 const QString & = {})
-    {
-        emit failed(operationKey(OperationKind::WorkdayChange), QStringLiteral("Изменение времени рабочего дня недоступно"));
-    }
-    virtual void requestWorktimeSheet(const QDate &month)
-    {
-        emit worktimeSheetLoaded({month, {}, false, QStringLiteral("Табель недоступен")});
-    }
-    virtual void exportWorktimeSheet(const QDate &month, const QString &)
-    {
-        emit failed(operationKey(OperationKind::WorktimeExport, month.toString(QStringLiteral("yyyy-MM"))),
-                    QStringLiteral("Экспорт табеля недоступен"));
-    }
     virtual void requestNotificationSettings()
     {
         emit failed(operationKey(OperationKind::NotificationSettings), QStringLiteral("Настройки уведомлений недоступны"));
@@ -249,10 +238,6 @@ public:
     }
 
 signals:
-    void workdayLoaded(const WorkdayStatus &status);
-    void workdayChanged(const WorkdayStatus &status);
-    void worktimeSheetLoaded(const WorktimeSheet &sheet);
-    void worktimeSheetExported(const QDate &month, const QString &targetPath);
     void chatFoldersRequested();
     void chatFoldersUnavailable();
     void chatFoldersLoaded(const QVector<ChatFolder> &folders);
@@ -342,6 +327,9 @@ signals:
     void failed(const QString &operation, const QString &reason);
     void connectionChanged(bool online);
     void accountScopeChanged();
+
+private:
+    DomainRegistry m_domains;
 };
 
 } // namespace bx

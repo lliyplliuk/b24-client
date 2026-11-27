@@ -26,8 +26,8 @@ private slots:
         read.id = QStringLiteral("notice-2");
         read.read = true;
         backend->notifications = {unread, read};
-        backend->workdayStatus.state = WorkdayState::Running;
-        backend->workdayStatus.elapsedSeconds = 71 * 60 + 59;
+        backend->worktime->workdayStatus.state = WorkdayState::Running;
+        backend->worktime->workdayStatus.elapsedSeconds = 71 * 60 + 59;
 
         MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
@@ -38,7 +38,7 @@ private slots:
             return sections->item(row)->data(Qt::AccessibleDescriptionRole).toString();
         };
         QCOMPARE(sections->currentRow(), 0);
-        QTRY_COMPARE(backend->workdayRequests, 1);
+        QTRY_COMPARE(backend->worktime->workdayRequests, 1);
         QCOMPARE(backend->noticeHistoryRequests, 1);
         QVERIFY(detail(0).contains(QStringLiteral("3")));
         emit backend->taskChatsLoaded(backend->taskChats);
@@ -49,9 +49,9 @@ private slots:
         if (!screenshot.isEmpty())
             QVERIFY(sections->grab().save(screenshot));
         QTRY_VERIFY(detail(3).contains(QStringLiteral("01:12")));
-        QCOMPARE(backend->workdayRequests, 1);
+        QCOMPARE(backend->worktime->workdayRequests, 1);
         sections->setCurrentRow(3);
-        QCOMPARE(backend->workdayRequests, 1);
+        QCOMPARE(backend->worktime->workdayRequests, 1);
         backend->railUnread = 21;
         emit backend->unreadChatCountChanged(21);
         emit backend->recentChatsLoaded(backend->chats);
@@ -63,16 +63,16 @@ private slots:
 
         window.onConnectionChanged(false);
         QVERIFY(detail(3).isEmpty());
-        backend->holdWorkday = true;
+        backend->worktime->holdWorkday = true;
         window.onConnectionChanged(true);
-        QCOMPARE(backend->workdayRequests, 2);
+        QCOMPARE(backend->worktime->workdayRequests, 2);
         QVERIFY(detail(3).isEmpty());
         window.onConnectionChanged(false);
-        backend->holdWorkday = false;
-        backend->workdayStatus.state = WorkdayState::Paused;
-        backend->workdayStatus.elapsedSeconds = 89 * 60;
+        backend->worktime->holdWorkday = false;
+        backend->worktime->workdayStatus.state = WorkdayState::Paused;
+        backend->worktime->workdayStatus.elapsedSeconds = 89 * 60;
         window.onConnectionChanged(true);
-        QCOMPARE(backend->workdayRequests, 3);
+        QCOMPARE(backend->worktime->workdayRequests, 3);
         QVERIFY(detail(3).contains(QStringLiteral("01:29")));
         auto *clock = window.findChild<QTimer *>(QStringLiteral("railWorkdayTimer"));
         QVERIFY(clock && !clock->isActive());
@@ -449,7 +449,8 @@ private slots:
 
     void offersToOpenSavedWorktimeSheetAndEscapeDismisses()
     {
-        class WorktimeBackend final : public FixtureBackend {
+        FixtureBackend backend;
+        class SheetWorktime final : public DemoWorktime {
         public:
             void requestWorktimeSheet(const QDate &month) override
             {
@@ -462,12 +463,12 @@ private slots:
             }
             QDate exportedMonth;
             QString exportedPath;
-        } backend;
+        } worktime;
         LocalFileOpener opener;
         QTemporaryDir destination;
         QVERIFY(destination.isValid());
         const auto path = destination.filePath(QStringLiteral("Табель.xls"));
-        ui::WorktimePanel panel(&backend);
+        ui::WorktimePanel panel(&backend, &worktime);
         panel.show();
         panel.refresh();
         auto *save = findAccessible<QPushButton>(&panel, QStringLiteral("Скачать табель Excel"));
@@ -479,15 +480,15 @@ private slots:
             }
         });
         save->click();
-        QCOMPARE(backend.exportedPath, path);
+        QCOMPARE(worktime.exportedPath, path);
         const auto offerName = QStringLiteral("savedFileOffer");
-        emit backend.worktimeSheetExported(backend.exportedMonth.addMonths(1), path);
+        emit worktime.worktimeSheetExported(worktime.exportedMonth.addMonths(1), path);
         QVERIFY(!panel.findChild<QMessageBox *>(offerName));
         QFile saved(path);
         QVERIFY(saved.open(QIODevice::WriteOnly));
         QCOMPARE(saved.write("fixture"), 7);
         saved.close();
-        emit backend.worktimeSheetExported(backend.exportedMonth, path);
+        emit worktime.worktimeSheetExported(worktime.exportedMonth, path);
         QPointer<QMessageBox> offer = panel.findChild<QMessageBox *>(offerName);
         QVERIFY(offer && offer->isVisible());
         QVERIFY(opener.opened.isEmpty());

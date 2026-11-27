@@ -148,12 +148,6 @@ public:
     void clearOpenHistory(bool task);
     void recoverSession(const Session &candidate, std::function<bool()> stillAllowed = {});
     void cancelSessionRecovery();
-    void requestWorkday() override;
-    void changeWorkday(WorkdayAction action, const QString &report = {}) override;
-    void changeWorkdayAt(WorkdayAction action, const QDate &date, const QTime &time, const QString &reason,
-                         const QString &report = {}) override;
-    void requestWorktimeSheet(const QDate &month) override;
-    void exportWorktimeSheet(const QDate &month, const QString &targetPath) override;
 
 signals:
     void notificationReceived(const Notification &notification);
@@ -198,6 +192,7 @@ private:
 
     // CloudModuleHost
     PortalHttp &http() override { return m_portalHttp; }
+    QNetworkAccessManager &network() override { return m_http; }
     CloudServiceContext &context() override { return *this; }
     const QSet<QString> &visibleAreas() const override { return m_visibleAreas; }
     bool areaVisible(QLatin1String area) const { return m_visibleAreas.contains(area); }
@@ -208,22 +203,6 @@ private:
 
     bool isCurrentResponse(OperationKind kind, const QString &key, const QString &operation) const override;
     bool isCurrentHistory(bool task, const QString &key, const QString &dialog) const override;
-
-    struct WorktimeExport;
-    void resetWorktime();
-    void queryWorkday(const QString &action, Fields fields, bool allowSessionRetry = true);
-    void loadWorktimeSheet(const QDate &month);
-    void pollWorktimeExport(const std::shared_ptr<WorktimeExport> &job);
-    void downloadWorktimeExport(const std::shared_ptr<WorktimeExport> &job, const QUrl &url);
-    QNetworkReply *startWorktimeRequest(const QUrl &url, const QByteArray &form, qsizetype limit);
-    QJsonObject m_workday;
-    QNetworkReply *m_workdayReply = nullptr;
-    QDate m_worktimeSheetMonth;
-    bool m_loadingWorktimeSheet = false;
-    QDate m_worktimeExportMonth;
-    Fields m_worktimeExportFields;
-    std::weak_ptr<WorktimeExport> m_worktimeExport;
-    quint64 m_worktimeRevision = 0;
 
     void ajax(const QString &action, Fields fields, const QString &operation, Handler onData,
               const QString &requestKey = {});
@@ -274,7 +253,7 @@ private:
     bool canAutoRefreshChats() const override { return m_foreground || m_workspaceVisible; }
     void updateChatViewActivity(bool wasWatching);
     void rejectSession() override;
-    void confirmSession(quint64 revision, std::function<void(bool)> onConfirmed = {});
+    void confirmSession(quint64 revision, std::function<void(bool)> onConfirmed = {}) override;
     void cancelSessionConfirmation();
     bool refreshCsrf(Session candidate, quint64 revision) override;
     void scheduleRefresh() override;

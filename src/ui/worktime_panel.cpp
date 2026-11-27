@@ -136,8 +136,8 @@ private:
     WorktimeSheet m_sheet;
 };
 
-WorktimePanel::WorktimePanel(Backend *backend, QWidget *parent, bool readOnly)
-    : QWidget(parent), m_backend(backend), m_readOnly(readOnly), m_online(backend->isDemo()),
+WorktimePanel::WorktimePanel(Backend *backend, WorktimeApi *worktime, QWidget *parent, bool readOnly)
+    : QWidget(parent), m_backend(backend), m_worktime(worktime), m_readOnly(readOnly), m_online(backend->isDemo()),
       m_month(monthStart(QDate::currentDate()))
 {
     setObjectName(QStringLiteral("worktimePanel"));
@@ -250,15 +250,15 @@ WorktimePanel::WorktimePanel(Backend *backend, QWidget *parent, bool readOnly)
 
     connect(m_backend, &Backend::connectionChanged, this, &WorktimePanel::setPortalOnline);
     connect(m_backend, &Backend::accountScopeChanged, this, &WorktimePanel::resetAccount);
-    connect(m_backend, &Backend::workdayLoaded, this, [this](const WorkdayStatus &status) {
+    connect(m_worktime, &WorktimeApi::workdayLoaded, this, [this](const WorkdayStatus &status) {
         if (m_loadingWorkday && !m_changing)
             applyWorkday(status);
     });
-    connect(m_backend, &Backend::workdayChanged, this, [this](const WorkdayStatus &status) {
+    connect(m_worktime, &WorktimeApi::workdayChanged, this, [this](const WorkdayStatus &status) {
         if (m_changing)
             applyWorkday(status);
     });
-    connect(m_backend, &Backend::worktimeSheetLoaded, this, [this](const WorktimeSheet &loaded) {
+    connect(m_worktime, &WorktimeApi::worktimeSheetLoaded, this, [this](const WorktimeSheet &loaded) {
         if (!m_loadingMonths.remove(loaded.month) || loaded.month != m_month)
             return;
         m_model->setSheet(loaded);
@@ -269,7 +269,7 @@ WorktimePanel::WorktimePanel(Backend *backend, QWidget *parent, bool readOnly)
         showSelectedDay({});
         updateControls();
     });
-    connect(m_backend, &Backend::worktimeSheetExported, this, [this](const QDate &month, const QString &path) {
+    connect(m_worktime, &WorktimeApi::worktimeSheetExported, this, [this](const QDate &month, const QString &path) {
         if (month != m_exportMonth || path != m_exportPath)
             return;
         m_exportMonth = {};
@@ -346,7 +346,7 @@ void WorktimePanel::requestWorkdayStatus(bool allowOffscreen)
     m_loadingWorkday = true;
     setStatusLabel(m_workdayError, {});
     updateControls();
-    m_backend->requestWorkday();
+    m_worktime->requestWorkday();
 }
 
 void WorktimePanel::setPortalOnline(bool online)
@@ -521,7 +521,7 @@ void WorktimePanel::requestMonth(const QDate &month)
         return;
     m_loadingMonths.insert(month);
     updateControls();
-    m_backend->requestWorktimeSheet(month);
+    m_worktime->requestWorktimeSheet(month);
 }
 
 void WorktimePanel::changeWorkday(WorkdayAction action)
@@ -545,7 +545,7 @@ void WorktimePanel::changeWorkday(WorkdayAction action)
         || (action == WorkdayAction::Finish && !m_workday.canFinish))
         return;
     beginWorkdayChange();
-    m_backend->changeWorkday(action, report);
+    m_worktime->changeWorkday(action, report);
 }
 
 void WorktimePanel::beginWorkdayChange()
@@ -652,7 +652,7 @@ void WorktimePanel::changeWorkdayAt(WorkdayAction action)
     if (!chosen.isValid())
         return;
     beginWorkdayChange();
-    m_backend->changeWorkdayAt(action, date->date(), QTime(chosen.hour(), chosen.minute()), explanation, dailyReport);
+    m_worktime->changeWorkdayAt(action, date->date(), QTime(chosen.hour(), chosen.minute()), explanation, dailyReport);
 }
 
 void WorktimePanel::showSelectedDay(const QModelIndex &index)
@@ -691,7 +691,7 @@ void WorktimePanel::chooseExport()
     m_exportPath = path;
     setStatusLabel(m_exportStatus, QStringLiteral("Скачиваем табель…"), true);
     updateControls();
-    m_backend->exportWorktimeSheet(month, path);
+    m_worktime->exportWorktimeSheet(month, path);
 }
 
 } // namespace bx::ui

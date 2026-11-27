@@ -129,6 +129,50 @@ private slots:
                                    QStringLiteral("notifications"), QStringLiteral("worktime")}));
     }
 
+    void registryKeepsOnlySectionsTheBackendOffers()
+    {
+        ProbeLog log;
+        ui::SectionRegistry registry;
+        auto offered = probe(QStringLiteral("offered"), log);
+        offered.available = [](Backend &) { return true; };
+        auto missing = probe(QStringLiteral("missing"), log);
+        missing.available = [](Backend &) { return false; };
+        QVERIFY(registry.add(probe(QStringLiteral("always"), log)));
+        QVERIFY(registry.add(missing));
+        QVERIFY(registry.add(offered));
+        FixtureBackend backend;
+        const auto shown = registry.availableFor(backend);
+        QCOMPARE(shown.descriptors().size(), 2);
+        QCOMPARE(shown.indexOf(QStringLiteral("always")), 0);
+        QCOMPARE(shown.indexOf(QStringLiteral("offered")), 1);
+        QCOMPARE(shown.indexOf(QStringLiteral("missing")), -1);
+    }
+
+    void backendWithoutWorktimeShowsNoWorktimeSection()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture(false));
+        QVERIFY(!backend->domains().get<WorktimeApi>());
+        MainWindow window(backend.get(), workspaceSections());
+        window.show();
+        QApplication::setActiveWindow(&window);
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *rail = window.findChild<QListWidget *>(QStringLiteral("sections"));
+        auto *stack = window.findChild<QStackedWidget *>();
+        QVERIFY(rail && stack);
+        QCOMPARE(rail->count(), 3);
+        QCOMPARE(stack->count(), 3);
+        QVERIFY(!window.findChild<QWidget *>(QStringLiteral("worktimePanel")));
+        QCOMPARE(rail->item(2)->toolTip(), rail->item(2)->text() + QStringLiteral(" (Alt+3)"));
+        QTest::keyClick(&window, Qt::Key_3, Qt::AltModifier);
+        QCOMPARE(rail->currentRow(), 2);
+        QCOMPARE(backend->visibleAreaChanges.last(), QSet<QString>{area::notifications});
+        QTest::keyClick(&window, Qt::Key_4, Qt::AltModifier);
+        QCOMPARE(rail->currentRow(), 2);
+        QTest::keyClick(&window, Qt::Key_1, Qt::AltModifier);
+        QCOMPARE(backend->visibleAreaChanges.last(), QSet<QString>{area::chats});
+        QCOMPARE(backend->worktime->workdayRequests, 0);
+    }
+
     void reportsTheShownSectionAsAVisibleAreaById()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
@@ -160,14 +204,14 @@ private slots:
         bool emitted = false;
         // The rail is already gone when the stack goes down; no section may still update it.
         connect(stack, &QObject::destroyed, backend.get(), [&backend, &emitted] {
-            emit backend->workdayLoaded(backend->workdayStatus);
-            emit backend->workdayChanged(backend->workdayStatus);
+            emit backend->worktime->workdayLoaded(backend->worktime->workdayStatus);
+            emit backend->worktime->workdayChanged(backend->worktime->workdayStatus);
             emit qApp->applicationStateChanged(Qt::ApplicationActive);
             emitted = true;
         });
         window.reset();
         QVERIFY(emitted);
-        emit backend->workdayLoaded(backend->workdayStatus);
+        emit backend->worktime->workdayLoaded(backend->worktime->workdayStatus);
         emit qApp->applicationStateChanged(Qt::ApplicationInactive);
     }
 

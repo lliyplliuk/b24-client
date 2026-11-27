@@ -296,7 +296,7 @@ void FixtureBackend::requestOlderNotifications()
     emit notificationHistoryPageStateChanged(true, true);
 }
 
-void FixtureBackend::requestWorkday()
+void FixtureWorktime::requestWorkday()
 {
     ++workdayRequests;
     if (!holdWorkday)
@@ -461,9 +461,9 @@ void FixtureBackend::changeMessage(const QString &dialog, const QString &message
     messageActionValue = value;
 }
 
-FixtureBackend *makeFixture()
+FixtureBackend *makeFixture(bool withWorktime)
 {
-    auto *backend = new FixtureBackend;
+    auto *backend = new FixtureBackend(nullptr, withWorktime);
     Chat chat;
     chat.id = QStringLiteral("c-1");
     chat.title = QStringLiteral("Рабочий чат");

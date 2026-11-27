@@ -5,6 +5,7 @@
 #include "cloud/notifications_module.h"
 #include "cloud/projects_module.h"
 #include "cloud/tasks_module.h"
+#include "cloud/worktime/cloud_worktime.h"
 
 #include "signin/session_capture.h"
 #include "signin/session_restore.h"
@@ -47,6 +48,9 @@ CloudBackend::CloudBackend(Session session, bool allowLoopback, QObject *parent)
     addModule(std::make_unique<TasksModule>(m_tasks));
     addModule(std::make_unique<ProjectsModule>(m_projects));
     addModule(std::make_unique<NotificationsModule>(m_notices));
+    // Module resets are independent of their order: each module drops only its own state, and a
+    // reply aborted by a module untracks itself before PortalHttp::reset() goes over the snapshot.
+    addModule(std::make_unique<CloudWorktime>(static_cast<CloudModuleHost &>(*this)));
     connect(&m_notices, &NotificationsService::notificationsLoaded, this, &Backend::notificationsLoaded);
     connect(&m_notices, &NotificationsService::notificationHistoryPageStateChanged, this, &Backend::notificationHistoryPageStateChanged);
     connect(&m_notices, &NotificationsService::notificationsFound, this, &Backend::notificationsFound);
@@ -178,6 +182,8 @@ CloudBackend::~CloudBackend()
 void CloudBackend::addModule(std::unique_ptr<CloudModule> module)
 {
     Q_ASSERT(module);
+    if (auto *api = module->api())
+        domains().add(api);
     m_modules.push_back(std::move(module));
 }
 
@@ -219,7 +225,6 @@ void CloudBackend::stop()
 void CloudBackend::resetAccountScopedState()
 {
     ++m_accountScopeRevision;
-    resetWorktime();
     const auto pending = m_portalHttp.pendingRequests();
 
     cancelSessionConfirmation();
@@ -611,7 +616,8 @@ void CloudBackend::recoverSession(const Session &candidate, std::function<bool()
             return;
         }
         m_portalHttp.abortAll();
-        resetWorktime();
+        for (const auto &module : m_modules)
+            module->sessionRenewed();
         m_session = *verified;
         ++m_sessionRevision;
         m_authExpired = false;
