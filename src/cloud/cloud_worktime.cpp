@@ -299,6 +299,7 @@ QNetworkRequest networkRequest(const QUrl &portal, const QUrl &url, const QByteA
         return {};
 
     QNetworkRequest request(url);
+    PortalHttp::usePortalTransport(request);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     request.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
     request.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);

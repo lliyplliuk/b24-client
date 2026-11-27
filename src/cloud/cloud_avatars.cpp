@@ -290,6 +290,7 @@ void CloudBackend::startRasterAssets(RasterAssets &assets, RasterLoaded loaded)
 void CloudBackend::startRasterAsset(const QUrl &key, const QUrl &url, RasterAssets &assets, RasterLoaded loaded)
 {
     QNetworkRequest request(url);
+    PortalHttp::usePortalTransport(request);
     request.setPriority(QNetworkRequest::LowPriority);
     request.setTransferTimeout(rasterTimeoutMs);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);

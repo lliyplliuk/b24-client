@@ -79,6 +79,7 @@ public:
 
 signals:
     void statusChanged(const QString &text, bool loading = false);
+    void statusResolved(const QString &text);
     void avatarsRequested();
     void avatarRowsChanged();
     void historyClosed(bool task);

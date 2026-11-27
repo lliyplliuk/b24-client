@@ -66,6 +66,7 @@ public:
     QString redirectLocation;
     bool holdNextChatResponse = false;
     bool closeChatSnapshotConnection = false;
+    bool closeChatHistoryConnections = false;
     QByteArray chatResponseOverride;
     QByteArray chatResponseStatus;
     QByteArray chatResponseHeaders;

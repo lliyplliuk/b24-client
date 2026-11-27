@@ -220,6 +220,7 @@ void CloudBackend::beginMessageDownload(const QUrl &url, const QString &targetPa
 void CloudBackend::streamMessageFile(const QUrl &url, const std::shared_ptr<MessageDownload> &download)
 {
     QNetworkRequest request(url);
+    PortalHttp::usePortalTransport(request);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     request.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
     request.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);

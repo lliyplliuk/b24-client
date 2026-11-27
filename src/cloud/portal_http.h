@@ -13,6 +13,7 @@
 class QIODevice;
 class QNetworkAccessManager;
 class QNetworkReply;
+class QNetworkRequest;
 
 namespace bx {
 
@@ -107,6 +108,11 @@ public:
     QString scopedRequestKey(const QString &operation, RequestPolicy policy, const QString &requestKey = {}) const;
 
     static bool sessionUsable(const Session &session, bool allowLoopback);
+    // Every request to the portal origin goes through this. HTTP/2 multiplexes all requests over one
+    // connection, and aborting a timed-out stream keeps that connection cached: after a network change
+    // every retry, F5 and catch-up then rides the same dead socket. HTTP/1.1 drops the socket of an
+    // aborted reply, so the next request opens a fresh connection.
+    static void usePortalTransport(QNetworkRequest &request);
     static constexpr qsizetype maxResponse = 2 * 1024 * 1024;
     static constexpr qsizetype maxRequests = 12;
     bool atCapacity() const { return m_requests.size() >= maxRequests; }

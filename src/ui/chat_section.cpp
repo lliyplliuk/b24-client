@@ -12,6 +12,7 @@ ChatSection::ChatSection(const SectionContext &context)
                             context.parent))
 {
     connect(m_panel, &ChatPanel::statusChanged, this, &Section::statusChanged);
+    connect(m_panel, &ChatPanel::statusResolved, this, &Section::statusResolved);
     connect(m_panel, &ChatPanel::avatarsRequested, this, &Section::avatarsRequested);
     connect(m_panel, &ChatPanel::avatarRowsChanged, this, &Section::avatarRowsChanged);
     connect(m_panel, &ChatPanel::taskRequested, this, &Section::taskRequested);

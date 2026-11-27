@@ -152,6 +152,7 @@ void PortalHttp::fetchPortalHtml(const QUrl &url, std::function<void(QString)> h
         return;
     }
     QNetworkRequest request(url);
+    usePortalTransport(request);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     request.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
     request.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
@@ -185,6 +186,11 @@ void PortalHttp::fetchPortalHtml(const QUrl &url, std::function<void(QString)> h
         }
         handler(QString::fromUtf8(reply->readAll()));
     });
+}
+
+void PortalHttp::usePortalTransport(QNetworkRequest &request)
+{
+    request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
 }
 
 bool PortalHttp::sessionUsable(const Session &session, bool allowLoopback)
@@ -313,6 +319,7 @@ void PortalHttp::webRequestRaw(QUrl url, QIODevice *body, const Headers &headers
         return;
     }
     QNetworkRequest request(url);
+    usePortalTransport(request);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     request.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
     request.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);

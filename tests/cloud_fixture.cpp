@@ -206,7 +206,11 @@ void CloudFixture::respond(QTcpSocket *socket, QByteArray &buffer)
     request.form = QUrlQuery(QString::fromUtf8(request.body));
     requests.append(request);
     buffer.clear();
-    if (closeChatSnapshotConnection && request.action() == QLatin1String("im.v2.Chat.load")) {
+    if ((closeChatSnapshotConnection || closeChatHistoryConnections) && request.action() == QLatin1String("im.v2.Chat.load")) {
+        socket->abort();
+        return;
+    }
+    if (closeChatHistoryConnections && request.action() == QLatin1String("im.v2.Chat.Message.list")) {
         socket->abort();
         return;
     }

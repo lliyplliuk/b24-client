@@ -4,6 +4,7 @@
 #include "ui/message_files.h"
 #include "ui/projects_panel.h"
 #include "ui/section_rail_painter.h"
+#include "ui/task_dialog_controls.h"
 #include "ui/workspace_message_previews.h"
 
 #include <QListWidget>
@@ -43,6 +44,9 @@ void MainWindow::buildSections(QWidget *parent)
 void MainWindow::connectSection(int index, ui::Section *section)
 {
     connect(section, &ui::Section::statusChanged, this, &MainWindow::setStatus);
+    connect(section, &ui::Section::statusResolved, this, [this](const QString &text) {
+        ui::clearStatusLabel(m_status, text);
+    });
     connect(section, &ui::Section::avatarsRequested, this, &MainWindow::scheduleAvatars);
     connect(section, &ui::Section::avatarRowsChanged, this, &MainWindow::updateAvatarRows);
     connect(section, &ui::Section::refreshRequested, this, &MainWindow::onRefresh);

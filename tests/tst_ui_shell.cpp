@@ -110,6 +110,40 @@ private slots:
         QVERIFY(!apply->isEnabled());
     }
 
+    void historyRecoveryFooterClearsWhenHistoryLoads()
+    {
+        const auto timeout = QStringLiteral("Ошибка сети или истекло время ожидания");
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(960, 650);
+        window.show();
+        QApplication::setActiveWindow(&window);
+        auto *status = findAccessible<QLabel>(&window, QStringLiteral("Состояние"));
+        auto *messages = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
+        QVERIFY(status && messages);
+        QTRY_VERIFY(messages->count() > 0);
+
+        // An automatic reload (catch-up, Push&Pull reconnect) succeeds after a failure.
+        emit backend->failed(QStringLiteral("chat:c-1"), timeout);
+        QVERIFY(status->text().contains(QStringLiteral("«Обновить»")));
+        emit backend->chatMessagesLoaded(QStringLiteral("c-1"), backend->messages);
+        QVERIFY(status->text().isEmpty());
+
+        // F5 really asks the backend again, and the reply clears the failure.
+        emit backend->failed(QStringLiteral("chat:c-1"), timeout);
+        QVERIFY(!status->text().isEmpty());
+        const auto requests = backend->chatRefreshCalls.size();
+        QTest::keyClick(&window, Qt::Key_F5);
+        QVERIFY(backend->chatRefreshCalls.mid(requests).contains(QStringLiteral("c-1")));
+        QVERIFY(status->text().isEmpty());
+
+        // A newer unrelated footer survives a history reload.
+        emit backend->failed(QStringLiteral("chat:c-1"), timeout);
+        emit backend->failed(QStringLiteral("unclassified"), QStringLiteral("Портал вернул неизвестный ответ"));
+        emit backend->chatMessagesLoaded(QStringLiteral("c-1"), backend->messages);
+        QCOMPARE(status->text(), QStringLiteral("Портал вернул неизвестный ответ"));
+    }
+
     void scopesTimeoutRecoveryToTheAffectedOperation_data()
     {
         QTest::addColumn<QString>("kind");
@@ -189,6 +223,9 @@ private slots:
             QCOMPARE(card->messageList()->count(), count);
             QVERIFY(cardStatus->text().contains(QStringLiteral("чат задачи")));
             QVERIFY(cardStatus->text().contains(QStringLiteral("карточку заново")));
+            // A later successful reload of the same task chat clears the stale failure.
+            emit backend->taskMessagesLoaded(QStringLiteral("501"), backend->messages);
+            QVERIFY(cardStatus->text().isEmpty());
         } else if (kind == QLatin1String("send-task")) {
             card->messageInput()->setPlainText(QStringLiteral("Ответ по задаче"));
             QTest::keyClick(card->messageInput(), Qt::Key_Return);

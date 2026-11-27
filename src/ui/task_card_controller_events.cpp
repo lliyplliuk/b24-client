@@ -152,6 +152,7 @@ void TaskCardController::connectBackend()
             [this](const QString &taskId, const QVector<Message> &messages) {
         if (m_card && taskId == m_card->taskId() && m_cardSearchQuery.isEmpty() && m_cardContextMessageId.isEmpty()) {
             m_card->showMessages(messages);
+            m_card->clearStatus(taskChatRecovery());
             emit avatarRowsChanged();
             emit avatarsRequested();
         }

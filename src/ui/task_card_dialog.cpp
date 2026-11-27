@@ -302,6 +302,11 @@ void TaskCardDialog::setStatus(const QString &text, bool loading)
     setStatusLabel(m_status, text, loading);
 }
 
+void TaskCardDialog::clearStatus(const QString &text)
+{
+    clearStatusLabel(m_status, text);
+}
+
 void TaskCardDialog::setTask(const Task &task, bool detailsLoaded)
 {
     const auto previousStage = m_task.stageId;

@@ -18,6 +18,10 @@
 namespace bx {
 using ui::showEmpty;
 
+namespace {
+const QString historyRecovery = QStringLiteral("Не удалось загрузить сообщения. Нажмите «Обновить» или F5");
+} // namespace
+
 void ChatPanel::resetAccount()
 {
     if (m_newChatDialog)
@@ -141,6 +145,7 @@ void ChatPanel::connectBackend()
         if (m_active && chatId == m_currentChatId && !m_messageSearchActive &&
             m_contextDialogId != chatId) {
             static_cast<ui::HistoryList *>(m_chatMessages)->showHistory(chatId, m_chatEmpty, messages);
+            emit statusResolved(historyRecovery);
             emit avatarRowsChanged();
             emit avatarsRequested();
         }
@@ -306,11 +311,10 @@ bool ChatPanel::handleFailure(const QString &operation, OperationKind kind, cons
     case OperationKind::Chat: {
         if (!activeChatHistory)
             break;
-        const auto recovery = QStringLiteral("Не удалось загрузить сообщения. Нажмите «Обновить» или F5");
         if (m_chatMessages->count() == 0)
-            showEmpty(m_chatMessages, m_chatEmpty, recovery);
+            showEmpty(m_chatMessages, m_chatEmpty, historyRecovery);
         if (networkFailure)
-            footer = recovery;
+            footer = historyRecovery;
         break;
     }
     case OperationKind::TaskChats:

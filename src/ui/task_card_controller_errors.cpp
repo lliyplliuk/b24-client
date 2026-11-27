@@ -174,7 +174,7 @@ bool TaskCardController::handleFailure(const QString &operation, OperationKind k
             m_cardSummaryPending = false;
         const auto retryCard = detailsFailed
             ? QStringLiteral("Не удалось загрузить задачу. Откройте карточку заново")
-            : QStringLiteral("Не удалось загрузить чат задачи. Откройте карточку заново");
+            : taskChatRecovery();
         m_card->setStatus(networkFailure ? retryCard : reason);
         statusPresented = networkFailure;
         if (m_cardSearchQuery.isEmpty() && (!detailsFailed || m_loadCardChat)

@@ -76,6 +76,7 @@ public:
 signals:
     void railStateChanged();
     void statusChanged(const QString &text, bool loading = false);
+    void statusResolved(const QString &text);        // clear this footer if it is still shown
     void avatarsRequested();
     void avatarRowsChanged();
     void refreshRequested();

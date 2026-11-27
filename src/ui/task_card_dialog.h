@@ -22,6 +22,7 @@ public:
     TaskCardDialog(const Task &task, const QString &projectId, QWidget *parent, bool detailsLoaded = true);
     void setLink(const QString &link);
     void setStatus(const QString &text, bool loading = false);
+    void clearStatus(const QString &text);
     void setTask(const Task &task, bool detailsLoaded = true);
     void setStages(const QVector<Stage> &stages);
     void setWriteState(bool writable, bool editing, bool moving, bool sending, bool uploading);

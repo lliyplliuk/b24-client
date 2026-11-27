@@ -72,6 +72,7 @@ signals:
     void historyClosed(bool task);
 
 private:
+    static QString taskChatRecovery() { return QStringLiteral("Не удалось загрузить чат задачи. Откройте карточку заново"); }
     bool writable() const { return m_workspace.writable(); }
     void connectBackend();
     void bindHistory(ui::TaskCardDialog *card);

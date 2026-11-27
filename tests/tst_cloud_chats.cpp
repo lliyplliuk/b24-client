@@ -36,6 +36,9 @@ private slots:
     void retriesCoalescedHistoryRead_data();
     void retriesCoalescedHistoryRead();
     void coalescesManualHistoryRefreshWhileLatestReadIsInFlight();
+    void manualRefreshReloadsHistoryAfterNetworkFailure();
+    void pullReconnectReloadsFailedHistory();
+    void historyReadsDoNotShareOneMultiplexedConnection();
     void reconcilesUnreadFromScopedActiveHistory();
     void ignoresParticipantCountsInUnreadBadges();
     void distinguishesPersonalDialogAndTaskWithSameId();
@@ -2333,6 +2336,88 @@ void TestCloudChats::coalescesManualHistoryRefreshWhileLatestReadIsInFlight()
     CloudTestAccess::refreshNow(backend);
     QVERIFY(!CloudTestAccess::http(backend).contains(operationKey(OperationKind::Chat, dialog)));
     QCOMPARE(fixture.requestsFor(action).size(), 2);
+}
+
+void TestCloudChats::manualRefreshReloadsHistoryAfterNetworkFailure()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy online(&backend, &Backend::connectionChanged);
+    QSignalSpy history(&backend, &Backend::chatMessagesLoaded);
+    QSignalSpy errors(&backend, &Backend::failed);
+    backend.start();
+    QTRY_VERIFY(!online.isEmpty());
+    const auto dialog = QStringLiteral("chat91");
+    const auto operation = operationKey(OperationKind::Chat, dialog);
+    const auto historyErrors = [&] {
+        return std::count_if(errors.cbegin(), errors.cend(), [&](const QList<QVariant> &row) {
+            return row.first().toString() == operation;
+        });
+    };
+    fixture.closeChatHistoryConnections = true;
+    backend.requestChatMessages(dialog);
+    QTRY_COMPARE_WITH_TIMEOUT(historyErrors(), 1, 3000);
+    QVERIFY(errors.last().last().toString().startsWith(QStringLiteral("Ошибка сети или истекло время ожидания")));
+    QVERIFY(history.isEmpty());
+    QTRY_VERIFY(!CloudTestAccess::http(backend).contains(operation));
+
+    // The connection is back; the user presses F5 for the same open chat.
+    fixture.closeChatHistoryConnections = false;
+    const auto sent = fixture.requestsFor(QStringLiteral("im.v2.Chat.load")).size();
+    backend.requestChatMessages(dialog);
+    QTRY_COMPARE_WITH_TIMEOUT(history.size(), 1, 3000);
+    QCOMPARE(history.first().first().toString(), dialog);
+    QVERIFY(fixture.requestsFor(QStringLiteral("im.v2.Chat.load")).size() > sent);
+    QCOMPARE(historyErrors(), 1);
+}
+
+void TestCloudChats::pullReconnectReloadsFailedHistory()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy online(&backend, &Backend::connectionChanged);
+    QSignalSpy history(&backend, &Backend::chatMessagesLoaded);
+    QSignalSpy errors(&backend, &Backend::failed);
+    backend.start();
+    QTRY_VERIFY(!online.isEmpty());
+    const auto dialog = QStringLiteral("chat91");
+    const auto operation = operationKey(OperationKind::Chat, dialog);
+    fixture.closeChatHistoryConnections = true;
+    backend.requestChatMessages(dialog);
+    QTRY_VERIFY_WITH_TIMEOUT(std::any_of(errors.cbegin(), errors.cend(), [&](const QList<QVariant> &row) {
+        return row.first().toString() == operation;
+    }), 3000);
+    QVERIFY(history.isEmpty());
+
+    // Connectivity returns: Push&Pull reconnects and the open history reloads without user action.
+    fixture.closeChatHistoryConnections = false;
+    online.clear();
+    fixture.closePull();
+    QTRY_VERIFY_WITH_TIMEOUT(online.size() >= 2 && online.last().first().toBool(), 10000);
+    QTRY_COMPARE_WITH_TIMEOUT(history.size(), 1, 3000);
+    QCOMPARE(history.first().first().toString(), dialog);
+}
+
+void TestCloudChats::historyReadsDoNotShareOneMultiplexedConnection()
+{
+    // A timed-out HTTP/2 stream leaves its dead connection in Qt's cache, so every retry,
+    // F5 and catch-up rides the same dead socket. HTTP/1.1 drops the socket of an aborted reply.
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy online(&backend, &Backend::connectionChanged);
+    backend.start();
+    QTRY_VERIFY(!online.isEmpty());
+    const auto dialog = QStringLiteral("chat91");
+    fixture.holdNextChatResponse = true;
+    backend.requestChatMessages(dialog);
+    QTRY_COMPARE(fixture.requestsFor(QStringLiteral("im.v2.Chat.load")).size(), 1);
+    auto *reply = CloudTestAccess::pendingReply(backend, operationKey(OperationKind::Chat, dialog));
+    QVERIFY(reply);
+    QCOMPARE(reply->request().attribute(QNetworkRequest::Http2AllowedAttribute, true).toBool(), false);
+    fixture.releaseHeldChatResponse();
 }
 
 void TestCloudChats::reconcilesUnreadFromScopedActiveHistory()
