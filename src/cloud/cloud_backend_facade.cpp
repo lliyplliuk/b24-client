@@ -1,5 +1,7 @@
 #include "cloud_backend.h"
 #include "cloud_chat_metadata.h"
+#include "cloud/cloud_rows.h"
+#include "core/origin_guard.h"
 
 #include <utility>
 
@@ -329,18 +331,49 @@ void CloudBackend::confirmNotification(const QString &id, const QString &value)
     m_notices.confirmNotification(id, value);
 }
 
-void CloudBackend::handleTaskPull(const QJsonObject &fields, const QString &groupId, const QString &taskId, bool invalidatePreview)
+void CloudBackend::handleTaskPull(const PullEvent &event)
 {
+    const auto &command = event.command;
+    const auto &params = event.params;
+    const auto fields = params.value(QStringLiteral("fields")).toObject();
+    auto taskId = cloud_rows::numericId(cloud_rows::field(params, {"taskId", "TASK_ID", "id", "ID"}));
+    if (taskId.isEmpty())
+        taskId = cloud_rows::numericId(cloud_rows::field(params.value(QStringLiteral("task")).toObject(), {"id", "ID"}));
+    if (taskId.isEmpty())
+        taskId = cloud_rows::numericId(cloud_rows::field(fields, {"id", "ID"}));
+    auto groupId = cloud_rows::field(params, {"groupId", "GROUP_ID"});
+    if (groupId.isEmpty())
+        groupId = cloud_rows::field(fields, {"GROUP_ID", "groupId"});
+    const bool invalidatePreview = !taskId.isEmpty() && (!groupId.isEmpty() || command == QLatin1String("task_update")
+                                                           || command == QLatin1String("taskUpdate"));
     m_projects.handleTaskPull(fields, groupId, taskId, groupDialogChatId(m_timeline.taskDialog(taskId)));
     if (invalidatePreview)
         emit taskLinkPreviewInvalidated(taskId);
     invalidateTaskChat(taskId);
 }
 
-void CloudBackend::handlePresencePull(const QJsonObject &params, qint64 timestamp)
+void CloudBackend::handlePresencePull(const PullEvent &event)
 {
-    handlePortalStatusPush(params.value(QStringLiteral("users")).toObject(), timestamp);
+    const auto age = event.extra.value(QStringLiteral("server_time_ago")).toInteger();
+    if (age < 0 || age >= 240)
+        return;
+    const auto &params = event.params;
+    handlePortalStatusPush(params.value(QStringLiteral("users")).toObject(),
+                           cloud_rows::field(event.extra, {"server_time_unix"}).toLongLong());
     handleOnlinePull(params);
+}
+
+void CloudBackend::extendPullWatches(const QStringList &tags, PullWatches::ExtendReply reply)
+{
+    // pull.watch.extend{TAGS} -> {tag: bool}; parameter and reply shape — check on the portal (Ж-3).
+    PortalHttp::Fields fields;
+    for (int index = 0; index < tags.size(); ++index)
+        fields.append({QStringLiteral("TAGS[%1]").arg(index), tags.at(index)});
+    const auto url = OriginGuard(m_session.origin).resolve(QStringLiteral("/rest/pull.watch.extend.json"));
+    m_portalHttp.webRequest(url, fields, OperationCatalog::key(PullWatches::extendOperation()),
+                            QStringLiteral("result"), [reply = std::move(reply)](const QJsonValue &result) {
+        reply(result.toObject());
+    });
 }
 
 void CloudBackend::reconcileHistoryPopups(const QString &dialog, qint64 chatId, bool task, const QJsonObject &history,

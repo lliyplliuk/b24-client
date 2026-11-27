@@ -10,6 +10,7 @@ namespace bx {
 
 class DomainApi;
 class OperationCatalog;
+class PullRouter;
 
 // One portal section inside CloudBackend. The backend keeps a list of modules and drives
 // account reset, failures and visible areas through it instead of hand-written lists.
@@ -27,6 +28,8 @@ public:
     // Add the module's own operations. Built-in operations (core/operations.cpp) already name
     // their owner module, so a module that has only those registers nothing.
     virtual void registerOperations(OperationCatalog &catalog) = 0;
+    // Subscribe the module's pull events (module_id / command); PullChannel stays unchanged.
+    virtual void registerPull(PullRouter &router) { Q_UNUSED(router) }
     // A response to one of the module's operations arrived; false drops it as superseded.
     virtual bool isCurrentResponse(const ParsedOperation &operation, const QString &key) const
     {

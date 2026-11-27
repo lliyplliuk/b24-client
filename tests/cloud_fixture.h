@@ -232,6 +232,8 @@ public:
         return match;
     }
     static void resetAccount(bx::CloudBackend &backend) { backend.resetAccountScopedState(); }
+    static bx::PullRouter &pullRouter(bx::CloudBackend &backend) { return backend.m_pullRouter; }
+    static bx::PullWatches &watches(bx::CloudBackend &backend) { return backend.m_watches; }
     static quint64 sessionRevision(const bx::CloudBackend &backend) { return backend.m_sessionRevision; }
     static void expireChatBadgeCooldown(bx::CloudBackend &backend) { backend.m_chatBadgeRefresh.invalidate(); }
     static void markRecentDirty(bx::CloudBackend &backend) { backend.m_timeline.invalidateRecent(); }

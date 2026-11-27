@@ -42,8 +42,8 @@ bool trustedSocket(const QUrl &url, const QUrl &portal, bool allowLoopback)
 
 } // namespace
 
-PullChannel::PullChannel(PullHost &host, PortalHttp &http, QObject *parent)
-    : QObject(parent), m_host(host), m_portalHttp(http),
+PullChannel::PullChannel(PullHost &host, PortalHttp &http, PullRouter &router, QObject *parent)
+    : QObject(parent), m_host(host), m_portalHttp(http), m_router(router),
       m_socket(OriginGuard(host.portalOrigin()).resolve(QStringLiteral("/")).toString(QUrl::RemovePath))
 {
     m_socket.setProxy(QNetworkProxy::NoProxy);
@@ -79,6 +79,26 @@ PullChannel::PullChannel(PullHost &host, PortalHttp &http, QObject *parent)
     connect(&m_socket, QOverload<QAbstractSocket::SocketError>::of(&QWebSocket::error),
             this, [this](QAbstractSocket::SocketError) { scheduleReconnect(); });
     connect(&m_socket, &QWebSocket::textMessageReceived, this, &PullChannel::receivePull);
+    subscribeOwnRoutes();
+}
+
+void PullChannel::subscribeOwnRoutes()
+{
+    m_router.subscribe(QLatin1String("pull"), [this](const PullEvent &event) {
+        if (event.command == QLatin1String("channel_expire") || event.command == QLatin1String("config_expire")
+            || event.command == QLatin1String("server_restart"))
+            scheduleReconnect(true);
+    });
+    // Only these commands are call events; other call-like im commands stay ordinary im events.
+    static constexpr const char *callCommands[] = {"Call::incoming", "callInvite", "Call::answer", "Call::hangup",
+                                                   "Call::finish", "callCancel", "callTimeout", "callFinish"};
+    for (const auto *module : {"im", "call"}) {
+        for (const auto *command : callCommands) {
+            m_router.subscribe(QLatin1String(module), QLatin1String(command), [this](const PullEvent &event) {
+                handleCallPull(event.command, event.params);
+            }, PullDelivery::Exclusive);
+        }
+    }
 }
 
 void PullChannel::reset()
@@ -262,46 +282,14 @@ void PullChannel::handlePullEvent(const QJsonObject &event)
     const auto value = event.value(QStringLiteral("text"));
     const auto body = value.isObject() ? value.toObject()
         : value.isString() ? QJsonDocument::fromJson(value.toString().toUtf8()).object() : event;
-    const auto module = field(body, {"module_id"});
-    const auto command = field(body, {"command"});
-    const auto params = body.value(QStringLiteral("params")).toObject();
-    const auto recentExtra = body.contains(QStringLiteral("extra")) ? body.value(QStringLiteral("extra")).toObject()
-                                                                    : event.value(QStringLiteral("extra")).toObject();
-    if (module == QLatin1String("pull")) {
-        if (command == QLatin1String("channel_expire") || command == QLatin1String("config_expire")
-            || command == QLatin1String("server_restart"))
-            scheduleReconnect(true);
-        return;
-    }
-    if (module == QLatin1String("tasks")) {
-        handleTaskPull(command, params);
-        return;
-    }
-    if (module == QLatin1String("online") && command == QLatin1String("userStatus")) {
-        const auto age = recentExtra.value(QStringLiteral("server_time_ago")).toInteger();
-        if (age >= 0 && age < 240)
-            emit presenceEvent(params, field(recentExtra, {"server_time_unix"}).toLongLong());
-        return;
-    }
-    if ((module == QLatin1String("im") || module == QLatin1String("call")) && isCallCommand(command)) {
-        handleCallPull(command, params);
-        return;
-    }
-    if (module == QLatin1String("im")) {
-        if (command == QLatin1String("notify") || command == QLatin1String("notifyAdd")
-            || command == QLatin1String("message") || command == QLatin1String("messageChat"))
-            emit portalNoticeSeen(command, params);
-        emit imEvent(command, params, recentExtra, mid);
-    }
-}
-
-bool PullChannel::isCallCommand(const QString &command)
-{
-    static const QSet<QString> commands{
-        QStringLiteral("Call::incoming"), QStringLiteral("callInvite"), QStringLiteral("Call::answer"),
-        QStringLiteral("Call::hangup"), QStringLiteral("Call::finish"), QStringLiteral("callCancel"),
-        QStringLiteral("callTimeout"), QStringLiteral("callFinish")};
-    return commands.contains(command);
+    PullEvent decoded;
+    decoded.module = field(body, {"module_id"});
+    decoded.command = field(body, {"command"});
+    decoded.params = body.value(QStringLiteral("params")).toObject();
+    decoded.extra = body.contains(QStringLiteral("extra")) ? body.value(QStringLiteral("extra")).toObject()
+                                                           : event.value(QStringLiteral("extra")).toObject();
+    decoded.messageId = mid;
+    m_router.dispatch(decoded);
 }
 
 void PullChannel::handleCallPull(const QString &command, const QJsonObject &params)
@@ -382,22 +370,6 @@ void PullChannel::handleCallPull(const QString &command, const QJsonObject &para
     m_ringingCallers.erase(ringing);
     // An own answer is not a miss, so the finish that follows finds nothing ringing.
     emit callEnd(id, !answered && (finished || !own));
-}
-
-void PullChannel::handleTaskPull(const QString &command, const QJsonObject &params)
-{
-    const auto fields = params.value(QStringLiteral("fields")).toObject();
-    auto taskId = numericId(field(params, {"taskId", "TASK_ID", "id", "ID"}));
-    if (taskId.isEmpty())
-        taskId = numericId(field(params.value(QStringLiteral("task")).toObject(), {"id", "ID"}));
-    if (taskId.isEmpty())
-        taskId = numericId(field(fields, {"id", "ID"}));
-    auto groupId = field(params, {"groupId", "GROUP_ID"});
-    if (groupId.isEmpty())
-        groupId = field(fields, {"GROUP_ID", "groupId"});
-    const bool invalidatePreview = !taskId.isEmpty() && (!groupId.isEmpty() || command == QLatin1String("task_update")
-                                                           || command == QLatin1String("taskUpdate"));
-    emit taskEvent(fields, groupId, taskId, invalidatePreview);
 }
 
 } // namespace bx

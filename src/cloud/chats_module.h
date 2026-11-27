@@ -14,6 +14,7 @@ public:
     QLatin1String moduleId() const override { return QLatin1String("chats"); }
     void reset() override;
     void registerOperations(OperationCatalog &) override {} // built-in operations name this module
+    void registerPull(PullRouter &router) override;
     void operationFailed(const QString &operation, const QString &detail) override;
 
 private:

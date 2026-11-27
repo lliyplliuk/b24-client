@@ -23,6 +23,7 @@ private slots:
     void refreshesVisibleInactiveHistory_data();
     void refreshesVisibleInactiveHistory();
     void dispatchesPullByModuleAndDeduplicatesAcrossModules();
+    void routesANewModuleAndKeepsWatchesWithTheAccount();
 };
 
 void TestCloudPull::handlesIncomingCallLifecycle()
@@ -135,7 +136,10 @@ void TestCloudPull::onlyListedCommandsAreCallEvents()
     QVERIFY(pull);
     QSignalSpy invites(pull, &PullChannel::callInvite);
     QSignalSpy ends(pull, &PullChannel::callEnd);
-    QSignalSpy im(pull, &PullChannel::imEvent);
+    QStringList commands;
+    CloudTestAccess::pullRouter(backend).subscribe(QLatin1String("im"), [&](const PullEvent &event) {
+        commands.append(event.command);
+    });
     QSignalSpy connected(&backend, &Backend::connectionChanged);
     backend.start();
     QTRY_COMPARE(connected.size(), 1);
@@ -145,9 +149,6 @@ void TestCloudPull::onlyListedCommandsAreCallEvents()
     QVERIFY(fixture.waitForPullDelivery());
     QCOMPARE(invites.size(), 1);
     QCOMPARE(ends.size(), 0);
-    QStringList commands;
-    for (const auto &event : im)
-        commands.append(event.first().toString());
     QCOMPARE(commands, (QStringList{QStringLiteral("callRinging"), QStringLiteral("Call::ping")}));
 }
 
@@ -448,6 +449,44 @@ void TestCloudPull::dispatchesPullByModuleAndDeduplicatesAcrossModules()
     const auto feed = notices.last().first().value<QVector<Notification>>();
     QCOMPARE(feed.size(), 1);
     QCOMPARE(feed.first().id, QStringLiteral("82"));
+}
+
+void TestCloudPull::routesANewModuleAndKeepsWatchesWithTheAccount()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QStringList calendar;
+    CloudTestAccess::pullRouter(backend).subscribe(QLatin1String("calendar"), [&](const PullEvent &event) {
+        calendar.append(event.command + QLatin1Char(':') + event.params.value(QStringLiteral("eventId")).toVariant().toString());
+    });
+    QSignalSpy connected(&backend, &Backend::connectionChanged);
+    backend.start();
+    QTRY_COMPARE(connected.size(), 1);
+
+    int reloads = 0;
+    auto watch = CloudTestAccess::watches(backend).hold(QStringLiteral("CALENDAR_PLANNER_11"), [&] { ++reloads; });
+    fixture.pushIm(QStringLiteral("calendar-edit"), QStringLiteral("edit_event"), {{"eventId", 5}}, 0,
+                   QStringLiteral("calendar"));
+    QVERIFY(fixture.waitForPullDelivery());
+    QCOMPARE(calendar, QStringList{QStringLiteral("edit_event:5")});
+
+    auto *timer = backend.findChild<QTimer *>(QStringLiteral("pull-watch-extend"));
+    QVERIFY(timer && timer->isActive());
+    QVERIFY(QMetaObject::invokeMethod(timer, "timeout"));
+    QTRY_COMPARE(fixture.requestsFor(QStringLiteral("/rest/pull.watch.extend.json")).size(), 1);
+    const auto extend = fixture.requestsFor(QStringLiteral("/rest/pull.watch.extend.json")).first();
+    QCOMPARE(extend.field(QStringLiteral("TAGS[0]")), QStringLiteral("CALENDAR_PLANNER_11"));
+
+    fixture.closePull();
+    QTRY_COMPARE_WITH_TIMEOUT(connected.size(), 3, 5000);
+    QVERIFY(connected.last().first().toBool());
+    QCOMPARE(reloads, 1);
+
+    CloudTestAccess::resetAccount(backend);
+    QVERIFY(!watch.isActive());
+    QVERIFY(!timer->isActive());
+    QVERIFY(CloudTestAccess::watches(backend).tags().isEmpty());
 }
 
 QTEST_GUILESS_MAIN(TestCloudPull)

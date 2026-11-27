@@ -100,6 +100,13 @@ add_library(bxcloud STATIC
     src/cloud/notification_popups.cpp
     src/cloud/pull_channel.h
     src/cloud/pull_channel.cpp
+    src/cloud/pull_event.h
+    src/cloud/pull_router.h
+    src/cloud/pull_router.cpp
+    src/cloud/pull_watches.h
+    src/cloud/pull_watches.cpp
+    src/cloud/watch_handle.h
+    src/cloud/watch_handle.cpp
     src/cloud/cloud_people.cpp
     src/cloud/cloud_chat_badges.cpp
     src/cloud/chats_service.cpp

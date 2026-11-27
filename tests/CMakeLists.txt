@@ -42,6 +42,12 @@ add_executable(tst_cloud_channels tst_cloud_channels.cpp)
 target_link_libraries(tst_cloud_channels PRIVATE bxcloud Qt6::Test)
 add_test(NAME tst_cloud_channels COMMAND tst_cloud_channels)
 
+foreach(unit IN ITEMS pull_router pull_watches)
+    add_executable(tst_${unit} tst_${unit}.cpp)
+    target_link_libraries(tst_${unit} PRIVATE bxcloud Qt6::Test)
+    add_test(NAME tst_${unit} COMMAND tst_${unit})
+endforeach()
+
 add_executable(tst_cloud_avatars tst_cloud_avatars.cpp)
 target_link_libraries(tst_cloud_avatars PRIVATE bxcloud Qt6::Test)
 add_test(NAME tst_cloud_avatars COMMAND tst_cloud_avatars)

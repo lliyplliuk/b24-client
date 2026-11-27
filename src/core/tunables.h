@@ -27,6 +27,10 @@ inline constexpr int kReconnectMaxAttempts = 10;
 inline constexpr int kReconnectBaseDelayMs = 1000;
 inline constexpr int kReconnectMaxDelayMs = 30000;
 
+// Held pull tag watches are extended (pull.watch.extend) every 29 minutes, like the portal web
+// client. Approved by owner 2026-11-27.
+inline constexpr int kPullWatchExtendIntervalMs = 29 * 60 * 1000;
+
 // Portal reads (OperationAccess::Read) repeat after a network error, a dropped connection or
 // HTTP 5xx: up to three repeats, after 1 s, 2 s and 4 s. Changes never repeat on their own.
 // Approved by owner 2026-11-27.

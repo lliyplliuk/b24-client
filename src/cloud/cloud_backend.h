@@ -6,6 +6,8 @@
 #include "cloud/operation_dispatcher.h"
 #include "cloud/projects_service.h"
 #include "cloud/pull_channel.h"
+#include "cloud/pull_router.h"
+#include "cloud/pull_watches.h"
 #include "cloud/tasks_service.h"
 #include "cloud/chats_service.h"
 #include "core/backend.h"
@@ -197,6 +199,7 @@ private:
     PortalHttp &http() override { return m_portalHttp; }
     CloudServiceContext &context() override { return *this; }
     const QSet<QString> &visibleAreas() const override { return m_visibleAreas; }
+    PullWatches &watches() override { return m_watches; }
     bool areaVisible(QLatin1String area) const { return m_visibleAreas.contains(area); }
 
     using Fields = PortalHttp::Fields;
@@ -232,8 +235,9 @@ private:
     void rememberTaskTitle(const QString &id, const QString &title) override;
     QString recentTitle(const QString &dialog, const QString &fallback) const;
     void fetchPortalHtml(const QUrl &url, std::function<void(QString)> handler);
-    void handleTaskPull(const QJsonObject &fields, const QString &groupId, const QString &taskId, bool invalidatePreview);
-    void handlePresencePull(const QJsonObject &params, qint64 timestamp);
+    void handleTaskPull(const PullEvent &event);
+    void handlePresencePull(const PullEvent &event);
+    void extendPullWatches(const QStringList &tags, PullWatches::ExtendReply reply);
     void loadChatPopupSettings();
     void readPortalStatus(const QString &operation, std::function<void(const QString &, bool)> onStatus);
     void loadInitialPortalStatus();
@@ -368,6 +372,8 @@ private:
     ChatTimeline m_timeline;
     ChatsService m_chats;
     NotificationsService m_notices;
+    PullRouter m_pullRouter;
+    PullWatches m_watches;
     PullChannel m_pull;
     std::vector<std::unique_ptr<CloudModule>> m_modules;
     QTimer m_refresh;

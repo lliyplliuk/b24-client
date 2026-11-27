@@ -1,6 +1,7 @@
 #pragma once
 
 #include "cloud/portal_http.h"
+#include "cloud/pull_router.h"
 #include "core/models.h"
 
 #include <QJsonObject>
@@ -23,7 +24,9 @@ class PullChannel final : public QObject {
     Q_OBJECT
 
 public:
-    PullChannel(PullHost &host, PortalHttp &http, QObject *parent);
+    // Decoded events go to the router; the channel itself subscribes the pull service commands
+    // and the call commands (im, call) whose ringing state it keeps.
+    PullChannel(PullHost &host, PortalHttp &http, PullRouter &router, QObject *parent);
 
     void connectPull();
     void scheduleReconnect(bool immediately = false);
@@ -36,23 +39,19 @@ public:
 signals:
     void callInvite(const IncomingCall &call);
     void callEnd(const QString &id, bool missed);
-    void portalNoticeSeen(const QString &command, const QJsonObject &params);
     void connected();
     void offline();
     void failed(const QString &operation, const QString &detail);
-    void taskEvent(const QJsonObject &fields, const QString &groupId, const QString &taskId, bool invalidatePreview);
-    void presenceEvent(const QJsonObject &params, qint64 timestamp);
-    void imEvent(const QString &command, const QJsonObject &params, const QJsonObject &extra, const QString &mid);
 
 private:
-    static bool isCallCommand(const QString &command);
+    void subscribeOwnRoutes();
     void handleCallPull(const QString &command, const QJsonObject &params);
-    void handleTaskPull(const QString &command, const QJsonObject &params);
     void receivePull(const QString &frame);
     void handlePullEvent(const QJsonObject &event);
 
     PullHost &m_host;
     PortalHttp &m_portalHttp;
+    PullRouter &m_router;
     QWebSocket m_socket;
     QTimer m_retry;
     QTimer m_watchdog;

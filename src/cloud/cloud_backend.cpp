@@ -42,8 +42,16 @@ CloudBackend::CloudBackend(Session session, bool allowLoopback, QObject *parent)
       m_portalHttp(*this, m_http, m_operations, this), m_projects(*this, m_portalHttp, this),
       m_tasks(*this, *this, *this, m_portalHttp, this),
       m_chats(*this, *this, *this, *this, *this, m_timeline, m_portalHttp, this), m_notices(*this, m_timeline, m_portalHttp, this),
-      m_pull(*this, m_portalHttp, this)
+      m_watches([this](const QStringList &tags, PullWatches::ExtendReply reply) {
+          extendPullWatches(tags, std::move(reply));
+      }, this),
+      m_pull(*this, m_portalHttp, m_pullRouter, this)
 {
+    m_operations.add(PullWatches::extendOperation());
+    // Backend-level pull routes: task events touch projects, task chats and link previews at once.
+    m_pullRouter.subscribe(QLatin1String("tasks"), [this](const PullEvent &event) { handleTaskPull(event); });
+    m_pullRouter.subscribe(QLatin1String("online"), QLatin1String("userStatus"),
+                           [this](const PullEvent &event) { handlePresencePull(event); });
     addModule(std::make_unique<ChatsModule>(m_chats));
     addModule(std::make_unique<TasksModule>(m_tasks));
     addModule(std::make_unique<ProjectsModule>(m_projects));
@@ -153,10 +161,6 @@ CloudBackend::CloudBackend(Session session, bool allowLoopback, QObject *parent)
     });
     connect(&m_pull, &PullChannel::callInvite, &m_notices, &NotificationsService::handleCallInvite);
     connect(&m_pull, &PullChannel::callEnd, &m_notices, &NotificationsService::handleCallEnd);
-    connect(&m_pull, &PullChannel::portalNoticeSeen, &m_notices, &NotificationsService::observePortalNotice);
-    connect(&m_pull, &PullChannel::taskEvent, this, &CloudBackend::handleTaskPull);
-    connect(&m_pull, &PullChannel::presenceEvent, this, &CloudBackend::handlePresencePull);
-    connect(&m_pull, &PullChannel::imEvent, &m_chats, &ChatsService::handleImPull);
     connect(&m_pull, &PullChannel::connected, this, [this] {
         const bool refreshPopupSettings = m_resumed && m_notices.reconnectSettingsNeeded();
         if (m_resumed)
@@ -169,6 +173,7 @@ CloudBackend::CloudBackend(Session session, bool allowLoopback, QObject *parent)
         if (m_resumed) {
             loadChatBadges();
             invalidateActiveView();
+            m_watches.pullReconnected();
         }
         m_resumed = true;
     });
@@ -185,6 +190,7 @@ void CloudBackend::addModule(std::unique_ptr<CloudModule> module)
     if (auto *api = module->api())
         domains().add(api);
     module->registerOperations(m_operations);
+    module->registerPull(m_pullRouter);
     m_operationOwners.add(*module);
     m_modules.push_back(std::move(module));
 }
@@ -250,6 +256,7 @@ void CloudBackend::resetAccountScopedState()
     m_messageViewerCounts.clear();
 
     m_pull.reset();
+    m_watches.reset();
     // MainWindow reopens history only when a view requests it for the new account.
     m_timeline.resetAccount();
     m_portalHttp.resetHistoryRetries();
