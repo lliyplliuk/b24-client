@@ -179,6 +179,59 @@ private slots:
         QVERIFY(!dialog.isVisible());
     }
 
+    void chromeAddsMaximizeHintToAPlainDialog()
+    {
+        QWidget workspace;
+        workspace.show();
+        QDialog dialog(&workspace);
+        dialog.setObjectName(QStringLiteral("chatPhotoViewer"));
+        dialog.setWindowTitle(QStringLiteral("Plain"));
+        new QVBoxLayout(&dialog);
+        dialog.resize(500, 300);
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        QVERIFY(dialog.windowFlags().testFlag(Qt::WindowMaximizeButtonHint));
+        QCOMPARE(dialog.windowType(), Qt::Dialog);
+        auto *bar = dialog.layout()->menuBar();
+        QVERIFY(bar);
+        auto *maximize = bar->findChild<QToolButton *>(QStringLiteral("dialogWindowMaximize"));
+        QVERIFY(maximize);
+        QTest::mouseClick(maximize, Qt::LeftButton);
+        QTRY_VERIFY(dialog.windowState().testFlag(Qt::WindowMaximized));
+        QTest::mouseClick(maximize, Qt::LeftButton);
+        QTRY_VERIFY(!dialog.windowState().testFlag(Qt::WindowMaximized));
+        QTest::mouseDClick(bar, Qt::LeftButton, Qt::NoModifier, QPoint(30, bar->height() / 2));
+        QTRY_VERIFY(dialog.windowState().testFlag(Qt::WindowMaximized));
+        QTest::mouseDClick(bar, Qt::LeftButton, Qt::NoModifier, QPoint(30, bar->height() / 2));
+        QTRY_VERIFY(!dialog.windowState().testFlag(Qt::WindowMaximized));
+    }
+
+    void photoViewerMaximizesAndRestores()
+    {
+        QWidget workspace;
+        workspace.show();
+        const QPointer<bx::ui::ChatPhotoDialog> viewer = new bx::ui::ChatPhotoDialog(&workspace, QStringLiteral("Фото.jpg"), {});
+        viewer->resize(660, 420);
+        viewer->show();
+        QVERIFY(QTest::qWaitForWindowExposed(viewer));
+
+        QVERIFY(viewer->windowFlags().testFlag(Qt::WindowMaximizeButtonHint));
+        QCOMPARE(viewer->maximumSize(), QSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX));
+        auto *bar = viewer->layout()->menuBar();
+        QVERIFY(bar);
+        auto *maximize = bar->findChild<QToolButton *>(QStringLiteral("dialogWindowMaximize"));
+        QVERIFY(maximize);
+        QTest::mouseClick(maximize, Qt::LeftButton);
+        QTRY_VERIFY(viewer->windowState().testFlag(Qt::WindowMaximized));
+        QTest::mouseClick(maximize, Qt::LeftButton);
+        QTRY_VERIFY(!viewer->windowState().testFlag(Qt::WindowMaximized));
+        QTest::mouseDClick(bar, Qt::LeftButton, Qt::NoModifier, QPoint(30, bar->height() / 2));
+        QTRY_VERIFY(viewer->windowState().testFlag(Qt::WindowMaximized));
+        QTest::mouseDClick(bar, Qt::LeftButton, Qt::NoModifier, QPoint(30, bar->height() / 2));
+        QTRY_VERIFY(!viewer->windowState().testFlag(Qt::WindowMaximized));
+        viewer->close();
+    }
+
     void framesThePhotoViewerFileName()
     {
         QWidget workspace;

@@ -264,6 +264,8 @@ public:
             if (auto *layout = dialog->layout(); layout && !layout->menuBar()) {
                 // On Wayland the platform decoration is outside the painted client frame.
                 dialog->setWindowFlag(Qt::FramelessWindowHint);
+                // The title bar shows a maximize button; the window manager needs the hint to honour it.
+                dialog->setWindowFlag(Qt::WindowMaximizeButtonHint);
                 layout->setMenuBar(new DialogTitleBar(*dialog));
             }
             return false;

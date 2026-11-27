@@ -24,7 +24,7 @@ namespace bx::ui {
 
 TaskCardDialog::TaskCardDialog(const Task &task, const QString &projectId, QWidget *parent, bool detailsLoaded)
     : QDialog(parent, Qt::Window | Qt::WindowTitleHint | Qt::WindowSystemMenuHint |
-                      Qt::WindowMaximizeButtonHint | Qt::WindowCloseButtonHint),
+                      Qt::WindowCloseButtonHint),
       m_task(task), m_projectId(projectId)
 {
     setProperty("workspaceDialog", true);
