@@ -5,6 +5,7 @@
 #include "cloud/notifications_module.h"
 #include "cloud/projects_module.h"
 #include "cloud/tasks_module.h"
+#include "cloud/calendar/cloud_calendar.h"
 #include "cloud/worktime/cloud_worktime.h"
 
 #include "signin/session_capture.h"
@@ -59,6 +60,7 @@ CloudBackend::CloudBackend(Session session, bool allowLoopback, QObject *parent)
     // Module resets are independent of their order: each module drops only its own state, and a
     // reply aborted by a module untracks itself before PortalHttp::reset() goes over the snapshot.
     addModule(std::make_unique<CloudWorktime>(static_cast<CloudModuleHost &>(*this)));
+    addModule(std::make_unique<CloudCalendar>(static_cast<CloudModuleHost &>(*this)));
     connect(&m_notices, &NotificationsService::notificationsLoaded, this, &Backend::notificationsLoaded);
     connect(&m_notices, &NotificationsService::notificationHistoryPageStateChanged, this, &Backend::notificationHistoryPageStateChanged);
     connect(&m_notices, &NotificationsService::notificationsFound, this, &Backend::notificationsFound);

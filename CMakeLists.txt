@@ -159,6 +159,8 @@ add_library(bxcloud STATIC
     src/cloud/cloud_portal_status.cpp
     src/cloud/worktime/cloud_worktime.h
     src/cloud/worktime/cloud_worktime.cpp
+    src/cloud/calendar/cloud_calendar.h
+    src/cloud/calendar/cloud_calendar.cpp
     src/cloud/cloud_module.h
     src/cloud/cloud_module_host.h
     src/cloud/chats_module.h

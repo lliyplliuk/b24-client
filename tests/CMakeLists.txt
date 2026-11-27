@@ -30,7 +30,7 @@ endforeach()
 add_library(cloud_fixture STATIC cloud_fixture.cpp cloud_fixture.h)
 target_link_libraries(cloud_fixture PUBLIC bxcloud bxwidgets Qt6::Test)
 
-foreach(feature IN ITEMS http chats notifications projects tasks pull account)
+foreach(feature IN ITEMS http chats notifications projects tasks pull account calendar)
     bx_add_test(tst_cloud_${feature})
     target_link_libraries(tst_cloud_${feature} PRIVATE cloud_fixture)
 endforeach()

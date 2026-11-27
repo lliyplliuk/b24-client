@@ -107,6 +107,8 @@ public:
     // address (and it is https, without userinfo or fragment); other addresses must be the portal's own. The handler runs once, when the reply finishes, unless the backend stopped or
     // the account changed meanwhile: a response of an old account is never delivered. Returns the reply
     // only as a handle to abort it (null when the request is refused); it is deleted after it finishes.
+    // A POST carries X-Bitrix-Csrf-Token; refused with invalid_csrf it is sent once more with the token the
+    // portal named, which the session also takes (PortalSession::refreshCsrf), as the ajax path does.
     struct RawOptions {
         QUrl referer;
         std::function<bool(const QUrl &)> publicAllowed;
@@ -182,6 +184,9 @@ private:
     QNetworkAccessManager &m_network;
     const OperationCatalog &m_catalog;
     struct InflightRequest;
+    // rawRequest with the credentials to use; replayed — the one repeat after invalid_csrf was made.
+    QNetworkReply *sendRaw(const QUrl &url, const QByteArray &form, qsizetype limit, const RawOptions &options,
+                           std::function<void(const RawResponse &)> handler, const Session &session, bool replayed);
     void send(QUrl url, QIODevice *body, const Headers &headers, const QString &operation,
               const QString &envelope, Handler onData, const QString &requestKey,
               const std::shared_ptr<Session> &candidate, bool includeResponseMeta,

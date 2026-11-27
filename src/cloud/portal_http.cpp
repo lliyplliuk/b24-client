@@ -150,7 +150,40 @@ QNetworkRequest PortalHttp::rawNetworkRequest(const QUrl &portal, const QUrl &ur
 QNetworkReply *PortalHttp::rawRequest(const QUrl &url, const QByteArray &form, qsizetype limit,
                                       const RawOptions &options, std::function<void(const RawResponse &)> handler)
 {
-    const auto &session = m_session.currentSession();
+    return sendRaw(url, form, limit, options, std::move(handler), m_session.currentSession(), false);
+}
+
+namespace {
+
+// The token of a raw POST lives in `sessid` of the form or of the address (timeman); a replay after
+// invalid_csrf carries the token the portal named in both places where the request had one.
+QByteArray withSessid(const QByteArray &form, const QByteArray &token)
+{
+    auto parts = form.split('&');
+    for (auto &part : parts) {
+        if (part.startsWith("sessid="))
+            part = "sessid=" + QUrl::toPercentEncoding(QString::fromLatin1(token));
+    }
+    return parts.join('&');
+}
+
+QUrl withSessid(QUrl url, const QByteArray &token)
+{
+    QUrlQuery query(url);
+    if (!query.hasQueryItem(QStringLiteral("sessid")))
+        return url;
+    query.removeAllQueryItems(QStringLiteral("sessid"));
+    query.addQueryItem(QStringLiteral("sessid"), QString::fromLatin1(token));
+    url.setQuery(query);
+    return url;
+}
+
+} // namespace
+
+QNetworkReply *PortalHttp::sendRaw(const QUrl &url, const QByteArray &form, qsizetype limit, const RawOptions &options,
+                                   std::function<void(const RawResponse &)> handler, const Session &session,
+                                   bool replayed)
+{
     if (!m_session.started() || m_session.authExpired() || !session.isValid() || atCapacity()
         || session.cookie.contains('\r') || session.cookie.contains('\n'))
         return nullptr;
@@ -166,6 +199,9 @@ QNetworkReply *PortalHttp::rawRequest(const QUrl &url, const QByteArray &form, q
         request.setRawHeader("BX-Ajax", "true");
         request.setRawHeader("Origin", session.origin.toEncoded(QUrl::RemovePath));
         request.setRawHeader("Referer", options.referer.toEncoded());
+        // The same token header the ajax requests carry (send()).
+        if (safeHeader(session.csrf))
+            request.setRawHeader("X-Bitrix-Csrf-Token", session.csrf);
     }
 
     auto *reply = form.isEmpty() ? m_network.get(request) : m_network.post(request, form);
@@ -180,7 +216,8 @@ QNetworkReply *PortalHttp::rawRequest(const QUrl &url, const QByteArray &form, q
             reply->abort();
     });
     connect(reply, &QNetworkReply::finished, this,
-            [this, reply, limit, scope = m_session.accountScopeRevision(), handler = std::move(handler)] {
+            [this, reply, url, form, limit, options, replayed, revision = m_session.sessionRevision(),
+             scope = m_session.accountScopeRevision(), handler = std::move(handler)] {
         untrack(reply);
         reply->deleteLater();
         m_session.scheduleRefresh();
@@ -191,8 +228,22 @@ QNetworkReply *PortalHttp::rawRequest(const QUrl &url, const QByteArray &form, q
         response.failed = reply->error() != QNetworkReply::NoError || reply->bytesAvailable() > limit;
         response.contentType = reply->rawHeader("Content-Type");
         response.contentDisposition = reply->rawHeader("Content-Disposition");
+        // A refusal with HTTP 403 is an error reply whose body still names the new token.
+        const auto body = reply->bytesAvailable() <= limit ? reply->readAll() : QByteArray();
         if (!response.failed)
-            response.body = reply->readAll();
+            response.body = body;
+        if (!form.isEmpty() && !replayed && revision == m_session.sessionRevision()) {
+            // invalid_csrf: the portal refused the token before doing anything. As on the ajax path the
+            // session takes the token it named (refreshCsrf), and this POST goes once more with it.
+            auto retry = signin::csrfRetrySession(m_session.currentSession(), *reply,
+                                                  QJsonDocument::fromJson(body).object());
+            if (retry.isValid()) {
+                m_session.refreshCsrf(retry, revision);
+                if (sendRaw(withSessid(url, retry.csrf), withSessid(form, retry.csrf), limit, options, handler,
+                            retry, true))
+                    return;
+            }
+        }
         handler(response);
     });
     return reply;

@@ -127,8 +127,9 @@ QDate CalendarEvent::lastDay() const
 bool CalendarEvent::operator==(const CalendarEvent &other) const
 {
     return id == other.id && parentId == other.parentId && sectionId == other.sectionId && name == other.name
-           && start == other.start && end == other.end && originalStart == other.originalStart && allDay == other.allDay && timeZone == other.timeZone
+           && start == other.start && end == other.end && originalStart == other.originalStart && recurrenceId == other.recurrenceId && allDay == other.allDay && timeZone == other.timeZone
            && endTimeZone == other.endTimeZone && recurrence == other.recurrence
+           && occurrenceIndex == other.occurrenceIndex
            && excludedDates == other.excludedDates && location == other.location && locationId == other.locationId
            && description == other.description && color == other.color && accessibility == other.accessibility
            && isMeeting == other.isMeeting && organizerId == other.organizerId && meeting == other.meeting

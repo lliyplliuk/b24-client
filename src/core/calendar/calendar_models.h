@@ -135,10 +135,16 @@ struct CalendarEvent {
     // RECURRENCE_ID: where this occurrence of a recurring series started before it was moved to
     // another time; invalid — it was never moved (start is the original). Keeps its identity stable.
     QDateTime originalStart;
+    // RECURRENCE_ID: the series whose occurrence this event replaces ("only this" edit of a series makes
+    // such an exception: its own ID, ORIGINAL_DATE_FROM in originalStart, the date in the series' EXDATE).
+    // Empty — not an exception.
+    QString recurrenceId;
     bool allDay = false;
     QString timeZone;    // TZ_FROM, IANA id
     QString endTimeZone; // TZ_TO, IANA id; empty — the same as timeZone
     RecurrenceRule recurrence;
+    // RINDEX: number of this occurrence in its series, 0 — the first; -1 — not known (not part of identity).
+    int occurrenceIndex = -1;
     QVector<QDate> excludedDates; // EXDATE: occurrences removed from the series
     QString location;    // free text or a meeting room name
     QString locationId;  // meeting room id ("calendar_<id>"); empty — free text location
