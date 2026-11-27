@@ -56,6 +56,7 @@ QString styleSheet()
         QPushButton:hover { background: @buttonHover@; }
         QPushButton:focus { border-color: @accent@; }
         QPushButton[role="iconButton"] { padding: 0; }
+        QPushButton[role="segment"]:checked { color: @accent@; background: @tabSelected@; border-color: @tabSelectedBorder@; }
         QPushButton#primary { color: @onAccent@; background: @accent@; border-color: @accent@; }
         QPushButton#primary:hover { background: @accentHover@; }
         QPushButton#primary:focus { border-color: @accentFocus@; }

@@ -10,5 +10,6 @@ inline constexpr QLatin1String chats{"chats"};
 inline constexpr QLatin1String projects{"projects"};
 inline constexpr QLatin1String notifications{"notifications"};
 inline constexpr QLatin1String worktime{"worktime"};
+inline constexpr QLatin1String calendar{"calendar"};
 
 } // namespace bx::area

@@ -1,0 +1,87 @@
+#pragma once
+
+#include "core/calendar/calendar_api.h"
+#include "ui/calendar/calendar_period.h"
+
+#include <QDateTime>
+#include <QWidget>
+
+#include <functional>
+
+class QButtonGroup;
+class QLabel;
+class QPushButton;
+class QStackedWidget;
+class QTimer;
+
+namespace bx::ui {
+
+class TimeGrid;
+
+// The calendar's day and week views: a toolbar (today, back, forward, day/week, period title) over
+// a TimeGrid. It reads the visible range from CalendarApi and keeps only the answer to its latest
+// request; a failed read shows the reason and «Повторить».
+class CalendarPanel final : public QWidget {
+    Q_OBJECT
+public:
+    using Clock = std::function<QDateTime()>;
+
+    CalendarPanel(CalendarApi *api, const CalendarCulture &culture, QWidget *parent = nullptr,
+                  Clock clock = {});
+
+    // Reads the visible range again; calendars too when withCalendars or not read yet.
+    void reload(bool withCalendars = false);
+    void resetAccount();
+    void setActive(bool active);
+    // Moves the current-time line to now and runs its minute timer only while the panel is the
+    // active section of a visible, not minimized window (Section::windowStateChanged).
+    void refreshClock();
+    bool clockRunning() const;
+
+    const CalendarPeriod &period() const { return m_period; }
+    void setPeriod(const CalendarPeriod &period);
+    bool hasError() const;
+    QString errorText() const;
+    const QVector<CalendarEvent> &events() const { return m_events; }
+    TimeGrid *grid() const { return m_grid; }
+
+signals:
+    void eventOpenRequested(const bx::CalendarEvent &event);
+    void eventCreateRequested(const QDateTime &start, bool allDay);
+
+private:
+    void buildUi();
+    void requestEvents();
+    void requestCalendars();
+    void onEventsLoaded(const QString &requestId, const CalendarRange &range, const QVector<CalendarEvent> &events);
+    void onCalendarsLoaded(const QString &requestId, const QVector<bx::CalendarSection> &calendars);
+    void onLoadFailed(const QString &requestId, const QString &detail);
+    void showPeriod();
+    void showItems();
+    void showError(const QString &detail);
+
+    CalendarApi *m_api;
+    CalendarCulture m_culture;
+    Clock m_clock;
+    CalendarPeriod m_period;
+    QString m_eventsRequest;
+    QString m_calendarsRequest;
+    QVector<CalendarEvent> m_events;
+    QVector<bx::CalendarSection> m_calendars;
+    bool m_calendarsRead = false;
+    bool m_eventsRead = false;
+    bool m_failed = false; // the last reload failed: the error page stays until the next one
+    bool m_active = false;
+    bool m_scrolled = false;
+
+    QLabel *m_title = nullptr;
+    QButtonGroup *m_modes = nullptr;
+    QStackedWidget *m_body = nullptr;
+    QLabel *m_empty = nullptr;
+    QLabel *m_error = nullptr;
+    QPushButton *m_retry = nullptr;
+    TimeGrid *m_grid = nullptr;
+    QTimer *m_minute = nullptr;
+};
+
+} // namespace bx::ui

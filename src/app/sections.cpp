@@ -1,5 +1,6 @@
 #include "app/sections.h"
 
+#include "ui/calendar/calendar_section.h"
 #include "ui/chat_section.h"
 #include "ui/notifications_section.h"
 #include "ui/projects_section.h"
@@ -13,6 +14,7 @@ void registerSections(ui::SectionRegistry &registry)
     ui::registerProjectsSection(registry);
     ui::registerNotificationsSection(registry);
     ui::registerWorktimeSection(registry);
+    ui::registerCalendarSection(registry);
 }
 
 } // namespace bx::app

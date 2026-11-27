@@ -14,6 +14,7 @@ const char *roleName(Role role)
     case Role::EmptyState: return "empty";
     case Role::Badge: return "badge";
     case Role::IconButton: return "iconButton";
+    case Role::Segment: return "segment";
     }
     return "";
 }

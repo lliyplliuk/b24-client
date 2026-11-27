@@ -126,7 +126,8 @@ private slots:
         for (const auto &descriptor : registry.descriptors())
             ids.append(descriptor.id);
         QCOMPARE(ids, (QStringList{QStringLiteral("chats"), QStringLiteral("projects"),
-                                   QStringLiteral("notifications"), QStringLiteral("worktime")}));
+                                   QStringLiteral("notifications"), QStringLiteral("worktime"),
+                                   QStringLiteral("calendar")}));
     }
 
     void registryKeepsOnlySectionsTheBackendOffers()

@@ -7,7 +7,8 @@ class QWidget;
 // kanban column, a feed, an empty state, a badge or an icon button gets the same look.
 namespace bx::theme {
 
-enum class Role { List, Card, KanbanColumn, Feed, EmptyState, Badge, IconButton };
+// Segment: one checkable button of a group of exclusive choices (day / week).
+enum class Role { List, Card, KanbanColumn, Feed, EmptyState, Badge, IconButton, Segment };
 
 // "alert" tint of a Badge (unread counters); other values are ignored by the style sheet.
 enum class Tone { Neutral, Alert };

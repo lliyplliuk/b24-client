@@ -1,0 +1,73 @@
+#pragma once
+
+#include "ui/universal/time_grid_state.h"
+
+#include <QWidget>
+
+class QScrollArea;
+
+namespace bx::ui {
+
+class TimeGridCanvas;
+class TimeGridHeader;
+
+// Day columns over an hour scale: day names, an all-day strip on top (multi-day spans included),
+// timed items in the hours below with overlaps side by side, and a line at the current time.
+// A click on an item asks to open it; a double click on an empty place asks to create one there.
+// Keyboard: Tab enters the grid, arrows move between items (left/right across days, up/down in the
+// day, the all-day strip on top), Enter or Space opens; each item is an accessible child.
+// Shared: the calendar's day and week views; the booking board is the next user.
+class TimeGrid final : public QWidget {
+    Q_OBJECT
+public:
+    explicit TimeGrid(QWidget *parent = nullptr);
+
+    void setDays(const QVector<QDate> &days, const QTimeZone &zone = {});
+    void setItems(const QVector<TimeGridItem> &items);
+    void setNow(const QDateTime &now);
+    void setTimeFormat(const QString &format);
+    void setNames(const QLocale &names);
+    void scrollToTime(const QTime &time);
+
+    const timegrid::State &state() const { return m_state; }
+    // Where an item is drawn, in this widget's coordinates; its first piece; empty when not shown.
+    QRect itemRect(const QString &key) const;
+    // A point of the hour grid at time of day on days()[day], in this widget's coordinates.
+    QPoint pointAt(int day, const QTime &time) const;
+    // A point of the all-day strip on days()[day] below every lane.
+    QPoint allDayPointAt(int day) const;
+
+    // The item the keyboard is on; empty — none.
+    QString currentKey() const;
+    // Items in keyboard order (each once), as indexes into state().items: the accessible children.
+    QVector<int> accessibleItems() const;
+    // «четверг, 26 ноября, 10:00 – 11:00, …»: the item's date, time and description, for screen readers.
+    QString describe(int item) const;
+    QRect itemRectOf(int item) const;
+
+signals:
+    void itemActivated(const QString &key);
+    // allDay: start.date() is the day; otherwise start is the clicked half hour.
+    void createRequested(const QDateTime &start, bool allDay);
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
+    void focusInEvent(QFocusEvent *event) override;
+    void focusOutEvent(QFocusEvent *event) override;
+
+private:
+    void relayout();
+    void applyScroll();
+    void alignHeader();
+    void setCurrent(int stop);
+    void repaintParts();
+
+    timegrid::State m_state;
+    TimeGridHeader *m_header;
+    QScrollArea *m_scroll;
+    TimeGridCanvas *m_canvas;
+    int m_scrollTarget = -1; // pixel row to bring to the top once the grid has its size
+};
+
+} // namespace bx::ui

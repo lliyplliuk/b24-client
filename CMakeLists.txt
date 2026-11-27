@@ -255,6 +255,32 @@ add_library(bxwidgets STATIC
     src/ui/projects_section.cpp
     src/ui/notifications_section.cpp
     src/ui/worktime_section.cpp
+    src/ui/universal/time_grid_item.h
+    src/ui/universal/time_grid_layout.h
+    src/ui/universal/time_grid_layout.cpp
+    src/ui/calendar/calendar_culture.h
+    src/ui/calendar/calendar_culture.cpp
+    src/ui/calendar/calendar_period.h
+    src/ui/calendar/calendar_period.cpp
+    src/ui/calendar/calendar_grid_items.h
+    src/ui/calendar/calendar_grid_items.cpp
+    src/ui/calendar/calendar_panel.h
+    src/ui/calendar/calendar_panel.cpp
+    src/ui/calendar/calendar_section.h
+    src/ui/calendar/calendar_section.cpp
+    src/ui/universal/time_grid_state.h
+    src/ui/universal/time_grid_block_painter.h
+    src/ui/universal/time_grid_block_painter.cpp
+    src/ui/universal/time_grid_canvas.h
+    src/ui/universal/time_grid_canvas.cpp
+    src/ui/universal/time_grid_header.h
+    src/ui/universal/time_grid_header.cpp
+    src/ui/universal/time_grid.h
+    src/ui/universal/time_grid_accessible.h
+    src/ui/universal/time_grid_accessible.cpp
+    src/ui/universal/time_grid_item_accessible.h
+    src/ui/universal/time_grid_item_accessible.cpp
+    src/ui/universal/time_grid.cpp
     src/ui/stage_manager_dialog.cpp
     src/ui/task_card_actions.cpp
     src/ui/task_card_dialog.cpp
