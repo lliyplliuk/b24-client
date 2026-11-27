@@ -49,6 +49,8 @@ private slots:
     void refusingUnsafeDownloadTargetsLeavesLinkDestinationUntouched();
     void marksOnlyDismissedPersonalChatsAndUsesOneHydration();
     void immediatelyUpdatesLiveRecentAndProtectsItFromOldSnapshots();
+    void dropsLivePreviewWhenTheLastMessageIsDeletedOrEdited_data();
+    void dropsLivePreviewWhenTheLastMessageIsDeletedOrEdited();
     void loadsAuthoritativeUnreadCountsForBothChatSections();
     void totalsUnreadChatsOutsideRecentAndTracksPush();
     void deduplicatesRecentFallbackAndKeepsPushNewerThanTheSnapshot();
@@ -1420,6 +1422,57 @@ void TestCloudChats::immediatelyUpdatesLiveRecentAndProtectsItFromOldSnapshots()
     push(QStringLiteral("own-message"), 91, 904, 8, 11, false);
     QVERIFY(fixture.waitForPullDelivery());
     QCOMPARE(ordinary.size(), 6);
+}
+
+void TestCloudChats::dropsLivePreviewWhenTheLastMessageIsDeletedOrEdited_data()
+{
+    QTest::addColumn<QString>("command");
+    QTest::addColumn<bool>("v2");
+    QTest::newRow("messageDeleteV2") << QStringLiteral("messageDeleteV2") << true;
+    QTest::newRow("messageDelete") << QStringLiteral("messageDelete") << false;
+    QTest::newRow("messageDeleteComplete") << QStringLiteral("messageDeleteComplete") << false;
+    QTest::newRow("messageUpdate") << QStringLiteral("messageUpdate") << false;
+}
+
+void TestCloudChats::dropsLivePreviewWhenTheLastMessageIsDeletedOrEdited()
+{
+    QFETCH(QString, command);
+    QFETCH(bool, v2);
+    CloudFixture fixture;
+    fixture.liveRecentFixture = true;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy ordinary(&backend, &Backend::recentChatsLoaded);
+    QSignalSpy online(&backend, &Backend::connectionChanged);
+    backend.setForeground(true);
+    backend.setActiveSection(0);
+    backend.start();
+    backend.requestRecentChats();
+    QTRY_COMPARE(online.size(), 1);
+    QTRY_VERIFY(ordinary.size() >= 1);
+    const auto previewOf = [&ordinary]() {
+        for (const auto &chat : ordinary.last().first().value<QVector<Chat>>())
+            if (chat.id == QStringLiteral("chat91"))
+                return chat.lastMessage;
+        return QStringLiteral("<missing>");
+    };
+    fixture.pushIm(QStringLiteral("last-91"), QStringLiteral("messageChat"),
+        {{"dialogId", "chat91"}, {"chatId", 91}, {"counter", 1},
+         {"userInChat", QJsonObject{{"91", QJsonArray{11, 22}}}},
+         {"chat", QJsonObject{{"91", QJsonObject{{"id", 91}, {"type", "chat"}, {"name", "Чат"}}}}},
+         {"recentConfig", QJsonObject{{"sections", QJsonArray{"default"}}}},
+         {"message", QJsonObject{{"id", 901}, {"chatId", 91}, {"senderId", 22}, {"text", "Удаляемое"}}}});
+    QTRY_COMPARE(previewOf(), QStringLiteral("Удаляемое"));
+    const auto base = ordinary.size();
+    const auto requests = fixture.requestsFor(QStringLiteral("im.v2.Recent.load")).size();
+    if (v2)
+        fixture.pushIm(QStringLiteral("del-91"), command,
+            {{"dialogId", "chat91"}, {"chatId", 91}, {"messages", QJsonArray{QJsonObject{{"id", 901}, {"chatId", 91}}}}});
+    else
+        fixture.pushIm(QStringLiteral("del-91"), command, {{"dialogId", "chat91"}, {"chatId", 91}, {"id", 901}});
+    QTRY_VERIFY_WITH_TIMEOUT(fixture.requestsFor(QStringLiteral("im.v2.Recent.load")).size() > requests, 3000);
+    QTRY_VERIFY_WITH_TIMEOUT(ordinary.size() > base, 3000);
+    QVERIFY(previewOf() != QStringLiteral("Удаляемое"));
 }
 
 void TestCloudChats::marksOnlyDismissedPersonalChatsAndUsesOneHydration()

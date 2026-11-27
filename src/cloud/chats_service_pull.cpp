@@ -139,16 +139,36 @@ void ChatsService::handleReactionPull(const QString &dialog, const QJsonObject &
     m_activity.scheduleRefresh();
 }
 
+// A live preview remembered from an incoming message would otherwise outlive the
+// deleted or edited message and win over the refreshed recent list.
+void ChatsService::dropStaleRecentPreview(const QString &dialog, const QStringList &messages, bool historyCleared)
+{
+    const auto live = m_timeline.overlays().constFind(dialog);
+    if (live == m_timeline.overlays().cend())
+        return;
+    const auto affects = [&](qint64 id) { return id > 0 && messages.contains(QString::number(id)); };
+    if (!historyCleared && !affects(live->messageId) && !affects(live->historyPreview.messageId))
+        return;
+    auto &overlay = m_timeline.recentOverlay(dialog);
+    overlay.preview = {};
+    overlay.historyPreview = {};
+    m_timeline.invalidateRecent();
+    m_activity.scheduleRefresh();
+}
+
 void ChatsService::handleHistoryRemovalPull(const QString &command, const QString &dialog, const QString &chatId, const QJsonObject &params)
 {
     const auto mappedChat = m_badges.badgeChatId(dialog);
     if (!dialog.isEmpty() && (chatId.isEmpty() || mappedChat == 0 || mappedChat == chatId.toLongLong())) {
         QStringList deleted;
+        QStringList touched;
+        bool historyCleared = false;
         if (command == QLatin1String("messageUpdate") || command == QLatin1String("messageDelete")
             || command == QLatin1String("messageDeleteComplete")) {
             const auto message = numericId(field(params, {"id"}));
             if (!message.isEmpty()) {
                 m_timeline.forgetReplyPreview(dialog, message);
+                touched.append(message);
                 if (command != QLatin1String("messageUpdate"))
                     deleted.append(message);
             }
@@ -162,6 +182,7 @@ void ChatsService::handleHistoryRemovalPull(const QString &command, const QStrin
                     || (!rowChat.isEmpty() && mappedChat > 0 && rowChat.toLongLong() != mappedChat))
                     continue;
                 m_timeline.forgetReplyPreview(dialog, message);
+                touched.append(message);
                 if (!deleted.contains(message))
                     deleted.append(message);
                 if (deleted.size() >= tunables::kPageSizeMessages)
@@ -171,6 +192,7 @@ void ChatsService::handleHistoryRemovalPull(const QString &command, const QStrin
             bool validBoundary = false;
             const auto through = field(params, {"lastId"}).toLongLong(&validBoundary);
             if (!params.contains(QStringLiteral("lastId")) || (validBoundary && through >= 0)) {
+                historyCleared = true;
                 if (through == 0)
                     ++m_timeline.dialogMessageState(dialog).historyGeneration;
                 emit chatHistoryRemoved(dialog, {}, through);
@@ -182,6 +204,7 @@ void ChatsService::handleHistoryRemovalPull(const QString &command, const QStrin
         }
         if (!deleted.isEmpty())
             emit chatHistoryRemoved(dialog, deleted);
+        dropStaleRecentPreview(dialog, touched, historyCleared);
     }
 }
 

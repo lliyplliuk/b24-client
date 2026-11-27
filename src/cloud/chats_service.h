@@ -163,6 +163,7 @@ private:
     void handleOpponentReadPull(const QString &dialog, const QJsonObject &params);
     void handleTypingPull(const QString &dialog, const QJsonObject &params);
     void handleReactionPull(const QString &dialog, const QJsonObject &params);
+    void dropStaleRecentPreview(const QString &dialog, const QStringList &messages, bool historyCleared);
     void handleHistoryRemovalPull(const QString &command, const QString &dialog, const QString &chatId, const QJsonObject &params);
     void handleMutePull(const QString &dialog, const QJsonObject &params);
     void acceptPinnedSnapshot(const QString &dialog, const QJsonObject &payload);
