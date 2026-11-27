@@ -75,6 +75,7 @@ public:
         Q_UNUSED(recovering) Q_UNUSED(wasRecovering)
     }
     virtual void windowStateChanged() {}             // shown, hidden, minimized or restored
+    virtual void avatarsLoaded() {}                  // a photo arrived in the shell's cache (SectionHost::avatarPhoto)
 
 signals:
     void railStateChanged();

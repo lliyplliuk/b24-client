@@ -172,6 +172,35 @@ private slots:
         QCOMPARE(ids(pages.at(1).at(3).value<QVector<Record>>()), (QStringList{"3", "1"}));
     }
 
+    void searchFindsPeopleOfATitleFieldByName()
+    {
+        // An employee list: the title field holds the person, not a text.
+        StaticSchema people({QStringLiteral("demo"), QStringLiteral("people"), {}});
+        people.add(QStringLiteral("person"), QStringLiteral("Сотрудник"), FieldType::User);
+        people.add(QStringLiteral("owner"), QStringLiteral("Руководитель"), FieldType::User);
+        people.setTitleField(QStringLiteral("person"));
+        const EntitySchema schema = people.schema();
+        const auto person = [&schema](const QString &id, const QString &name, const QString &owner) {
+            Record record;
+            record.id = id;
+            record.set(*schema.field(QStringLiteral("person")),
+                       FieldValue::reference(FieldType::User, FieldReference{id, name}));
+            record.set(*schema.field(QStringLiteral("owner")),
+                       FieldValue::reference(FieldType::User, FieldReference{QStringLiteral("9"), owner}));
+            return record;
+        };
+        MemoryRecordSource source(schema, 0);
+        source.seed({person(QStringLiteral("1"), QStringLiteral("Анна Петрова"), QStringLiteral("Сидоров")),
+                     person(QStringLiteral("2"), QStringLiteral("Иван Сидоров"), QStringLiteral("Петрова"))});
+        QSignalSpy pages(&source, &RecordSource::pageLoaded);
+        RecordQuery query;
+        query.search = QStringLiteral("петрова");
+        source.requestPage(query, QString());
+        QVERIFY(pages.wait());
+        // Only the title field is searched by reference titles: the owner's name does not match.
+        QCOMPARE(ids(pages.first().at(3).value<QVector<Record>>()), QStringList{QStringLiteral("1")});
+    }
+
     void sortByUnorderableOrUnsortableFieldIsRefused()
     {
         Fixture f;

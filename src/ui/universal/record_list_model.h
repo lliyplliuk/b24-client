@@ -38,6 +38,9 @@ public:
     void reset();
 
     void setSearch(const QString &text);
+    // Filters of the query (RecordQuery::filters), in the source's terms; the same filters again
+    // ask nothing. Reset by reset() like the search.
+    void setFilters(const QVector<FieldFilter> &filters);
     // Sorts by the field of a sortable column; other fields are ignored. Empty code: source order.
     void sortByField(const QString &code, bool descending);
     const RecordQuery &query() const { return m_query; }
@@ -56,6 +59,9 @@ public:
     State state() const { return m_state; }
     bool loadingMore() const { return m_moreRequest != 0; }
     bool hasMore() const { return !m_nextCursor.isEmpty(); }
+    // The last page brought no new rows but the source has more (a source that filters pages itself):
+    // scrolling cannot ask for the next one, so the view offers «Загрузить ещё» — one request a click.
+    bool stalled() const { return m_stalled && hasMore(); }
     QString errorText() const { return m_error; }
 
     int rowOfRecord(const QString &id) const { return m_rowById.value(id, -1); }
@@ -99,6 +105,7 @@ private:
     quint64 m_firstRequest = 0;
     quint64 m_moreRequest = 0;
     bool m_moreFailed = false;
+    bool m_stalled = false;
     State m_state = State::Idle;
     QString m_error;
 };

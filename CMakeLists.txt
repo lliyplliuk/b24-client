@@ -42,6 +42,14 @@ add_library(bxcore STATIC
     src/core/calendar/calendar_refusal.cpp
     src/core/calendar/calendar_busy.h
     src/core/calendar/calendar_busy.cpp
+    src/core/employees/employee_schema.h
+    src/core/employees/employee_schema.cpp
+    src/core/employees/employee_filter.h
+    src/core/employees/employee_filter.cpp
+    src/core/employees/employees_api.h
+    src/core/employees/employees_api.cpp
+    src/core/employees/demo_employees.h
+    src/core/employees/demo_employees.cpp
     src/core/backend.h
     src/core/session.h
     src/signin/session_capture.h
@@ -174,6 +182,14 @@ add_library(bxcloud STATIC
     src/cloud/worktime/cloud_worktime.cpp
     src/cloud/calendar/cloud_calendar.h
     src/cloud/calendar/cloud_calendar.cpp
+    src/cloud/employees/employee_decoder.h
+    src/cloud/employees/employee_decoder.cpp
+    src/cloud/employees/employee_request.h
+    src/cloud/employees/employee_request.cpp
+    src/cloud/employees/cloud_employee_source.h
+    src/cloud/employees/cloud_employee_source.cpp
+    src/cloud/employees/cloud_employees.h
+    src/cloud/employees/cloud_employees.cpp
     src/cloud/cloud_module.h
     src/cloud/cloud_module_host.h
     src/cloud/cloud_portal_culture.h
@@ -293,6 +309,10 @@ add_library(bxwidgets STATIC
     src/ui/calendar/calendar_sidebar.cpp
     src/ui/calendar/calendar_section.h
     src/ui/calendar/calendar_section.cpp
+    src/ui/employees/employee_filter_bar.h
+    src/ui/employees/employee_filter_bar.cpp
+    src/ui/employees/employees_section.h
+    src/ui/employees/employees_section.cpp
     src/ui/universal/time_grid_state.h
     src/ui/universal/time_grid_block_painter.h
     src/ui/universal/time_grid_block_painter.cpp

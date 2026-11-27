@@ -503,6 +503,85 @@ private slots:
         QCOMPARE(source.pages.last().query, model.query());
     }
 
+    void filtersBecomeTheQuery()
+    {
+        const EntitySchema schema = demoRecordSchema();
+        ScriptedSource source(schema);
+        RecordListView view(&source);
+        RecordListModel &model = *view.model();
+        model.load();
+        source.answerSchema();
+        source.answerPage(0, {titled(schema, QStringLiteral("1"), QStringLiteral("Один"))});
+
+        const QVector<FieldFilter> filters{
+            {QStringLiteral("owner"), FieldValue::reference(FieldType::User, QStringLiteral("10"))}};
+        model.setFilters(filters);
+        QCOMPARE(source.pages.size(), 2);
+        QCOMPARE(source.pages.last().query.filters, filters);
+        QVERIFY(source.pages.last().cursor.isEmpty());
+        model.setFilters(filters); // the same filters ask nothing
+        QCOMPARE(source.pages.size(), 2);
+
+        // Nothing under the filters is «nothing found», not an empty list.
+        source.answerPage(1, {});
+        QCOMPARE(model.state(), State::Empty);
+        QCOMPARE(view.stateLabel()->text(), QStringLiteral("Ничего не найдено"));
+
+        model.setFilters({});
+        QCOMPARE(source.pages.size(), 3);
+        QVERIFY(source.pages.last().query.filters.isEmpty());
+
+        // An account switch forgets the filters with the rest of the query.
+        model.setFilters(filters);
+        model.reset();
+        QVERIFY(model.query().filters.isEmpty());
+    }
+
+    void emptyFilteredPageOffersOneMorePageAClick()
+    {
+        const EntitySchema schema = demoRecordSchema();
+        ScriptedSource source(schema);
+        RecordListView view(&source);
+        RecordListModel &model = *view.model();
+        model.load();
+        source.answerSchema();
+
+        // A source that filters pages itself: nothing on this page, but the list goes on.
+        source.answerPage(0, {}, QStringLiteral("c50"));
+        QCOMPARE(model.state(), State::Ready);
+        QVERIFY(model.hasMore());
+        QVERIFY(model.stalled());
+        QVERIFY(!view.moreButton()->isHidden());
+        QCOMPARE(view.stateLabel()->text(), QStringLiteral("Пока ничего не найдено"));
+        QCOMPARE(source.pages.size(), 1); // nothing is read on by itself
+
+        view.moreButton()->click();
+        QCOMPARE(source.pages.size(), 2);
+        QCOMPARE(source.pages.last().cursor, QStringLiteral("c50"));
+        QVERIFY(view.moreButton()->isHidden()); // while the page is on its way
+        view.moreButton()->click();
+        QCOMPARE(source.pages.size(), 2);
+
+        source.answerPage(1, {}, QStringLiteral("c100")); // again nothing new
+        QVERIFY(model.stalled());
+        QVERIFY(!view.moreButton()->isHidden());
+        view.moreButton()->click();
+        QCOMPARE(source.pages.size(), 3);
+        QCOMPARE(source.pages.last().cursor, QStringLiteral("c100"));
+
+        source.answerPage(2, {titled(schema, QStringLiteral("5"), QStringLiteral("Пять"))}, QStringLiteral("c150"));
+        QCOMPARE(ids(model), QStringList{QStringLiteral("5")});
+        QVERIFY(!model.stalled()); // rows came: scrolling asks for the next page as usual
+        QVERIFY(view.moreButton()->isHidden());
+
+        // The last page: an empty list is the end, not «nothing yet».
+        model.setSearch(QStringLiteral("нет такого"));
+        source.answerPage(3, {});
+        QCOMPARE(model.state(), State::Empty);
+        QVERIFY(!model.stalled());
+        QVERIFY(view.moreButton()->isHidden());
+    }
+
     void viewHeaderAndSearchLineAskTheSource()
     {
         const EntitySchema schema = demoRecordSchema();

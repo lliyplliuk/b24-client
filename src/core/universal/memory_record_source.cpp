@@ -79,6 +79,14 @@ bool MemoryRecordSource::matches(const Record &record, const RecordQuery &query)
     }
     if (query.search.isEmpty())
         return true;
+    // A title field that holds people or another reference (an employee list) is searched by the
+    // titles of its references, as a portal searches people by name.
+    if (const FieldDescriptor *title = m_schema.field(m_schema.titleField)) {
+        const FieldValue value = record.value(title->code);
+        for (int index = 0; index < value.count(); ++index)
+            if (value.toReference(index).title.contains(query.search, Qt::CaseInsensitive))
+                return true;
+    }
     for (const FieldDescriptor &field : m_schema.fields) {
         if (field.type != FieldType::String && field.type != FieldType::Text)
             continue;

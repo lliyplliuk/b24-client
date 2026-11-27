@@ -4,6 +4,7 @@
 #include "core/stage_color.h"
 #include "core/tunables.h"
 #include "core/calendar/demo_calendar.h"
+#include "core/employees/demo_employees.h"
 #include "core/worktime/demo_worktime.h"
 
 #include <QFileInfo>
@@ -114,6 +115,7 @@ DemoBackend::DemoBackend(QObject *parent) : Backend(parent)
 {
     domains().add(new DemoWorktime(this));
     domains().add(new DemoCalendar(QDate::currentDate(), demoPeople(), this));
+    domains().add(new DemoEmployees(demoPeople(), this));
     m_projects = {{QStringLiteral("p-1"), QStringLiteral("Внедрение CRM"), QStringLiteral("Клиенты")},
                   {QStringLiteral("p-2"), QStringLiteral("Портал поддержки"), QStringLiteral("Внутренние")}};
     m_boards.insert(m_projects.first().id, demoBoard());

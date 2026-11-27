@@ -35,6 +35,8 @@ public:
     QToolButton *columnsButton() const { return m_columns; }
     QLabel *stateLabel() const { return m_state; }
     QPushButton *retryButton() const { return m_retry; }
+    // Shown when a page brought nothing new but more exist (RecordListModel::stalled): one page a click.
+    QPushButton *moreButton() const { return m_more; }
 
     void setCulture(const FieldCellCulture &culture);
     void setAvatarSource(RequisiteAvatarSource source);
@@ -70,6 +72,7 @@ private:
     QTableView *m_table;
     QLabel *m_state;
     QPushButton *m_retry;
+    QPushButton *m_more;
     QString m_accountScope;
     bool m_syncingSort = false;
 };

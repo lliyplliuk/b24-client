@@ -42,7 +42,8 @@ QString keyPart(const QString &text)
 RecordListView::RecordListView(RecordSource *source, QWidget *parent)
     : QWidget(parent), m_model(new RecordListModel(source, this)), m_painter(new FieldCellPainter(this)),
       m_search(new QLineEdit(this)), m_columns(new QToolButton(this)), m_menu(new QMenu(this)),
-      m_table(new QTableView(this)), m_state(new QLabel(this)), m_retry(new QPushButton(QStringLiteral("Повторить"), this))
+      m_table(new QTableView(this)), m_state(new QLabel(this)), m_retry(new QPushButton(QStringLiteral("Повторить"), this)),
+      m_more(new QPushButton(QStringLiteral("Загрузить ещё"), this))
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -92,6 +93,8 @@ RecordListView::RecordListView(RecordSource *source, QWidget *parent)
     status->addWidget(m_state, 1);
     m_retry->setAccessibleName(QStringLiteral("Повторить загрузку"));
     status->addWidget(m_retry);
+    m_more->setAccessibleName(QStringLiteral("Загрузить ещё записи"));
+    status->addWidget(m_more);
     layout->addLayout(status);
 
     auto *find = new QAction(this);
@@ -114,6 +117,7 @@ RecordListView::RecordListView(RecordSource *source, QWidget *parent)
             m_model->setSearch(QString());
     });
     connect(m_retry, &QPushButton::clicked, m_model, &RecordListModel::retry);
+    connect(m_more, &QPushButton::clicked, m_model, [this] { m_model->fetchMore(QModelIndex()); });
     connect(m_table, &QTableView::activated, this, [this](const QModelIndex &index) {
         if (const QString id = index.data(RecordListModel::RecordIdRole).toString(); !id.isEmpty())
             emit recordActivated(id);
@@ -271,10 +275,13 @@ void RecordListView::presentState()
         if (m_model->loadingMore()) {
             text = QStringLiteral("Загрузка…");
             loading = true;
+        } else if (!rows && m_model->stalled()) {
+            text = QStringLiteral("Пока ничего не найдено");
         }
         break;
     case State::Empty:
-        text = m_model->query().search.isEmpty() ? QStringLiteral("Записей нет") : QStringLiteral("Ничего не найдено");
+        text = m_model->query().search.isEmpty() && m_model->query().filters.isEmpty() ? QStringLiteral("Записей нет")
+                                                                                       : QStringLiteral("Ничего не найдено");
         break;
     case State::Failed: text = m_model->errorText(); break;
     }
@@ -284,6 +291,7 @@ void RecordListView::presentState()
     m_state->setVisible(!text.isEmpty());
     setLoadingIndicator(m_state, loading);
     m_retry->setVisible(state == State::Failed);
+    m_more->setVisible(state == State::Ready && m_model->stalled() && !m_model->loadingMore());
     syncSortIndicator();
 }
 

@@ -46,6 +46,9 @@ void MainWindow::onAvatarLoaded(const QUrl &url, const QByteArray &bytes)
     if (m_tasks)
         m_tasks->refreshAvatars();
     updateAvatarRows();
+    for (auto *section : std::as_const(m_sectionViews))
+        if (section)
+            section->avatarsLoaded();
     scheduleAvatars();
 }
 

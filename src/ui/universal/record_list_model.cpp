@@ -88,6 +88,7 @@ void RecordListModel::reset()
         m_source->reset(); // every outstanding answer is dropped by the source itself
     m_schemaRequest = m_firstRequest = m_moreRequest = 0;
     m_moreFailed = false;
+    m_stalled = false;
     beginResetModel();
     m_schema = EntitySchema();
     m_hasSchema = false;
@@ -117,6 +118,14 @@ void RecordListModel::setSearch(const QString &text)
     if (search == m_query.search)
         return;
     m_query.search = search;
+    requestFirstPage();
+}
+
+void RecordListModel::setFilters(const QVector<FieldFilter> &filters)
+{
+    if (filters == m_query.filters)
+        return;
+    m_query.filters = filters;
     requestFirstPage();
 }
 
@@ -177,8 +186,10 @@ void RecordListModel::pageLoaded(quint64 request, const QVector<Record> &rows, c
             m_rows.append(record);
         }
         m_nextCursor = nextCursor;
+        m_stalled = m_rows.isEmpty();
         endResetModel();
-        setState(m_rows.isEmpty() ? State::Empty : State::Ready);
+        // An empty page with a cursor is not the end of the list: the next page may hold records.
+        setState(m_rows.isEmpty() && m_nextCursor.isEmpty() ? State::Empty : State::Ready);
         return;
     }
     if (request != m_moreRequest)
@@ -208,7 +219,8 @@ void RecordListModel::pageLoaded(quint64 request, const QVector<Record> &rows, c
         }
         endInsertRows();
     }
-    setState(m_rows.isEmpty() ? State::Empty : State::Ready);
+    m_stalled = fresh.isEmpty();
+    setState(m_rows.isEmpty() && m_nextCursor.isEmpty() ? State::Empty : State::Ready);
 }
 
 void RecordListModel::requestFailed(const RecordSourceError &error)

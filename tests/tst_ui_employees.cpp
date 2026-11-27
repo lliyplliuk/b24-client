@@ -1,0 +1,320 @@
+#include "pilot_fixture.h"
+#include "workspace_sections.h"
+
+#include "core/employees/demo_employees.h"
+#include "core/employees/employee_filter.h"
+#include "core/employees/employee_schema.h"
+#include "ui/employees/employee_filter_bar.h"
+#include "ui/employees/employees_section.h"
+#include "ui/navigator.h"
+#include "ui/section_host.h"
+#include "ui/universal/record_list_model.h"
+#include "ui/universal/record_list_view.h"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QLineEdit>
+#include <QHash>
+#include <QListWidget>
+#include <QPixmap>
+#include <QUrl>
+#include <QSignalSpy>
+#include <QTest>
+
+#include <utility>
+
+using namespace bx;
+using namespace bx::test;
+
+namespace {
+
+// A record source the test answers by hand; every page request is kept with its query.
+class RecordingSource final : public RecordSource {
+public:
+    struct Page {
+        quint64 request;
+        RecordQuery query;
+        QString cursor;
+    };
+
+    explicit RecordingSource(EntitySchema schema) : m_schema(std::move(schema)) {}
+
+    quint64 requestSchema() override
+    {
+        schemaRequests.append(beginRequest());
+        return schemaRequests.last();
+    }
+    quint64 requestPage(const RecordQuery &query, const QString &cursor) override
+    {
+        pages.append({beginRequest(), query, cursor});
+        return pages.last().request;
+    }
+    quint64 requestRecord(const QString &) override { return beginRequest(); }
+    quint64 save(const QString &, const RecordPatch &) override { return beginRequest(); }
+    quint64 remove(const QString &) override { return beginRequest(); }
+
+    void answerSchema()
+    {
+        const quint64 request = schemaRequests.last();
+        if (settle(request))
+            emit schemaLoaded(request, m_schema);
+    }
+    void answerPage(const QVector<Record> &rows)
+    {
+        const Page page = pages.last();
+        if (settle(page.request))
+            emit pageLoaded(page.request, page.query, page.cursor, rows, QString());
+    }
+
+    QVector<quint64> schemaRequests;
+    QVector<Page> pages;
+
+private:
+    EntitySchema m_schema;
+};
+
+class StubEmployees final : public EmployeesApi {
+    Q_OBJECT
+public:
+    explicit StubEmployees(EntitySchema schema) : source(std::move(schema)) {}
+    RecordSource *records() override { return &source; }
+
+    RecordingSource source;
+};
+
+EntitySchema schemaWithDepartments()
+{
+    EntitySchema schema = employeeSchema();
+    setEmployeeDepartments(schema, {{QStringLiteral("1"), QStringLiteral("Компания")},
+                                    {QStringLiteral("7"), QStringLiteral("Отдел продаж")}});
+    return schema;
+}
+
+Record employee(const EntitySchema &schema, const QString &id, const QString &name)
+{
+    Record record;
+    record.id = id;
+    record.set(*schema.field(employee_field::name), FieldValue::reference(FieldType::User, FieldReference{id, name}));
+    return record;
+}
+
+// The shell side: a Navigator that records the person targets.
+class PeopleHost final : public ui::SectionHost {
+public:
+    PeopleHost() : m_navigator([](const QString &) -> ui::Section * { return nullptr; }, {})
+    {
+        m_navigator.addHandler(QStringLiteral("people"), QStringLiteral("person"),
+                               [this](const NavTarget &target, const ui::Navigator::Context &) {
+                                   opened.append(target.entityId);
+                                   return true;
+                               });
+    }
+    bool portalOnline() const override { return true; }
+    bool sessionValid() const override { return true; }
+    const ui::Navigator *navigator() const override { return &m_navigator; }
+    const QPixmap *avatarPhoto(const QUrl &url) const override
+    {
+        const auto found = photos.constFind(url);
+        return found == photos.constEnd() ? nullptr : &found.value();
+    }
+    void requestAvatarPhoto(const QUrl &url) override { asked.append(url); }
+
+    QStringList opened;
+    QHash<QUrl, QPixmap> photos;
+    QList<QUrl> asked;
+
+private:
+    ui::Navigator m_navigator;
+};
+
+} // namespace
+
+class UiEmployeesTest final : public PilotFixture {
+    Q_OBJECT
+
+private slots:
+    void sectionFollowsTheCalendarOnTheRail()
+    {
+        const auto &registry = workspaceSections();
+        const int employees = registry.indexOf(QStringLiteral("employees"));
+        QVERIFY(employees >= 0);
+        QCOMPARE(employees, registry.indexOf(QStringLiteral("calendar")) + 1);
+        const ui::SectionDescriptor &descriptor = registry.descriptors().at(employees);
+        QCOMPARE(descriptor.title, QStringLiteral("Сотрудники"));
+        QCOMPARE(int(descriptor.icon), int(ui::Glyph::Person));
+    }
+
+    void sectionOnlyWithTheDomain()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        QVERIFY(!backend->domains().get<EmployeesApi>());
+        QCOMPARE(workspaceSections().availableFor(*backend).indexOf(QStringLiteral("employees")), -1);
+
+        StubEmployees api(schemaWithDepartments());
+        backend->domains().add(&api);
+        QVERIFY(workspaceSections().availableFor(*backend).indexOf(QStringLiteral("employees")) >= 0);
+
+        // The demo offers it with its demo people.
+        DemoBackend demo;
+        QVERIFY(demo.domains().get<EmployeesApi>());
+        QVERIFY(workspaceSections().availableFor(demo).indexOf(QStringLiteral("employees")) >= 0);
+    }
+
+    void listShowsTheSchemaColumnsAndDepartments()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        StubEmployees api(schemaWithDepartments());
+        backend->domains().add(&api);
+        ui::EmployeesSection section(ui::SectionContext{backend.get(), false, nullptr, nullptr});
+
+        // Nothing is read until the section is shown.
+        QVERIFY(api.source.schemaRequests.isEmpty());
+        section.activate();
+        section.refresh(ui::SectionRefresh::Shown);
+        QCOMPARE(api.source.schemaRequests.size(), 1);
+        api.source.answerSchema();
+        QCOMPARE(api.source.pages.size(), 1);
+
+        ui::RecordListModel *model = section.list()->model();
+        QCOMPARE(model->visibleColumns(),
+                 (QStringList{employee_field::name, employee_field::position, employee_field::department,
+                              employee_field::email, employee_field::phone, employee_field::online,
+                              employee_field::lastActivity, employee_field::absent}));
+        QComboBox *departments = section.filters()->departmentBox();
+        QCOMPARE(departments->count(), 3); // «Все подразделения» and the two departments
+        QCOMPARE(departments->itemText(2), QStringLiteral("Отдел продаж"));
+
+        const EntitySchema schema = schemaWithDepartments();
+        api.source.answerPage({employee(schema, QStringLiteral("11"), QStringLiteral("Анна Петрова"))});
+        QCOMPARE(model->rowCount(), 1);
+        QCOMPARE(model->rowAccessibleName(0), QStringLiteral("Анна Петрова"));
+    }
+
+    void searchAndFiltersBecomeTheQuery()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        StubEmployees api(schemaWithDepartments());
+        backend->domains().add(&api);
+        ui::EmployeesSection section(ui::SectionContext{backend.get(), false, nullptr, nullptr});
+        section.refresh(ui::SectionRefresh::Shown);
+        api.source.answerSchema();
+        QCOMPARE(api.source.pages.size(), 1);
+        QVERIFY(api.source.pages.last().query.filters.isEmpty());
+
+        ui::EmployeeFilterBar *filters = section.filters();
+        filters->departmentBox()->setCurrentIndex(filters->departmentBox()->findData(QStringLiteral("7")));
+        QCOMPARE(api.source.pages.size(), 2);
+        EmployeeFilter expected;
+        expected.departmentId = QStringLiteral("7");
+        QCOMPARE(EmployeeFilter::fromFilters(api.source.pages.last().query.filters), expected);
+
+        filters->onlineBox()->setChecked(true);
+        expected.onlineOnly = true;
+        QCOMPARE(api.source.pages.size(), 3);
+        QCOMPARE(api.source.pages.last().query.filters, expected.toFilters());
+
+        filters->absentBox()->setChecked(true);
+        expected.absentOnly = true;
+        QCOMPARE(api.source.pages.size(), 4);
+        QCOMPARE(EmployeeFilter::fromFilters(api.source.pages.last().query.filters), expected);
+
+        // The search line goes into the same query, with the filters kept.
+        section.list()->model()->setSearch(QStringLiteral("Петрова"));
+        QCOMPARE(api.source.pages.size(), 5);
+        QCOMPARE(api.source.pages.last().query.search, QStringLiteral("Петрова"));
+        QCOMPARE(EmployeeFilter::fromFilters(api.source.pages.last().query.filters), expected);
+
+        // Another account: the filters are cleared and nothing is read until the section is shown.
+        section.resetAccount(true);
+        QVERIFY(section.filters()->filter().isEmpty());
+        const int asked = api.source.schemaRequests.size();
+        section.refresh(ui::SectionRefresh::Shown);
+        QCOMPARE(api.source.schemaRequests.size(), asked + 1);
+    }
+
+    void activatingAnEmployeeOpensThePerson()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        StubEmployees api(schemaWithDepartments());
+        backend->domains().add(&api);
+        PeopleHost host;
+        ui::EmployeesSection section(ui::SectionContext{backend.get(), false, nullptr, &host});
+        section.refresh(ui::SectionRefresh::Shown);
+        api.source.answerSchema();
+        const EntitySchema schema = schemaWithDepartments();
+        api.source.answerPage({employee(schema, QStringLiteral("11"), QStringLiteral("Анна Петрова"))});
+
+        QSignalSpy asked(&section, &ui::EmployeesSection::employeeOpenRequested);
+        emit section.list()->recordActivated(QStringLiteral("11"));
+        QCOMPARE(asked.size(), 1);
+        QCOMPARE(asked.first().first().toString(), QStringLiteral("11"));
+        QCOMPARE(host.opened, QStringList{QStringLiteral("11")});
+    }
+
+    void photosComeFromTheShellCache()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        StubEmployees api(schemaWithDepartments());
+        backend->domains().add(&api);
+        PeopleHost host;
+        ui::EmployeesSection section(ui::SectionContext{backend.get(), false, nullptr, &host});
+        section.refresh(ui::SectionRefresh::Shown);
+        api.source.answerSchema();
+        const EntitySchema schema = schemaWithDepartments();
+        const QUrl anna(QStringLiteral("https://portal.example/upload/anna.jpg"));
+        const QUrl ivan(QStringLiteral("https://portal.example/upload/ivan.jpg"));
+        const auto withPhoto = [&schema](const QString &id, const QString &name, const QUrl &photo) {
+            Record record;
+            record.id = id;
+            record.set(*schema.field(employee_field::name),
+                       FieldValue::reference(FieldType::User, FieldReference{id, name, photo}));
+            return record;
+        };
+        host.photos.insert(ivan, QPixmap(8, 8)); // already in the shell's cache
+        api.source.answerPage({withPhoto(QStringLiteral("11"), QStringLiteral("Анна"), anna),
+                               withPhoto(QStringLiteral("12"), QStringLiteral("Иван"), ivan),
+                               employee(schema, QStringLiteral("13"), QStringLiteral("Без фото"))});
+        // Only the missing photo is asked for, from the one shared cache.
+        QCOMPARE(host.asked, QList<QUrl>{anna});
+
+        host.photos.insert(anna, QPixmap(8, 8));
+        host.asked.clear();
+        section.avatarsLoaded();
+        QVERIFY(host.asked.isEmpty()); // everything on screen is there now
+    }
+
+    void listFailuresStayInTheList()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        StubEmployees api(schemaWithDepartments());
+        backend->domains().add(&api);
+        ui::EmployeesSection section(ui::SectionContext{backend.get(), false, nullptr, nullptr});
+        ui::SectionFailure own;
+        own.operation = QStringLiteral("employees-page:3");
+        QVERIFY(section.handleFailure(own));
+        ui::SectionFailure other;
+        other.operation = QStringLiteral("calendar-events:2026-11/2026-12");
+        QVERIFY(!section.handleFailure(other));
+    }
+
+    void demoSectionInTheWorkspace()
+    {
+        DemoBackend demo;
+        MainWindow window(&demo, workspaceSections());
+        window.show();
+        auto *rail = window.findChild<QListWidget *>(QStringLiteral("sections"));
+        QVERIFY(rail);
+        int row = -1;
+        for (int index = 0; index < rail->count(); ++index)
+            if (rail->item(index)->text() == QStringLiteral("Сотрудники"))
+                row = index;
+        QVERIFY(row >= 0);
+        rail->setCurrentRow(row);
+        auto *view = window.findChild<ui::RecordListView *>();
+        QVERIFY(view);
+        QTRY_COMPARE(view->model()->rowCount(), 3); // the demo people
+    }
+};
+
+QTEST_MAIN(UiEmployeesTest)
+#include "tst_ui_employees.moc"

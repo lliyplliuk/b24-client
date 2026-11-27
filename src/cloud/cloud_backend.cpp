@@ -6,6 +6,7 @@
 #include "cloud/projects_module.h"
 #include "cloud/tasks_module.h"
 #include "cloud/calendar/cloud_calendar.h"
+#include "cloud/employees/cloud_employees.h"
 #include "cloud/worktime/cloud_worktime.h"
 
 #include "signin/session_capture.h"
@@ -67,6 +68,7 @@ CloudBackend::CloudBackend(Session session, bool allowLoopback, QObject *parent)
     }
     addModule(std::make_unique<CloudWorktime>(static_cast<CloudModuleHost &>(*this)));
     addModule(std::make_unique<CloudCalendar>(static_cast<CloudModuleHost &>(*this)));
+    addModule(std::make_unique<CloudEmployees>(static_cast<CloudModuleHost &>(*this)));
     connect(&m_notices, &NotificationsService::notificationsLoaded, this, &Backend::notificationsLoaded);
     connect(&m_notices, &NotificationsService::notificationHistoryPageStateChanged, this, &Backend::notificationHistoryPageStateChanged);
     connect(&m_notices, &NotificationsService::notificationsFound, this, &Backend::notificationsFound);
