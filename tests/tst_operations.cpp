@@ -1,3 +1,4 @@
+#include "core/operation_catalog.h"
 #include "core/operations.h"
 
 #include <QtTest>
@@ -161,6 +162,85 @@ private slots:
         for (const auto kind : {K::UpdateTask, K::BoardEdit})
             QCOMPARE(operationErrorHint(kind), QStringLiteral(". Проверьте сохранённые изменения перед повтором"));
         QVERIFY(operationErrorHint(K::Task).isEmpty());
+    }
+
+    void builtinCatalogCarriesTheTable()
+    {
+        const auto &catalog = OperationCatalog::builtin();
+        QCOMPARE(catalog.specs().size(), size_t(OperationKind::Count) - 1);
+        for (int index = 1; index < int(OperationKind::Count); ++index) {
+            const auto kind = static_cast<OperationKind>(index);
+            const auto &spec = operationSpec(kind);
+            QStringList ids;
+            for (int i = 0; i < spec.idCount; ++i)
+                ids.append(QString::number(i + 1));
+            const auto parsed = catalog.parse(operationKey(kind, ids));
+            QCOMPARE(parsed.spec, &spec);
+            QCOMPARE(parsed.kind, kind);
+            QCOMPARE(spec.policy, defaultRequestPolicy(kind));
+            QCOMPARE(spec.hint(), operationErrorHint(kind));
+            QCOMPARE(catalog.find(spec.prefix), &spec);
+        }
+        QVERIFY(!parseOperation(QStringLiteral("missing:key")).spec);
+    }
+
+    void builtinOwnersAndAccess()
+    {
+        using K = OperationKind;
+        const QStringList modules{QString(), QStringLiteral("chats"), QStringLiteral("tasks"),
+                                  QStringLiteral("projects"), QStringLiteral("notifications")};
+        for (const auto *spec : OperationCatalog::builtin().specs()) {
+            QVERIFY2(modules.contains(QString(spec->owner)), spec->prefix.data());
+            // Joining an in-flight request is only safe for a request without side effects.
+            QVERIFY2(!spec->shared || spec->access != OperationAccess::Change, spec->prefix.data());
+            // A hint warns before repeating a change by hand.
+            QVERIFY2(!spec->errorHint || spec->access == OperationAccess::Change, spec->prefix.data());
+        }
+        for (const auto kind : {K::Push, K::CsrfRefresh, K::SessionRecovery, K::SessionKeepalive})
+            QCOMPARE(operationSpec(kind).access, OperationAccess::Service);
+        for (const auto kind : {K::SendChat, K::SendTask, K::UploadChat, K::CreateTask, K::CreateChat, K::DeleteTask,
+                                K::UpdateTask, K::BoardEdit, K::ChecklistWrite, K::ReadNotification, K::WorkdayChange,
+                                K::WorktimeExport})
+            QCOMPARE(operationSpec(kind).access, OperationAccess::Change);
+        for (const auto kind : {K::Chats, K::Projects, K::Board, K::BoardColumn, K::Task, K::Notifications,
+                                K::Workday, K::WorktimeSheet, K::ChatFolders})
+            QCOMPARE(operationSpec(kind).access, OperationAccess::Read);
+        for (const auto kind : {K::Board, K::BoardColumn, K::ProjectTaskChats})
+            QCOMPARE(QString(operationSpec(kind).owner), QStringLiteral("projects"));
+    }
+
+    void modulesRegisterOperations()
+    {
+        static const OperationSpec events(QLatin1String("calendar-events:"), 2, RequestPolicy::Required,
+                                          OperationAccess::Read, true, false, QLatin1String("calendar"), nullptr);
+        static const OperationSpec archive(QLatin1String("board:archive:"), 1, RequestPolicy::AccountScoped,
+                                           OperationAccess::Change, false, false, QLatin1String("scrum"),
+                                           ". Проверьте архив");
+        auto catalog = OperationCatalog::withBuiltins();
+        QVERIFY(catalog.add(events));
+        QVERIFY(catalog.add(archive));
+
+        const auto key = OperationCatalog::key(events, {QStringLiteral("a:b"), QStringLiteral("c:d")});
+        QCOMPARE(key, QStringLiteral("calendar-events:a%3Ab:c:d"));
+        const auto parsed = catalog.parse(key);
+        QCOMPARE(parsed.spec, &events);
+        QCOMPARE(parsed.kind, OperationKind::Unknown);
+        QCOMPARE(parsed.ids, (QStringList{QStringLiteral("a:b"), QStringLiteral("c:d")}));
+
+        // The longest prefix wins over a built-in operation, which keeps its own keys.
+        QCOMPARE(catalog.parse(QStringLiteral("board:archive:7")).spec, &archive);
+        QCOMPARE(catalog.parse(QStringLiteral("board:7")).kind, OperationKind::Board);
+        QCOMPARE(catalog.parse(QStringLiteral("board:archive:7")).spec->hint(), QStringLiteral(". Проверьте архив"));
+        // Module operations stay out of the built-in catalog.
+        QVERIFY(!OperationCatalog::builtin().parse(key).spec);
+
+        QTest::ignoreMessage(QtWarningMsg, "OperationCatalog: rejected operation prefix 'calendar-events:'");
+        QVERIFY(!catalog.add(events));
+        static const OperationSpec shadow(QLatin1String("board:"), 1, RequestPolicy::Required, OperationAccess::Read,
+                                          false, false, QLatin1String("scrum"), nullptr);
+        QTest::ignoreMessage(QtWarningMsg, "OperationCatalog: rejected operation prefix 'board:'");
+        QVERIFY(!catalog.add(shadow));
+        QCOMPARE(catalog.parse(QStringLiteral("board:7")).kind, OperationKind::Board);
     }
 
     void unrecognizedKeys()

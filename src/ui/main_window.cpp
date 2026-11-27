@@ -360,7 +360,7 @@ void MainWindow::resizeEvent(QResizeEvent *event)
 
 void MainWindow::onFailed(const QString &operation, const QString &reason)
 {
-    const auto [kind, ids] = parseOperation(operation);
+    const auto [kind, ids, entry] = parseOperation(operation);
     const bool networkFailure = reason.startsWith(QStringLiteral("Ошибка сети или истекло время ожидания"));
     // These reads are ancillary, or belong to history the user has already left.
     // Access failures and other diagnostics still use the normal failure path.

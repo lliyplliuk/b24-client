@@ -1,6 +1,8 @@
 #include "cloud_fixture.h"
 
 #include "cloud/cloud_module.h"
+#include "cloud/request_generation.h"
+#include "core/operation_catalog.h"
 #include "core/visible_areas.h"
 
 #include <QSignalSpy>
@@ -28,6 +30,9 @@ private slots:
     void discardsPendingProjectsAndPullCursorFromPreviousAccount();
     void settlesPendingSendOnAccountChange();
     void drivesRegisteredModulesThroughResetFailuresAndVisibleAreas();
+    void routesResponseFreshnessToTheOperationOwner();
+    void supersededReadRetrySettlesAndRefreshes();
+    void requestGenerationsSupersedeOlderReads();
 };
 
 namespace {
@@ -43,6 +48,7 @@ public:
     explicit ProbeModule(ModuleLog &log) : m_log(log) {}
     QLatin1String moduleId() const override { return QLatin1String("probe"); }
     void reset() override { ++m_log.resets; }
+    void registerOperations(OperationCatalog &) override {}
     void visibleAreasChanged(const QSet<QString> &areas) override { m_log.areas.append(areas); }
     void operationFailed(const QString &operation, const QString &) override { m_log.failures.append(operation); }
 
@@ -50,7 +56,119 @@ private:
     ModuleLog &m_log;
 };
 
+const OperationSpec probeRead(QLatin1String("probe-read:"), 1, RequestPolicy::Required, OperationAccess::Read,
+                              false, false, QLatin1String("probe-fresh"), nullptr);
+
+// Owns probe-read: and judges the freshness of its responses.
+class FreshnessProbe final : public CloudModule {
+public:
+    QLatin1String moduleId() const override { return QLatin1String("probe-fresh"); }
+    void reset() override {}
+    void registerOperations(OperationCatalog &catalog) override { QVERIFY(catalog.add(probeRead)); }
+    bool isCurrentResponse(const ParsedOperation &operation, const QString &key) const override
+    {
+        asked.append(key);
+        owners.append(operation.spec ? QString(operation.spec->owner) : QString());
+        return current;
+    }
+
+    bool current = false;
+    mutable QStringList asked;
+    mutable QStringList owners;
+};
+
 } // namespace
+
+void TestCloudAccount::routesResponseFreshnessToTheOperationOwner()
+{
+    CloudFixture fixture;
+    const auto action = QStringLiteral("test.dispatch.probe");
+    fixture.scriptedStatuses.insert(action, {});
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    auto owned = std::make_unique<FreshnessProbe>();
+    auto &probe = *owned;
+    backend.addModule(std::move(owned));
+    backend.start();
+    QSignalSpy failures(&backend, &Backend::failed);
+    int delivered = 0;
+    const auto count = [&delivered](QJsonValue) { ++delivered; };
+
+    const auto stale = OperationCatalog::key(probeRead, {QStringLiteral("1")});
+    CloudTestAccess::http(backend).ajax(action, {}, stale, count);
+    QTRY_COMPARE(probe.asked, QStringList{stale});
+    QCOMPARE(probe.owners, QStringList{QStringLiteral("probe-fresh")});
+    QCOMPARE(delivered, 0);
+
+    probe.current = true;
+    const auto fresh = OperationCatalog::key(probeRead, {QStringLiteral("2")});
+    CloudTestAccess::http(backend).ajax(action, {}, fresh, count);
+    QTRY_COMPARE(delivered, 1);
+    QCOMPARE(probe.asked, (QStringList{stale, fresh}));
+
+    // Operations of other owners never reach the probe.
+    CloudTestAccess::http(backend).ajax(action, {}, operationKey(OperationKind::Subtasks, QStringLiteral("3")), count);
+    QTRY_COMPARE(delivered, 2);
+    QCOMPARE(probe.asked.size(), 2);
+    QVERIFY(failures.isEmpty());
+}
+
+void TestCloudAccount::supersededReadRetrySettlesAndRefreshes()
+{
+    CloudFixture fixture;
+    const auto action = QStringLiteral("test.dispatch.probe");
+    fixture.scriptedStatuses.insert(action, {"503 Service Unavailable"});
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    auto owned = std::make_unique<FreshnessProbe>();
+    auto &probe = *owned;
+    probe.current = true;
+    backend.addModule(std::move(owned));
+    backend.start();
+    RetryClock clock;
+    clock.attach(backend);
+    const auto operation = OperationCatalog::key(probeRead, {QStringLiteral("1")});
+    QStringList errors;
+    int delivered = 0;
+    CloudTestAccess::http(backend).ajax(action, {}, operation, PortalHttp::Handler(
+        [&delivered](QJsonValue) { ++delivered; }, [&errors](const QString &error) { errors.append(error); }));
+    QTRY_COMPARE(clock.waiting.size(), 1);
+
+    // A newer request superseded the read and deferred a refresh while its key was busy.
+    probe.current = false;
+    CloudTestAccess::stopRefresh(backend);
+    CloudTestAccess::markRecentDirty(backend);
+    clock.fire();
+
+    QCOMPARE(errors, QStringList{QStringLiteral("Чтение больше не актуально")});
+    QVERIFY(CloudTestAccess::refreshScheduled(backend));
+    QVERIFY(!CloudTestAccess::http(backend).contains(operation));
+    QTest::qWait(100);
+    QCOMPARE(fixture.requestsFor(action).size(), 1);
+    QCOMPARE(delivered, 0);
+}
+
+void TestCloudAccount::requestGenerationsSupersedeOlderReads()
+{
+    RequestGeneration generations;
+    const auto first = generations.begin(QStringLiteral("calendar:week"));
+    QVERIFY(generations.isCurrent(QStringLiteral("calendar:week"), first));
+    const auto other = generations.begin(QStringLiteral("calendar:day"));
+    QVERIFY(generations.isCurrent(QStringLiteral("calendar:week"), first));
+
+    const auto second = generations.begin(QStringLiteral("calendar:week"));
+    QVERIFY(!generations.isCurrent(QStringLiteral("calendar:week"), first));
+    QVERIFY(generations.isCurrent(QStringLiteral("calendar:week"), second));
+    QVERIFY(!generations.isCurrent(QStringLiteral("calendar:day"), second));
+
+    generations.reset();
+    QVERIFY(!generations.isCurrent(QStringLiteral("calendar:week"), second));
+    QVERIFY(!generations.isCurrent(QStringLiteral("calendar:day"), other));
+    // A generation started after a reset never equals one from before it.
+    const auto third = generations.begin(QStringLiteral("calendar:week"));
+    QVERIFY(third != first && third != second && third != other);
+    QVERIFY(generations.isCurrent(QStringLiteral("calendar:week"), third));
+}
 
 void TestCloudAccount::drivesRegisteredModulesThroughResetFailuresAndVisibleAreas()
 {

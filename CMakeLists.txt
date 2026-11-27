@@ -15,6 +15,8 @@ add_library(bxcore STATIC
     src/app/autostart.cpp
     src/core/operations.h
     src/core/operations.cpp
+    src/core/operation_catalog.h
+    src/core/operation_catalog.cpp
     src/core/models.h
     src/core/keyboard_buttons.h
     src/core/keyboard_buttons.cpp
@@ -63,6 +65,10 @@ add_library(bxcloud STATIC
     src/cloud/cloud_backend.h
     src/cloud/portal_http.h
     src/cloud/portal_http.cpp
+    src/cloud/operation_dispatcher.h
+    src/cloud/operation_dispatcher.cpp
+    src/cloud/request_generation.h
+    src/cloud/request_generation.cpp
     src/cloud/cloud_rows.cpp
     src/cloud/cloud_rows_rich.cpp
     src/cloud/task_card_fields.cpp

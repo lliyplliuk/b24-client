@@ -120,10 +120,16 @@ enum class RequestPolicy {
     HistoryRead
 };
 
+struct OperationSpec; // core/operation_catalog.h
+
 struct ParsedOperation {
     OperationKind kind = OperationKind::Unknown;
     QStringList ids;
+    const OperationSpec *spec = nullptr; // nullptr — the key matches no catalog entry
 };
+
+// The catalog entry of a built-in operation; Unknown and out-of-range kinds get the Unknown entry.
+const OperationSpec &operationSpec(OperationKind kind);
 
 QString operationKey(OperationKind kind, const QStringList &ids = {});
 inline QString operationKey(OperationKind kind, const QString &id)

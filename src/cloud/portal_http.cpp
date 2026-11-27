@@ -1,6 +1,8 @@
 #include "cloud/portal_http.h"
 
+#include "core/operation_catalog.h"
 #include "core/origin_guard.h"
+#include "core/tunables.h"
 #include "signin/session_capture.h"
 #include "signin/session_restore.h"
 
@@ -19,68 +21,36 @@
 namespace bx {
 namespace {
 
-bool shareableRead(OperationKind kind)
+// Set on replies the client aborts on purpose; such requests are cancelled, never retried.
+const char *const cancelledReply = "bx-cancelled";
+
+void cancel(QNetworkReply *reply)
 {
-    // A read step inside a mutation still belongs to that mutation.
-    switch (kind) {
-    case OperationKind::Chats:
-    case OperationKind::TaskChats:
-    case OperationKind::ProjectPageFallback:
-    case OperationKind::ProjectPinIdentity:
-    case OperationKind::SettingsIdentity:
-    case OperationKind::RecentUserStatus:
-    case OperationKind::ChatSoundSettings:
-    case OperationKind::ChatHistoryIdentity:
-    case OperationKind::SessionKeepalive:
-    case OperationKind::Notifications:
-    case OperationKind::NotificationsOlder:
-    case OperationKind::ChatHistoryRead:
-    case OperationKind::ChatHistorySnapshot:
-    case OperationKind::TaskMessages:
-    case OperationKind::TaskChatTitles:
-    case OperationKind::TaskChatTitlesRequest:
-    case OperationKind::ProjectTaskChats:
-    case OperationKind::ChatBadgesSnapshot:
-    case OperationKind::ProjectUnreadDialogs:
-    case OperationKind::ProjectUnreadTasks:
-    case OperationKind::PortalStatus:
-    case OperationKind::PortalStatusBootstrap:
-    case OperationKind::Person:
-    case OperationKind::CurrentPerson:
-    case OperationKind::SearchPeople:
-    case OperationKind::ProjectFiles:
-    case OperationKind::ProjectMembers:
-    case OperationKind::ProjectStages:
-    case OperationKind::Board:
-    case OperationKind::BoardColumn:
-    case OperationKind::SearchProjectTasks:
-    case OperationKind::Task:
-    case OperationKind::TaskDetails:
-    case OperationKind::TaskFiles:
-    case OperationKind::Checklist:
-    case OperationKind::Subtasks:
-    case OperationKind::GanttLinks:
-    case OperationKind::TaskHistory:
-    case OperationKind::Timeline:
-    case OperationKind::LinkPreview:
-    case OperationKind::LinkPreviewStage:
-    case OperationKind::LinkPreviewChatAssets:
-    case OperationKind::MessageContext:
-    case OperationKind::MessageViewers:
-    case OperationKind::Pins:
-    case OperationKind::ChatAssets:
-    case OperationKind::OlderChat:
-    case OperationKind::SearchChat:
-    case OperationKind::SearchTaskChat:
-    case OperationKind::SearchChats:
-    case OperationKind::SearchTaskChats:
-    case OperationKind::SearchNotifications:
-    case OperationKind::NotificationSettings:
+    reply->setProperty(cancelledReply, true);
+    reply->abort();
+}
+
+// Transport failures worth repeating for a read; TLS and redirect failures will not heal.
+bool networkFailure(QNetworkReply::NetworkError error)
+{
+    switch (error) {
+    case QNetworkReply::ConnectionRefusedError:
+    case QNetworkReply::RemoteHostClosedError:
+    case QNetworkReply::HostNotFoundError:
+    case QNetworkReply::TimeoutError:
+    case QNetworkReply::OperationCanceledError:
+    case QNetworkReply::TemporaryNetworkFailureError:
+    case QNetworkReply::NetworkSessionFailedError:
+    case QNetworkReply::UnknownNetworkError:
         return true;
     default:
         return false;
     }
 }
+
+const QByteArray formContentType = "application/x-www-form-urlencoded; charset=UTF-8";
+
+constexpr int readRetryCount = static_cast<int>(std::size(tunables::kReadRetryDelaysMs));
 
 bool safeHeader(const QByteArray &header)
 {
@@ -93,8 +63,12 @@ bool safeHeader(const QByteArray &header)
 
 } // namespace
 
-PortalHttp::PortalHttp(PortalSession &session, QNetworkAccessManager &network, QObject *parent)
-    : QObject(parent), m_session(session), m_network(network)
+PortalHttp::PortalHttp(PortalSession &session, QNetworkAccessManager &network, const OperationCatalog &catalog,
+                       QObject *parent)
+    : QObject(parent), m_session(session), m_network(network), m_catalog(catalog),
+      m_retryTimer([this](int delayMs, std::function<void()> callback) {
+          QTimer::singleShot(delayMs, this, std::move(callback));
+      })
 {
 }
 
@@ -129,9 +103,8 @@ void PortalHttp::ajaxJson(QUrl url, const QJsonObject &body, const QString &oper
                   QStringLiteral("data"), std::move(handler), requestKey);
 }
 
-void PortalHttp::componentAction(const QString &action, const Fields &fields,
-                                 const QString &operation, Handler handler, const QString &component,
-                                 const QString &requestKey)
+void PortalHttp::componentAction(const QString &component, const QString &action, const Fields &fields,
+                                 const QString &operation, Handler handler, const QString &requestKey)
 {
     QUrl url = OriginGuard(m_session.currentSession().origin).resolve(QStringLiteral("/bitrix/services/main/ajax.php"));
     QUrlQuery query;
@@ -140,6 +113,16 @@ void PortalHttp::componentAction(const QString &action, const Fields &fields,
     query.addQueryItem(QStringLiteral("action"), action);
     url.setQuery(query);
     webRequest(url, fields, operation, QStringLiteral("data"), std::move(handler), requestKey);
+}
+
+void PortalHttp::restBatch(const BatchCommands &commands, const QString &operation, Handler handler,
+                           const QString &requestKey)
+{
+    Fields fields{{QStringLiteral("halt"), QStringLiteral("0")}};
+    for (const auto &[name, command] : commands)
+        fields.append({QStringLiteral("cmd[%1]").arg(name), command});
+    const auto url = OriginGuard(m_session.currentSession().origin).resolve(QStringLiteral("/rest/batch.json"));
+    webRequest(url, fields, operation, QStringLiteral("result"), std::move(handler), requestKey);
 }
 
 void PortalHttp::fetchPortalHtml(const QUrl &url, std::function<void(QString)> handler)
@@ -208,6 +191,15 @@ void PortalHttp::webRequest(QUrl url, const Fields &fields, const QString &opera
                             const std::shared_ptr<Session> &candidate, bool includeResponseMeta,
                             std::optional<RequestPolicy> policyOverride)
 {
+    auto *buffer = new QBuffer;
+    buffer->setData(formBody(fields, candidate ? candidate->csrf : m_session.currentSession().csrf));
+    buffer->open(QIODevice::ReadOnly);
+    send(std::move(url), buffer, {{"Content-Type", formContentType}}, operation, envelope, std::move(onData),
+         requestKey, candidate, includeResponseMeta, policyOverride, 0);
+}
+
+QByteArray PortalHttp::formBody(const Fields &fields, const QByteArray &csrf) const
+{
     QByteArray encoded;
     const auto appendField = [&encoded](const QString &key, const QString &value) {
         if (!encoded.isEmpty())
@@ -216,15 +208,10 @@ void PortalHttp::webRequest(QUrl url, const Fields &fields, const QString &opera
         encoded += '=';
         encoded += QUrl::toPercentEncoding(value);
     };
-    appendField(QStringLiteral("sessid"), QString::fromLatin1(candidate ? candidate->csrf : m_session.currentSession().csrf));
+    appendField(QStringLiteral("sessid"), QString::fromLatin1(csrf));
     for (const auto &field : fields)
         appendField(field.first, field.second);
-    auto *buffer = new QBuffer;
-    buffer->setData(std::move(encoded));
-    buffer->open(QIODevice::ReadOnly);
-    webRequestRaw(std::move(url), buffer,
-                  {{"Content-Type", "application/x-www-form-urlencoded; charset=UTF-8"}},
-                  operation, envelope, std::move(onData), requestKey, candidate, includeResponseMeta, policyOverride);
+    return encoded;
 }
 
 QString PortalHttp::scopedRequestKey(const QString &operation, RequestPolicy policy, const QString &requestKey) const
@@ -246,7 +233,9 @@ struct PortalHttp::InflightRequest {
     std::shared_ptr<Session> candidate;
     bool includeResponseMeta;
     QList<Handler> handlers;
+    int attempt;
     bool waitingForHistoryRetry = false;
+    bool waitingForReadRetry = false;
 
     void notify(PortalHttp *http, const QJsonValue &value, const QString &error = {}) const
     {
@@ -267,10 +256,21 @@ void PortalHttp::webRequestRaw(QUrl url, QIODevice *body, const Headers &headers
                                const QString &requestKey, const std::shared_ptr<Session> &candidate,
                                bool includeResponseMeta, std::optional<RequestPolicy> policyOverride)
 {
+    send(std::move(url), body, headers, operation, envelope, std::move(onData), requestKey, candidate,
+         includeResponseMeta, policyOverride, 0);
+}
+
+void PortalHttp::send(QUrl url, QIODevice *body, const Headers &headers, const QString &operation,
+                      const QString &envelope, Handler onData, const QString &requestKey,
+                      const std::shared_ptr<Session> &candidate, bool includeResponseMeta,
+                      std::optional<RequestPolicy> policyOverride, int attempt)
+{
     std::unique_ptr<QIODevice> ownedBody(body);
     const auto accountScope = m_session.accountScopeRevision();
-    const auto kind = parseOperation(operation).kind;
-    const auto policy = policyOverride.value_or(defaultRequestPolicy(kind));
+    const auto parsed = m_catalog.parse(operation);
+    const auto kind = parsed.kind;
+    const auto *spec = parsed.spec;
+    const auto policy = policyOverride.value_or(spec ? spec->policy : RequestPolicy::Required);
     const auto key = scopedRequestKey(operation, policy, requestKey);
     const bool historySnapshot = policy == RequestPolicy::HistorySnapshot;
     const bool latestHistory = historySnapshot || policy == RequestPolicy::HistoryRead;
@@ -290,7 +290,7 @@ void PortalHttp::webRequestRaw(QUrl url, QIODevice *body, const Headers &headers
     const auto revision = m_session.sessionRevision();
     if (m_inflightOperations.contains(key)) {
         const auto pending = m_inflightOperations.value(key);
-        if (buffer && pending && shareableRead(kind) && pending->scope == accountScope
+        if (buffer && pending && spec && spec->shared && pending->scope == accountScope
             && pending->revision == revision && pending->policy == policy && pending->candidate == candidate
             && pending->operation == operation && pending->url == url && pending->headers == headers && pending->bufferedBody
             && *pending->bufferedBody == buffer->data() && pending->envelope == envelope
@@ -349,21 +349,21 @@ void PortalHttp::webRequestRaw(QUrl url, QIODevice *body, const Headers &headers
     m_requests.insert(reply, key);
     auto pending = std::make_shared<InflightRequest>(InflightRequest{
         url, headers, buffer ? std::optional<QByteArray>(buffer->data()) : std::nullopt, operation, policy, envelope,
-        accountScope, revision, candidate, includeResponseMeta, {std::move(onData)}});
+        accountScope, revision, candidate, includeResponseMeta, {std::move(onData)}, attempt});
     m_inflightOperations.insert(key, pending);
     if (kind == OperationKind::SessionRecovery)
         m_sessionRecoveryReply = reply;
     reply->setReadBufferSize(maxResponse + 1);
     auto *deadline = new QTimer(reply);
     deadline->setSingleShot(true);
-    connect(deadline, &QTimer::timeout, reply, &QNetworkReply::abort);
+    connect(deadline, &QTimer::timeout, reply, &QNetworkReply::abort); // a timeout, not a cancellation
     deadline->start(upload ? 300000 : 15000);
     connect(reply, &QIODevice::readyRead, this, [reply] {
         if (reply->bytesAvailable() > maxResponse)
-            reply->abort();
+            cancel(reply);
     });
     connect(reply, &QNetworkReply::finished, this,
-            [this, reply, operation, kind, policy, key, envelope, revision, candidate, historySnapshot, latestHistory, historyRevision, failedOperation,
+            [this, reply, operation, parsed, kind, spec, policy, key, envelope, revision, candidate, historySnapshot, latestHistory, historyRevision, failedOperation,
              accountScope, includeResponseMeta, pending] {
         m_requests.remove(reply);
         reply->deleteLater();
@@ -382,7 +382,7 @@ void PortalHttp::webRequestRaw(QUrl url, QIODevice *body, const Headers &headers
             return;
         }
         m_session.scheduleRefresh();
-        if (!m_session.isCurrentResponse(kind, key, operation))
+        if (!m_session.isCurrentResponse(parsed, key))
             return;
 
         const QPointer<PortalHttp> alive(this);
@@ -425,6 +425,12 @@ void PortalHttp::webRequestRaw(QUrl url, QIODevice *body, const Headers &headers
                     m_session.rejectSession();
                 return;
             }
+            const bool cancelled = reply->property(cancelledReply).toBool();
+            const bool repeatable = (status >= 500 && status < 600)
+                || (networkFailure(error) && !cancelled && (status == 0 || (status >= 200 && status < 300)));
+            if (spec && spec->access == OperationAccess::Read && repeatable && !denied && !latestHistory
+                && !candidate && !m_session.authExpired() && scheduleReadRetry(key, pending))
+                return;
             // Some optional endpoints may deny access while the main routes are still usable.
             const bool lookup = policy == RequestPolicy::Optional;
             bool refreshing = false;
@@ -448,16 +454,9 @@ void PortalHttp::webRequestRaw(QUrl url, QIODevice *body, const Headers &headers
                 : status == 403 ? QStringLiteral("Портал запретил действие")
                 : status > 0 ? QStringLiteral("Портал отклонил действие или вернул другой формат (HTTP %1)").arg(status)
                 : QStringLiteral("Ошибка сети или истекло время ожидания");
-            detail += operationErrorHint(kind);
-            const auto &first = pending->handlers.first();
-            if (lookup && first.accepts)
-                detail = first.invalidMessage;
-            if (!lookup || first.accepts)
-                m_session.portalRequestFailed(failedOperation, detail);
-            if (alive)
-                pending->notify(this, {}, detail);
-            if (kind == OperationKind::Push && alive && !m_session.authExpired())
-                m_session.reconnectPortal();
+            if (spec)
+                detail += spec->hint();
+            failRequest(pending, kind, failedOperation, std::move(detail));
             return;
         }
         if (candidate) {
@@ -476,6 +475,97 @@ void PortalHttp::webRequestRaw(QUrl url, QIODevice *body, const Headers &headers
             return;
         }
         pending->notify(this, value);
+    });
+}
+
+void PortalHttp::failRequest(const std::shared_ptr<InflightRequest> &pending, OperationKind kind,
+                             const QString &failedOperation, QString detail)
+{
+    const QPointer<PortalHttp> alive(this);
+    const bool lookup = pending->policy == RequestPolicy::Optional;
+    const auto &first = pending->handlers.first();
+    if (lookup && first.accepts)
+        detail = first.invalidMessage;
+    if (!lookup || first.accepts)
+        m_session.portalRequestFailed(failedOperation, detail);
+    if (alive)
+        pending->notify(this, {}, detail);
+    if (kind == OperationKind::Push && alive && !m_session.authExpired())
+        m_session.reconnectPortal();
+}
+
+bool PortalHttp::scheduleReadRetry(const QString &key, const std::shared_ptr<InflightRequest> &pending)
+{
+    if (pending->attempt >= readRetryCount || !pending->bufferedBody)
+        return false;
+    // The key stays occupied: duplicates join or wait as they would for a request in flight.
+    pending->waitingForReadRetry = true;
+    m_inflightOperations.insert(key, pending);
+    m_retryTimer(tunables::kReadRetryDelaysMs[pending->attempt], [alive = QPointer<PortalHttp>(this), key, pending] {
+        if (alive)
+            alive->replayRead(key, pending);
+    });
+    return true;
+}
+
+void PortalHttp::replayRead(const QString &key, const std::shared_ptr<InflightRequest> &pending)
+{
+    if (!pending->waitingForReadRetry)
+        return; // cancelled with the account
+    pending->waitingForReadRetry = false;
+    m_inflightOperations.remove(key, pending);
+    if (!m_session.started() || pending->scope != m_session.accountScopeRevision()
+        || !m_session.isCurrentResponse(m_catalog.parse(pending->operation), key)) {
+        settleStaleRead(pending);
+        return;
+    }
+    auto body = *pending->bufferedBody;
+    const bool form = std::any_of(pending->headers.cbegin(), pending->headers.cend(), [](const auto &header) {
+        return header.first.toLower() == "content-type" && header.second == formContentType;
+    });
+    if (form) {
+        // The session token may have been renewed while the read waited.
+        QUrlQuery fields(QString::fromUtf8(body));
+        fields.removeAllQueryItems(QStringLiteral("sessid"));
+        body = formBody(fields.queryItems(QUrl::FullyDecoded), m_session.currentSession().csrf);
+    }
+    auto *buffer = new QBuffer;
+    buffer->setData(body);
+    buffer->open(QIODevice::ReadOnly);
+    // The repeat validates with the first subscriber's check and answers every subscriber.
+    const auto &first = pending->handlers.first();
+    Handler relay([this, pending](QJsonValue result) { pending->notify(this, result); },
+                  [this, pending](const QString &error) { pending->notify(this, {}, error); });
+    relay.invalidMessage = first.invalidMessage;
+    relay.accepts = first.accepts;
+    send(pending->url, buffer, pending->headers, pending->operation, pending->envelope, std::move(relay), key,
+         {}, pending->includeResponseMeta, pending->policy, pending->attempt + 1);
+}
+
+void PortalHttp::settleStaleRead(const std::shared_ptr<InflightRequest> &pending)
+{
+    // A newer view may have deferred its refresh while this key was occupied.
+    if (m_session.started() && pending->scope == m_session.accountScopeRevision())
+        m_session.scheduleRefresh();
+    pending->notify(this, {}, QStringLiteral("Чтение больше не актуально"));
+}
+
+void PortalHttp::release(const QString &key)
+{
+    for (const auto &pending : m_inflightOperations.values(key)) {
+        if (pending)
+            pending->waitingForReadRetry = false;
+    }
+    m_inflightOperations.remove(key);
+}
+
+void PortalHttp::cancelReadRetries()
+{
+    m_inflightOperations.removeIf([](decltype(m_inflightOperations)::iterator it) {
+        if (!it.value() || !it.value()->waitingForReadRetry)
+            return false;
+        it.value()->waitingForReadRetry = false;
+        return true;
     });
 }
 
@@ -542,7 +632,7 @@ void PortalHttp::cancelSessionRecovery()
     if (auto *reply = std::exchange(m_sessionRecoveryReply, nullptr)) {
         m_requests.remove(reply);
         m_inflightOperations.remove(operationKey(OperationKind::SessionRecovery));
-        reply->abort();
+        cancel(reply);
     }
 }
 
@@ -550,7 +640,22 @@ void PortalHttp::abortAll()
 {
     const auto pending = m_requests.keys();
     for (auto *reply : pending)
-        reply->abort();
+        cancel(reply);
+    // A replaced session must not repeat reads that were signed for the old one.
+    QList<std::shared_ptr<InflightRequest>> waiting;
+    m_inflightOperations.removeIf([&waiting](decltype(m_inflightOperations)::iterator it) {
+        if (!it.value() || !it.value()->waitingForReadRetry)
+            return false;
+        it.value()->waitingForReadRetry = false;
+        waiting.append(it.value());
+        return true;
+    });
+    const QPointer<PortalHttp> alive(this);
+    for (const auto &read : std::as_const(waiting)) {
+        if (!alive)
+            return;
+        settleStaleRead(read);
+    }
 }
 
 void PortalHttp::reset(const Requests &pending)
@@ -562,7 +667,7 @@ void PortalHttp::reset(const Requests &pending)
         if (m_session.started() && parseOperation(key).kind == OperationKind::ChatImageUpload)
             continue;
         if (m_requests.contains(reply))
-            reply->abort();
+            cancel(reply);
     }
 }
 

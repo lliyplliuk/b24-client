@@ -213,7 +213,7 @@ void TasksService::updateTaskRequisite(const QString &taskId, const TaskEdit &ed
             return;
         }
         if (edit.stageId) {
-            m_portalHttp.componentAction(QStringLiteral("moveStage"),
+            m_portalHttp.componentAction(QStringLiteral("bitrix:tasks.task"), QStringLiteral("moveStage"),
                 {{QStringLiteral("taskId"), taskId}, {QStringLiteral("stageId"), *edit.stageId}}, operation,
                 [this, taskId, operation, account](QJsonValue result) {
                     if (account != m_session.accountScopeRevision())
@@ -221,7 +221,7 @@ void TasksService::updateTaskRequisite(const QString &taskId, const TaskEdit &ed
                     if (result != true)
                         return m_session.failShape(operation);
                     emit taskUpdated(taskId);
-                }, QStringLiteral("bitrix:tasks.task"), requestKey);
+                }, requestKey);
             return;
         }
         const auto postAction = [this, taskId, operation, requestKey](const QString &action, const QJsonObject &body) {

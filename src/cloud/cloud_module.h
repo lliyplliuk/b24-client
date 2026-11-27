@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/operations.h"
+
 #include <QLatin1String>
 #include <QSet>
 #include <QString>
@@ -7,6 +9,7 @@
 namespace bx {
 
 class DomainApi;
+class OperationCatalog;
 
 // One portal section inside CloudBackend. The backend keeps a list of modules and drives
 // account reset, failures and visible areas through it instead of hand-written lists.
@@ -21,6 +24,15 @@ public:
     virtual void reset() = 0;
     // The same account signed in again with a renewed session: drop what the old session started.
     virtual void sessionRenewed() {}
+    // Add the module's own operations. Built-in operations (core/operations.cpp) already name
+    // their owner module, so a module that has only those registers nothing.
+    virtual void registerOperations(OperationCatalog &catalog) = 0;
+    // A response to one of the module's operations arrived; false drops it as superseded.
+    virtual bool isCurrentResponse(const ParsedOperation &operation, const QString &key) const
+    {
+        Q_UNUSED(operation) Q_UNUSED(key)
+        return true;
+    }
     // The workspace now shows these areas (core/visible_areas.h).
     virtual void visibleAreasChanged(const QSet<QString> &areas) { Q_UNUSED(areas) }
     // Every failed operation reaches every module; a module reacts only to its own operations.

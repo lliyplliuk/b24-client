@@ -13,6 +13,7 @@ public:
 
     QLatin1String moduleId() const override { return QLatin1String("tasks"); }
     void reset() override;
+    void registerOperations(OperationCatalog &) override {} // built-in operations name this module
     void operationFailed(const QString &operation, const QString &detail) override;
 
 private:

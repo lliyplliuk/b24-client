@@ -32,6 +32,7 @@ public:
     DomainApi *api() override { return this; }
     void reset() override;
     void sessionRenewed() override { reset(); }
+    void registerOperations(OperationCatalog &) override {} // built-in operations name this module
 
 private:
     using Fields = PortalHttp::Fields;

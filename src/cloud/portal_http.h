@@ -17,6 +17,8 @@ class QNetworkRequest;
 
 namespace bx {
 
+class OperationCatalog;
+
 class SessionStateHost {
 public:
     virtual ~SessionStateHost() = default;
@@ -30,7 +32,8 @@ class PortalSession : public virtual SessionStateHost {
 public:
     virtual const Session &currentSession() const = 0;
     virtual bool allowLoopback() const = 0;
-    virtual bool isCurrentResponse(OperationKind kind, const QString &key, const QString &operation) const = 0;
+    // False drops a response, or a pending read retry, that a newer request superseded.
+    virtual bool isCurrentResponse(const ParsedOperation &operation, const QString &key) const = 0;
     virtual bool isCurrentHistory(bool task, const QString &key, const QString &dialog) const = 0;
     virtual void rejectSession() = 0;
     virtual bool refreshCsrf(Session candidate, quint64 revision) = 0;
@@ -46,7 +49,8 @@ class PortalHttp final : public QObject {
     Q_OBJECT
 
 public:
-    PortalHttp(PortalSession &session, QNetworkAccessManager &network, QObject *parent);
+    // Policies, sharing, retries and hints of every request come from the catalog.
+    PortalHttp(PortalSession &session, QNetworkAccessManager &network, const OperationCatalog &catalog, QObject *parent);
     using Fields = QList<QPair<QString, QString>>;
     using Headers = QList<QPair<QByteArray, QByteArray>>;
     struct Handler {
@@ -85,8 +89,13 @@ public:
                   const QString &requestKey = {});
     void ajaxJson(QUrl url, const QJsonObject &body, const QString &operation, Handler onData,
                   const QString &requestKey = {});
-    void componentAction(const QString &action, const Fields &fields, const QString &operation, Handler onData,
-                         const QString &component = QStringLiteral("bitrix:tasks.kanban"), const QString &requestKey = {});
+    void componentAction(const QString &component, const QString &action, const Fields &fields,
+                         const QString &operation, Handler onData, const QString &requestKey = {});
+    // Session REST batch (/rest/batch.json, halt=0): commands are {name, "method?query"} pairs.
+    // The handler receives the batch result object: {result:{name:…}, result_error:{…}, …}.
+    using BatchCommands = QList<QPair<QString, QString>>;
+    void restBatch(const BatchCommands &commands, const QString &operation, Handler onData,
+                   const QString &requestKey = {});
     QByteArray csrfToken() const { return m_session.currentSession().csrf; }
     QUrl actionUrl(const QString &action) const;
     void fetchPortalHtml(const QUrl &url, std::function<void(QString)> handler);
@@ -97,6 +106,10 @@ public:
     // delivers data or a private error to each subscriber. Required reads emit failed once
     // per request. Optional lookups can deliver an empty fallback. Stopped backends and
     // stale account scopes discard replies, except for existing busy-control failures.
+    // A read (OperationAccess::Read) that fails with a network error, a dropped connection or
+    // HTTP 5xx repeats after tunables::kReadRetryDelaysMs while its account and freshness hold;
+    // its key stays occupied meanwhile. Changes, 4xx, authorization failures and cancelled
+    // requests fail at once.
     void webRequest(QUrl url, const Fields &fields, const QString &operation,
                     const QString &envelope, Handler onData, const QString &requestKey = {},
                     const std::shared_ptr<Session> &candidate = {}, bool includeResponseMeta = false,
@@ -118,7 +131,8 @@ public:
     bool atCapacity() const { return m_requests.size() >= maxRequests; }
     bool contains(const QString &key) const { return m_inflightOperations.contains(key); }
     void reserve(const QString &key) { m_inflightOperations.insert(key, nullptr); }
-    void release(const QString &key) { m_inflightOperations.remove(key); }
+    // Frees the key; a read waiting to repeat under it no longer repeats.
+    void release(const QString &key);
     void track(QNetworkReply *reply) { m_requests.insert(reply, {}); }
     void untrack(QNetworkReply *reply) { m_requests.remove(reply); }
 
@@ -130,11 +144,30 @@ public:
     void resetHistoryRetries();
     void invalidateHistory(bool task);
     void beginHistory(const QString &dialog, bool task, bool retry);
+    // Account reset: waiting read retries are dropped without a reply. abortAll() (a replaced
+    // session) settles them as stale instead of repeating them.
+    void cancelReadRetries();
+
+    // Schedules a delayed call; tests replace it to run retries without waiting.
+    using RetryTimer = std::function<void(int delayMs, std::function<void()> callback)>;
+    void setRetryTimer(RetryTimer timer) { m_retryTimer = std::move(timer); }
 
 private:
     PortalSession &m_session;
     QNetworkAccessManager &m_network;
+    const OperationCatalog &m_catalog;
     struct InflightRequest;
+    void send(QUrl url, QIODevice *body, const Headers &headers, const QString &operation,
+              const QString &envelope, Handler onData, const QString &requestKey,
+              const std::shared_ptr<Session> &candidate, bool includeResponseMeta,
+              std::optional<RequestPolicy> policyOverride, int attempt);
+    QByteArray formBody(const Fields &fields, const QByteArray &csrf) const;
+    void failRequest(const std::shared_ptr<InflightRequest> &pending, OperationKind kind,
+                     const QString &failedOperation, QString detail);
+    bool scheduleReadRetry(const QString &key, const std::shared_ptr<InflightRequest> &pending);
+    void replayRead(const QString &key, const std::shared_ptr<InflightRequest> &pending);
+    void settleStaleRead(const std::shared_ptr<InflightRequest> &pending);
+    RetryTimer m_retryTimer;
     bool scheduleHistoryRetry(const QString &operation, quint64 revision, const std::shared_ptr<InflightRequest> &pending);
     QHash<QNetworkReply *, QString> m_requests;
     QNetworkReply *m_sessionRecoveryReply = nullptr;

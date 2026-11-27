@@ -279,7 +279,7 @@ WorktimePanel::WorktimePanel(Backend *backend, WorktimeApi *worktime, QWidget *p
         offerToOpenSavedFile(this, path);
     });
     connect(m_backend, &Backend::failed, this, [this](const QString &operation, const QString &reason) {
-        const auto [kind, ids] = parseOperation(operation);
+        const auto [kind, ids, entry] = parseOperation(operation);
         switch (kind) {
         case OperationKind::Workday:
             if (!m_loadingWorkday)

@@ -498,7 +498,7 @@ void ChatPanel::showChatAssets(const QString &scope, QWidget *parent)
         page.more->setEnabled(true);
     });
     connect(m_backend, &Backend::failed, dialog, [pages, scope](const QString &op, const QString &reason) {
-        const auto [kind, ids] = parseOperation(op);
+        const auto [kind, ids, entry] = parseOperation(op);
         if (kind != OperationKind::ChatAssets || ids.value(0) != scope)
             return;
         for (int i = 0; i < int(pages->size()); ++i) {

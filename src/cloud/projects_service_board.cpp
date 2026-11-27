@@ -11,6 +11,8 @@ using namespace cloud_rows;
 
 namespace {
 
+const QString kanbanComponent = QStringLiteral("bitrix:tasks.kanban");
+
 QString boardReadKey(const QString &operation, quint64 generation)
 {
     return operation + QLatin1Char('@') + QString::number(generation);
@@ -135,9 +137,8 @@ void ProjectsService::requestProjectBoard(const QString &projectId)
         m_boardColumnCursors.clear();
         m_boardDirty = false;
     }
-    const auto component = QStringLiteral("bitrix:tasks.kanban");
     const auto generation = ++m_boardPageGeneration;
-    m_portalHttp.componentAction(QStringLiteral("applyFilter"), boardFields(projectId), op, [this, projectId, op, generation](QJsonValue data) {
+    m_portalHttp.componentAction(kanbanComponent, QStringLiteral("applyFilter"), boardFields(projectId), op, [this, projectId, op, generation](QJsonValue data) {
         if (m_openBoard != projectId || m_boardPageGeneration != generation)
             return;
         const auto board = data.toObject();
@@ -194,7 +195,7 @@ void ProjectsService::requestProjectBoard(const QString &projectId)
         }
         m_boardColumnCursors = std::move(cursors);
         emit boardLoaded(projectId, stages);
-    }, component, boardReadKey(op, generation));
+    }, boardReadKey(op, generation));
 }
 
 void ProjectsService::requestMoreBoardTasks(const QString &projectId, const QString &stageId)
@@ -225,7 +226,7 @@ void ProjectsService::requestMoreBoardTasks(const QString &projectId, const QStr
     auto fields = boardFields(projectId);
     fields.append({QStringLiteral("pageId"), QString::number(cursor->nextPage)});
     fields.append({QStringLiteral("columnId"), stageId});
-    m_portalHttp.componentAction(QStringLiteral("getColumnItems"), fields, operation,
+    m_portalHttp.componentAction(kanbanComponent, QStringLiteral("getColumnItems"), fields, operation,
         [this, projectId, stageId, operation, generation](QJsonValue data) {
         auto current = m_boardColumnCursors.find(stageId);
         if (generation != m_boardPageGeneration || projectId != m_openBoard || current == m_boardColumnCursors.end())
@@ -258,7 +259,7 @@ void ProjectsService::requestMoreBoardTasks(const QString &projectId, const QStr
         else
             current->serverExhausted = true;
         publishDeferredBoardTasks(projectId, stageId, *current);
-    }, QStringLiteral("bitrix:tasks.kanban"), key);
+    }, key);
 }
 
 void ProjectsService::publishDeferredBoardTasks(const QString &projectId, const QString &stageId, BoardColumnCursor &cursor)
@@ -391,7 +392,7 @@ void ProjectsService::boardMutation(const QString &action, const QString &projec
     fields.append(boardFields(projectId));
     if (!onData.onData)
         onData = [this, projectId](QJsonValue) { emit boardUpdated(projectId); };
-    m_portalHttp.componentAction(action, fields, operationKey(OperationKind::BoardEdit, projectId), std::move(onData));
+    m_portalHttp.componentAction(kanbanComponent, action, fields, operationKey(OperationKind::BoardEdit, projectId), std::move(onData));
 }
 
 void ProjectsService::moveTask(const QString &projectId, const QString &taskId, const QString &stageId)
@@ -438,7 +439,7 @@ void ProjectsService::saveStage(const QString &projectId, const QString &stageId
         emit failed(operation, QStringLiteral("Проверьте название и положение стадии"));
         return;
     }
-    m_portalHttp.componentAction(QStringLiteral("applyFilter"), boardFields(projectId), operation,
+    m_portalHttp.componentAction(kanbanComponent, QStringLiteral("applyFilter"), boardFields(projectId), operation,
                     [this, projectId, stageId, cleanTitle, afterStageId, requestedColor, colorOnly, operation](QJsonValue data) {
         const auto columns = data.toObject().value(QStringLiteral("columns"));
         if (!columns.isArray())
@@ -500,7 +501,7 @@ void ProjectsService::deleteStage(const QString &projectId, const QString &stage
         emit failed(operation, QStringLiteral("Проверьте проект и стадию"));
         return;
     }
-    m_portalHttp.componentAction(QStringLiteral("applyFilter"), boardFields(projectId), operation,
+    m_portalHttp.componentAction(kanbanComponent, QStringLiteral("applyFilter"), boardFields(projectId), operation,
                     [this, projectId, stageId, operation](QJsonValue data) {
         const auto board = data.toObject();
         const auto columns = board.value(QStringLiteral("columns"));

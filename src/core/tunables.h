@@ -27,6 +27,11 @@ inline constexpr int kReconnectMaxAttempts = 10;
 inline constexpr int kReconnectBaseDelayMs = 1000;
 inline constexpr int kReconnectMaxDelayMs = 30000;
 
+// Portal reads (OperationAccess::Read) repeat after a network error, a dropped connection or
+// HTTP 5xx: up to three repeats, after 1 s, 2 s and 4 s. Changes never repeat on their own.
+// Approved by owner 2026-11-27.
+inline constexpr int kReadRetryDelaysMs[] = {1000, 2000, 4000};
+
 // Incoming call safety limit: the ring is dropped if no end event arrives (approved by owner 2026-11-27).
 inline constexpr int kIncomingCallSafetyMs = 60000;
 // Ringtone repeats after a player that played at least this long (approved by owner 2026-11-27).

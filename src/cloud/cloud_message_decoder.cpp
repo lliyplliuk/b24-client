@@ -329,10 +329,8 @@ void CloudBackend::requestMessageContext(const QString &dialogId, const QString 
                   [this, dialogId, messageId, expectedMessage, operation](const QString &canonicalDialog, qint64 chatId) {
         // The browser uses this batch for context and marks the message read in a separate command.
         // Loading a context here only needs the read-only command in that batch.
-        const auto url = OriginGuard(m_session.origin).resolve(QStringLiteral("/rest/batch.json"));
         const auto method = QStringLiteral("im.v2.Chat.Message.getContext?id=%1&range=25").arg(expectedMessage);
-        m_portalHttp.webRequest(url, {{QStringLiteral("halt"), QStringLiteral("0")}, {QStringLiteral("cmd[context]"), method}},
-                   operation, QStringLiteral("result"),
+        m_portalHttp.restBatch({{QStringLiteral("context"), method}}, operation,
                    [this, dialogId, messageId, canonicalDialog, expectedMessage, chatId, operation](QJsonValue batch) {
             const auto result = batch.toObject().value(QStringLiteral("result")).toObject();
             const auto context = result.value(QStringLiteral("context")).toObject();

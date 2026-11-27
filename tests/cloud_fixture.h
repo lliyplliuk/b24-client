@@ -156,6 +156,9 @@ public:
     mutable QList<qint64> taskAuditorIds{13};
     QByteArray legacyTaskAuditors = R"({"33":{"id":33,"name":"Наблюдатель","icon":"/upload/resize_cache/task-auditor-legacy.png"}})";
     bool presencePinsFixture = false;
+    // Statuses answered to an action in order ("close" drops the connection mid-response); afterwards the
+    // action gets its ordinary reply, or an empty AJAX success when it has none.
+    QHash<QString, QList<QByteArray>> scriptedStatuses;
 
 private:
     void respond(QTcpSocket *socket, QByteArray &buffer);
@@ -217,9 +220,31 @@ public:
     static void resetAccount(bx::CloudBackend &backend) { backend.resetAccountScopedState(); }
     static quint64 sessionRevision(const bx::CloudBackend &backend) { return backend.m_sessionRevision; }
     static void expireChatBadgeCooldown(bx::CloudBackend &backend) { backend.m_chatBadgeRefresh.invalidate(); }
+    static void markRecentDirty(bx::CloudBackend &backend) { backend.m_timeline.invalidateRecent(); }
+    static void stopRefresh(bx::CloudBackend &backend) { backend.m_refresh.stop(); }
+    static bool refreshScheduled(const bx::CloudBackend &backend) { return backend.m_refresh.isActive(); }
     static void refreshNow(bx::CloudBackend &backend)
     {
         backend.m_refresh.stop();
         backend.refreshDirtyViews();
     }
 };
+
+namespace cloud_test {
+
+// Collects scheduled read retries so a test runs them without waiting.
+struct RetryClock {
+    QList<int> delays;
+    QList<std::function<void()>> waiting;
+
+    void attach(bx::CloudBackend &backend)
+    {
+        CloudTestAccess::http(backend).setRetryTimer([this](int delayMs, std::function<void()> retry) {
+            delays.append(delayMs);
+            waiting.append(std::move(retry));
+        });
+    }
+    void fire() { waiting.takeFirst()(); }
+};
+
+} // namespace cloud_test

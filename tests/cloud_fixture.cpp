@@ -206,6 +206,29 @@ void CloudFixture::respond(QTcpSocket *socket, QByteArray &buffer)
     request.form = QUrlQuery(QString::fromUtf8(request.body));
     requests.append(request);
     buffer.clear();
+    if (const auto script = scriptedStatuses.find(request.action()); script != scriptedStatuses.end()) {
+        if (!script->isEmpty()) {
+            const auto scripted = script->takeFirst();
+            if (scripted == "close") {
+                // The connection drops mid-response; before any response Qt itself would resend.
+                socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n"
+                              "Content-Length: 100\r\n\r\n{}");
+                socket->disconnectFromHost();
+                return;
+            }
+            socket->write("HTTP/1.1 " + scripted + "\r\nConnection: close\r\n"
+                          "Content-Type: application/json; charset=utf-8\r\nContent-Length: 2\r\n\r\n{}");
+            socket->disconnectFromHost();
+            return;
+        }
+        auto body = reply(request);
+        if (body.isEmpty())
+            body = ajaxResult("{}");
+        socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: application/json; charset=utf-8\r\n"
+                      "Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+        socket->disconnectFromHost();
+        return;
+    }
     if ((closeChatSnapshotConnection || closeChatHistoryConnections) && request.action() == QLatin1String("im.v2.Chat.load")) {
         socket->abort();
         return;

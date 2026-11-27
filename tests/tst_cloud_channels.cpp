@@ -23,6 +23,17 @@
 
 using namespace bx;
 
+class CloudTestAccess {
+public:
+    // Read retries (tunables::kReadRetryDelaysMs) run at once instead of after real pauses.
+    static void retryReadsAtOnce(CloudBackend &backend)
+    {
+        backend.m_portalHttp.setRetryTimer([](int, std::function<void()> retry) {
+            QTimer::singleShot(0, std::move(retry));
+        });
+    }
+};
+
 namespace {
 
 const QString loadAction = QStringLiteral("im.v2.Chat.load");
@@ -212,6 +223,7 @@ void TestCloudChannels::temporaryFolderRequestFailure()
         return ajax("{}");
     };
     CloudBackend backend(fixture.session(), true);
+    CloudTestAccess::retryReadsAtOnce(backend);
     backend.start();
     QSignalSpy loaded(&backend, &Backend::chatFoldersLoaded);
     QSignalSpy unavailable(&backend, &Backend::chatFoldersUnavailable);

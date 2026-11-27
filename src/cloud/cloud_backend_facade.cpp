@@ -5,9 +5,9 @@
 
 namespace bx {
 
-bool CloudBackend::isCurrentResponse(OperationKind kind, const QString &key, const QString &operation) const
+bool CloudBackend::isCurrentResponse(const ParsedOperation &operation, const QString &key) const
 {
-    return m_projects.isCurrentResponse(kind, key, operation);
+    return m_operationOwners.isCurrentResponse(operation, key);
 }
 
 void CloudBackend::ajax(const QString &action, Fields fields, const QString &operation, Handler handler,
@@ -31,13 +31,6 @@ void CloudBackend::ajaxJson(QUrl url, const QJsonObject &body, const QString &op
                            Handler handler, const QString &requestKey)
 {
     m_portalHttp.ajaxJson(std::move(url), body, operation, std::move(handler), requestKey);
-}
-
-void CloudBackend::componentAction(const QString &action, const Fields &fields,
-                                   const QString &operation, Handler handler, const QString &component,
-                                   const QString &requestKey)
-{
-    m_portalHttp.componentAction(action, fields, operation, std::move(handler), component, requestKey);
 }
 
 void CloudBackend::cancelSessionRecovery()

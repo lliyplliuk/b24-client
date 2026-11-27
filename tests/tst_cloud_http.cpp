@@ -26,7 +26,170 @@ private slots:
     void joinedSubscribersRespectAccountScope_data();
     void joinedSubscribersRespectAccountScope();
     void overlappingTaskSearchFailure();
+    void retriesReadAfterTransientFailures_data();
+    void retriesReadAfterTransientFailures();
+    void readFailsAfterLastRetry();
+    void doesNotRetryChanges();
+    void doesNotRetryClientErrors_data();
+    void doesNotRetryClientErrors();
+    void accountChangeStopsReadRetries();
+    void releaseStopsWaitingReadRetry();
+    void subscribersJoinedDuringRetryShareTheResult();
+    void retryCarriesRotatedSessionToken();
+    void sessionRecoverySettlesWaitingReadRetry();
 };
+
+namespace {
+
+const QString retryAction = QStringLiteral("test.retry.probe");
+
+QStringList failuresFor(const QSignalSpy &failures, const QString &operation)
+{
+    QStringList details;
+    for (const auto &failure : failures) {
+        if (failure.first().toString() == operation)
+            details.append(failure.at(1).toString());
+    }
+    return details;
+}
+
+} // namespace
+
+void TestCloudHttp::retriesReadAfterTransientFailures_data()
+{
+    QTest::addColumn<QList<QByteArray>>("statuses");
+    QTest::newRow("server errors") << QList<QByteArray>{"503 Service Unavailable", "502 Bad Gateway",
+                                                        "500 Internal Server Error"};
+    QTest::newRow("dropped connections") << QList<QByteArray>{"close", "close", "close"};
+}
+
+void TestCloudHttp::retriesReadAfterTransientFailures()
+{
+    QFETCH(QList<QByteArray>, statuses);
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    fixture.scriptedStatuses.insert(retryAction, statuses);
+    CloudBackend backend(fixture.session(), true);
+    backend.start();
+    RetryClock clock;
+    clock.attach(backend);
+    QSignalSpy failures(&backend, &Backend::failed);
+    const auto operation = operationKey(OperationKind::Subtasks, QStringLiteral("4242"));
+    int delivered = 0;
+    CloudTestAccess::http(backend).ajax(retryAction, {}, operation, [&delivered](QJsonValue) { ++delivered; });
+
+    for (int retry = 0; retry < 3; ++retry) {
+        QTRY_COMPARE(clock.waiting.size(), 1);
+        QVERIFY(CloudTestAccess::http(backend).contains(operation));
+        clock.fire();
+    }
+    QTRY_COMPARE(delivered, 1);
+    QCOMPARE(clock.delays, (QList<int>{1000, 2000, 4000}));
+    QCOMPARE(fixture.requestsFor(retryAction).size(), 4);
+    QVERIFY(failuresFor(failures, operation).isEmpty());
+}
+
+void TestCloudHttp::readFailsAfterLastRetry()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    fixture.scriptedStatuses.insert(retryAction, QList<QByteArray>(4, "503 Service Unavailable"));
+    CloudBackend backend(fixture.session(), true);
+    backend.start();
+    RetryClock clock;
+    clock.attach(backend);
+    QSignalSpy failures(&backend, &Backend::failed);
+    const auto operation = operationKey(OperationKind::Subtasks, QStringLiteral("4242"));
+    int delivered = 0;
+    CloudTestAccess::http(backend).ajax(retryAction, {}, operation, [&delivered](QJsonValue) { ++delivered; });
+
+    for (int retry = 0; retry < 3; ++retry) {
+        QTRY_COMPARE(clock.waiting.size(), 1);
+        QVERIFY(failuresFor(failures, operation).isEmpty());
+        clock.fire();
+    }
+    QTRY_COMPARE(failuresFor(failures, operation).size(), 1);
+    QVERIFY(failuresFor(failures, operation).first().contains(QStringLiteral("HTTP 503")));
+    QCOMPARE(fixture.requestsFor(retryAction).size(), 4);
+    QCOMPARE(clock.delays.size(), 3);
+    QVERIFY(clock.waiting.isEmpty());
+    QCOMPARE(delivered, 0);
+    QVERIFY(!CloudTestAccess::http(backend).contains(operation));
+}
+
+void TestCloudHttp::doesNotRetryChanges()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    fixture.scriptedStatuses.insert(retryAction, {"503 Service Unavailable", "close"});
+    CloudBackend backend(fixture.session(), true);
+    backend.start();
+    RetryClock clock;
+    clock.attach(backend);
+    QSignalSpy failures(&backend, &Backend::failed);
+    const auto deletion = operationKey(OperationKind::DeleteTask, QStringLiteral("4242"));
+    CloudTestAccess::http(backend).ajax(retryAction, {}, deletion, [](QJsonValue) { QFAIL("no data expected"); });
+    QTRY_COMPARE(failuresFor(failures, deletion).size(), 1);
+    const auto creation = operationKey(OperationKind::CreateTask, QStringLiteral("4242"));
+    CloudTestAccess::http(backend).ajax(retryAction, {}, creation, [](QJsonValue) { QFAIL("no data expected"); });
+    QTRY_COMPARE(failuresFor(failures, creation).size(), 1);
+
+    QCOMPARE(fixture.requestsFor(retryAction).size(), 2);
+    QVERIFY(clock.delays.isEmpty());
+}
+
+void TestCloudHttp::doesNotRetryClientErrors_data()
+{
+    QTest::addColumn<QByteArray>("status");
+    QTest::newRow("bad request") << QByteArray("400 Bad Request");
+    QTest::newRow("not found") << QByteArray("404 Not Found");
+    QTest::newRow("rate limited") << QByteArray("429 Too Many Requests");
+}
+
+void TestCloudHttp::doesNotRetryClientErrors()
+{
+    QFETCH(QByteArray, status);
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    fixture.scriptedStatuses.insert(retryAction, {status});
+    CloudBackend backend(fixture.session(), true);
+    backend.start();
+    RetryClock clock;
+    clock.attach(backend);
+    QSignalSpy failures(&backend, &Backend::failed);
+    const auto operation = operationKey(OperationKind::Subtasks, QStringLiteral("4242"));
+    CloudTestAccess::http(backend).ajax(retryAction, {}, operation, [](QJsonValue) { QFAIL("no data expected"); });
+
+    QTRY_COMPARE(failuresFor(failures, operation).size(), 1);
+    QCOMPARE(fixture.requestsFor(retryAction).size(), 1);
+    QVERIFY(clock.delays.isEmpty());
+}
+
+void TestCloudHttp::accountChangeStopsReadRetries()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    fixture.scriptedStatuses.insert(retryAction, {"503 Service Unavailable"});
+    CloudBackend backend(fixture.session(), true);
+    backend.start();
+    RetryClock clock;
+    clock.attach(backend);
+    QSignalSpy failures(&backend, &Backend::failed);
+    const auto operation = operationKey(OperationKind::Subtasks, QStringLiteral("4242"));
+    int delivered = 0;
+    CloudTestAccess::http(backend).ajax(retryAction, {}, operation, [&delivered](QJsonValue) { ++delivered; });
+    QTRY_COMPARE(clock.waiting.size(), 1);
+    QVERIFY(CloudTestAccess::http(backend).contains(operation));
+
+    CloudTestAccess::resetAccount(backend);
+    QVERIFY(!CloudTestAccess::http(backend).contains(operation));
+    clock.fire();
+    QTest::qWait(100);
+    QCOMPARE(fixture.requestsFor(retryAction).size(), 1);
+    QCOMPARE(delivered, 0);
+    QVERIFY(failuresFor(failures, operation).isEmpty());
+    QCOMPARE(clock.delays.size(), 1);
+}
 
 void TestCloudHttp::dropsDuplicateSendBeforePosting()
 {
@@ -380,6 +543,125 @@ void TestCloudHttp::refusesToFollowRedirectWithSession()
     QCOMPARE(errors.first().first().toString(), QStringLiteral("projects"));
     QVERIFY(projects.isEmpty());
     QVERIFY(otherOrigin.requests.isEmpty());
+}
+
+void TestCloudHttp::releaseStopsWaitingReadRetry()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    fixture.scriptedStatuses.insert(retryAction, {"503 Service Unavailable"});
+    CloudBackend backend(fixture.session(), true);
+    backend.start();
+    RetryClock clock;
+    clock.attach(backend);
+    const auto operation = operationKey(OperationKind::Subtasks, QStringLiteral("4242"));
+    int delivered = 0;
+    CloudTestAccess::http(backend).ajax(retryAction, {}, operation, [&delivered](QJsonValue) { ++delivered; });
+    QTRY_COMPARE(clock.waiting.size(), 1);
+
+    CloudTestAccess::http(backend).release(operation);
+    QVERIFY(!CloudTestAccess::http(backend).contains(operation));
+    clock.fire();
+    QTest::qWait(100);
+    QCOMPARE(fixture.requestsFor(retryAction).size(), 1);
+    QCOMPARE(delivered, 0);
+}
+
+void TestCloudHttp::subscribersJoinedDuringRetryShareTheResult()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    fixture.scriptedStatuses.insert(retryAction, {"503 Service Unavailable"});
+    CloudBackend backend(fixture.session(), true);
+    backend.start();
+    RetryClock clock;
+    clock.attach(backend);
+    const auto operation = operationKey(OperationKind::Subtasks, QStringLiteral("4242"));
+    int first = 0, joined = 0;
+    CloudTestAccess::http(backend).ajax(retryAction, {}, operation, [&first](QJsonValue) { ++first; });
+    QTRY_COMPARE(clock.waiting.size(), 1);
+    CloudTestAccess::http(backend).ajax(retryAction, {}, operation, [&joined](QJsonValue) { ++joined; });
+    clock.fire();
+
+    QTRY_COMPARE(first, 1);
+    QTRY_COMPARE(joined, 1);
+    QCOMPARE(fixture.requestsFor(retryAction).size(), 2);
+}
+
+void TestCloudHttp::retryCarriesRotatedSessionToken()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    fixture.scriptedStatuses.insert(retryAction, {"503 Service Unavailable"});
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy history(&backend, &Backend::chatMessagesLoaded);
+    backend.start();
+    RetryClock clock;
+    clock.attach(backend);
+    const auto operation = operationKey(OperationKind::Subtasks, QStringLiteral("4242"));
+    int delivered = 0;
+    CloudTestAccess::http(backend).ajax(retryAction, {}, operation, [&delivered](QJsonValue) { ++delivered; });
+    QTRY_COMPARE(clock.waiting.size(), 1);
+
+    // An accepted reply rotates the session while the read waits.
+    fixture.chatResponseHeaders = "Set-Cookie: BITRIX_TEST=rotated; Path=/; HttpOnly\r\n"
+        "X-Bitrix-Csrf-Token: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\r\n";
+    const auto revision = CloudTestAccess::sessionRevision(backend);
+    backend.requestChatMessages(QStringLiteral("chat91"));
+    QTRY_COMPARE(history.size(), 1);
+    QCOMPARE(CloudTestAccess::sessionRevision(backend), revision + 1);
+    clock.fire();
+
+    QTRY_COMPARE(delivered, 1);
+    const auto requests = fixture.requestsFor(retryAction);
+    QCOMPARE(requests.size(), 2);
+    QCOMPARE(requests.first().field(QStringLiteral("sessid")), QString::fromLatin1(fixtureCsrf));
+    QCOMPARE(requests.last().field(QStringLiteral("sessid")), QString(32, QLatin1Char('b')));
+    QCOMPARE(requests.last().headers.value("x-bitrix-csrf-token"), QByteArray(32, 'b'));
+    QCOMPARE(requests.last().headers.value("cookie"), QByteArray("BITRIX_TEST=rotated"));
+}
+
+void TestCloudHttp::sessionRecoverySettlesWaitingReadRetry()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy chats(&backend, &Backend::recentChatsLoaded);
+    QSignalSpy recovered(&backend, &CloudBackend::sessionRecovered);
+    backend.start();
+    backend.requestRecentChats();
+    QTRY_VERIFY(!chats.isEmpty());
+    fixture.scriptedStatuses.insert(retryAction, {"503 Service Unavailable"});
+    RetryClock clock;
+    clock.attach(backend);
+    const auto operation = operationKey(OperationKind::Subtasks, QStringLiteral("4242"));
+    QStringList errors;
+    int delivered = 0;
+    CloudTestAccess::http(backend).ajax(retryAction, {}, operation, PortalHttp::Handler(
+        [&delivered](QJsonValue) { ++delivered; }, [&errors](const QString &error) { errors.append(error); }));
+    QTRY_COMPARE(clock.waiting.size(), 1);
+
+    // The portal rejects the session while the read waits; the user signs in again.
+    QSignalSpy struck(&backend, &CloudBackend::sessionRejected);
+    fixture.chatResponseOverride = R"({"status":"error","data":null,"errors":[{"code":"invalid_csrf"}]})";
+    fixture.denyCanonicalSession = true;
+    backend.requestChatMessages(QStringLiteral("chat91"));
+    QTRY_COMPARE(struck.size(), 1);
+    fixture.chatResponseOverride.clear();
+    fixture.denyCanonicalSession = false;
+    QVERIFY(errors.isEmpty());
+
+    auto fresh = fixture.session();
+    fresh.cookie = "BITRIX_TEST=fresh";
+    backend.recoverSession(fresh, [] { return true; });
+    QTRY_COMPARE(recovered.size(), 1);
+    QCOMPARE(errors, QStringList{QStringLiteral("Чтение больше не актуально")});
+    QVERIFY(!CloudTestAccess::http(backend).contains(operation));
+
+    clock.fire();
+    QTest::qWait(100);
+    QCOMPARE(fixture.requestsFor(retryAction).size(), 1);
+    QCOMPARE(delivered, 0);
 }
 
 QTEST_GUILESS_MAIN(TestCloudHttp)

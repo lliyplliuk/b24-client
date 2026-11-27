@@ -1,5 +1,7 @@
 #include "operations.h"
 
+#include "core/operation_catalog.h"
+
 #include <QDebug>
 #include <QUuid>
 #include <iterator>
@@ -7,121 +9,136 @@
 namespace bx {
 namespace {
 
-struct OperationSpec {
-    OperationKind kind;
-    QLatin1String prefix;
-    int idCount;
-    RequestPolicy policy;
+using K = OperationKind;
+using P = RequestPolicy;
+constexpr auto Read = OperationAccess::Read;
+constexpr auto Change = OperationAccess::Change;
+constexpr auto Service = OperationAccess::Service;
+constexpr bool Shared = true;
+constexpr bool Own = false;
+constexpr bool EscapeIds = true;
+constexpr QLatin1String None{};
+constexpr QLatin1String Chats("chats");
+constexpr QLatin1String Tasks("tasks");
+constexpr QLatin1String Projects("projects");
+constexpr QLatin1String Notifications("notifications");
+constexpr const char *NoHint = nullptr;
+constexpr const char *ResendHint = ". Проверьте историю перед повторной отправкой";
+constexpr const char *ReattachHint = ". Проверьте файлы задачи перед повторным прикреплением";
+constexpr const char *ResaveHint = ". Проверьте сохранённые изменения перед повтором";
 
-    // Require every catalog entry to choose a policy.
-    constexpr OperationSpec(OperationKind kind, QLatin1String prefix, int idCount, RequestPolicy policy)
-        : kind(kind), prefix(prefix), idCount(idCount), policy(policy) {}
-};
+// Every built-in operation chooses its policy, access, sharing, owner and hint.
+constexpr OperationSpec builtin(K kind, const char *prefix, int idCount, P policy, OperationAccess access,
+                                bool shared, QLatin1String owner, const char *hint, bool escapeIds = false)
+{
+    return OperationSpec(QLatin1String(prefix), idCount, policy, access, shared, escapeIds, owner, hint, kind);
+}
 
+// A read step inside a mutation still belongs to that mutation, so only plain reads are shared.
 constexpr OperationSpec operations[] = {
-    {OperationKind::Unknown, {}, 0, RequestPolicy::Required},
-    {OperationKind::AttachTask, QLatin1String("attach-task:"), 1, RequestPolicy::AccountScoped},
-    {OperationKind::Board, QLatin1String("board:"), 1, RequestPolicy::Required},
-    {OperationKind::BoardColumn, QLatin1String("board-column:"), 2, RequestPolicy::Required},
-    {OperationKind::BoardEdit, QLatin1String("board-edit:"), 1, RequestPolicy::NotifyAccountChange},
-    {OperationKind::Chat, QLatin1String("chat:"), 1, RequestPolicy::Required},
-    {OperationKind::ChatAssets, QLatin1String("chat-assets:"), 3, RequestPolicy::Required},
-    {OperationKind::ChatBadgesSnapshot, QLatin1String("chat-badges-snapshot"), 0, RequestPolicy::Optional},
-    {OperationKind::ChatFolders, QLatin1String("im.v2.Folder.list"), 0, RequestPolicy::Optional},
-    {OperationKind::ChatHistoryIdentity, QLatin1String("chat-history-identity"), 0, RequestPolicy::Required},
-    {OperationKind::ChatHistoryRead, QLatin1String("chat-history-read:"), 1, RequestPolicy::HistoryRead},
-    {OperationKind::ChatHistorySnapshot, QLatin1String("chat-history-snapshot:"), 1, RequestPolicy::HistorySnapshot},
-    {OperationKind::ChatImageUpload, QLatin1String("chat-image-upload:"), 2, RequestPolicy::Required},
-    {OperationKind::ChatMember, QLatin1String("chat-member:"), 1, RequestPolicy::Required},
-    {OperationKind::ChatPin, QLatin1String("chat-pin:"), 1, RequestPolicy::NotifyAccountChange},
-    {OperationKind::ChatSoundSettings, QLatin1String("chat-sound-settings"), 0, RequestPolicy::Required},
-    {OperationKind::ChatTyping, QLatin1String("chat-typing:"), 1, RequestPolicy::Optional},
-    {OperationKind::Chats, QLatin1String("chats"), 0, RequestPolicy::Required},
-    {OperationKind::Checklist, QLatin1String("checklist:"), 1, RequestPolicy::Required},
-    {OperationKind::ChecklistWrite, QLatin1String("checklist-write:"), 1, RequestPolicy::Required},
-    {OperationKind::ConfirmNotification, QLatin1String("confirm-notification"), 0, RequestPolicy::Required},
-    {OperationKind::CreateChat, QLatin1String("create-chat"), 0, RequestPolicy::AccountScoped},
-    {OperationKind::CreateProject, QLatin1String("create-project"), 0, RequestPolicy::NotifyAccountChange},
-    {OperationKind::CreateSubtask, QLatin1String("create-subtask:"), 1, RequestPolicy::AccountScoped},
-    {OperationKind::CreateTask, QLatin1String("create-task:"), 1, RequestPolicy::AccountScoped},
-    {OperationKind::CreateTaskFromMessage, QLatin1String("create-task-from-message:"), 2, RequestPolicy::Required},
-    {OperationKind::CsrfRefresh, QLatin1String("csrf-refresh"), 0, RequestPolicy::Required},
-    {OperationKind::CurrentPerson, QLatin1String("current-person:"), 1, RequestPolicy::Optional},
-    {OperationKind::DeleteNotification, QLatin1String("delete-notification"), 0, RequestPolicy::Required},
-    {OperationKind::DeleteTask, QLatin1String("delete-task:"), 1, RequestPolicy::Required},
-    {OperationKind::ForwardMessage, QLatin1String("forward-message:"), 2, RequestPolicy::Required},
-    {OperationKind::GanttLinks, QLatin1String("gantt-links:"), 1, RequestPolicy::Required},
-    {OperationKind::InvalidMessageReaction, QLatin1String("message-reaction"), 0, RequestPolicy::Required},
-    {OperationKind::LinkPreview, QLatin1String("link-preview:"), 1, RequestPolicy::Optional},
-    {OperationKind::LinkPreviewChatAssets, QLatin1String("link-preview:chat-assets:"), 1, RequestPolicy::Optional},
-    {OperationKind::LinkPreviewStage, QLatin1String("link-preview:stage:"), 1, RequestPolicy::Optional},
-    {OperationKind::MessageAction, QLatin1String("message-action:"), 2, RequestPolicy::Required},
-    {OperationKind::MessageContext, QLatin1String("message-context:"), 2, RequestPolicy::Required},
-    {OperationKind::MessageEdit, QLatin1String("message-edit:"), 2, RequestPolicy::Required},
-    {OperationKind::MessageFileDownload, QLatin1String("message-file-download"), 0, RequestPolicy::Required},
-    {OperationKind::MessagePoll, QLatin1String("message-poll:"), 1, RequestPolicy::Optional},
-    {OperationKind::MessageVote, QLatin1String("message-vote:"), 1, RequestPolicy::Required},
-    {OperationKind::MessageReaction, QLatin1String("message-reaction:"), 3, RequestPolicy::Required},
-    {OperationKind::MessageViewers, QLatin1String("message-viewers:"), 1, RequestPolicy::Optional},
-    {OperationKind::NotificationBatch, QLatin1String("notification-batch:"), 2, RequestPolicy::Required},
-    {OperationKind::NotificationSettings, QLatin1String("notification-settings"), 0, RequestPolicy::Required},
-    {OperationKind::NotificationSettingsUpdate, QLatin1String("notification-settings-update"), 0, RequestPolicy::Required},
-    {OperationKind::Notifications, QLatin1String("notifications"), 0, RequestPolicy::Required},
-    {OperationKind::NotificationsOlder, QLatin1String("notifications-older"), 0, RequestPolicy::Required},
-    {OperationKind::OlderChat, QLatin1String("older-chat:"), 3, RequestPolicy::Required},
-    {OperationKind::Person, QLatin1String("person:"), 1, RequestPolicy::AccountScoped},
-    {OperationKind::Pins, QLatin1String("pins:"), 1, RequestPolicy::Required},
-    {OperationKind::PortalStatus, QLatin1String("portal-status"), 0, RequestPolicy::Required},
-    {OperationKind::PortalStatusBootstrap, QLatin1String("portal-status-bootstrap"), 0, RequestPolicy::Optional},
-    {OperationKind::PortalStatusUpdate, QLatin1String("portal-status-update"), 0, RequestPolicy::Required},
-    {OperationKind::ProjectFiles, QLatin1String("project-files:"), 2, RequestPolicy::Optional},
-    {OperationKind::ProjectMembers, QLatin1String("project-members:"), 1, RequestPolicy::Optional},
-    {OperationKind::ProjectPageFallback, QLatin1String("project-page-fallback"), 0, RequestPolicy::Optional},
-    {OperationKind::ProjectPin, QLatin1String("project-pin:"), 1, RequestPolicy::NotifyAccountChange},
-    {OperationKind::ProjectPinIdentity, QLatin1String("project-pin-identity"), 0, RequestPolicy::Optional},
-    {OperationKind::ProjectStages, QLatin1String("project-stages:"), 1, RequestPolicy::Required},
-    {OperationKind::ProjectTaskChats, QLatin1String("project-task-chats:"), 1, RequestPolicy::Required},
-    {OperationKind::ProjectUnreadDialogs, QLatin1String("project-unread:dialogs"), 0, RequestPolicy::Optional},
-    {OperationKind::ProjectUnreadTasks, QLatin1String("project-unread:tasks"), 0, RequestPolicy::Optional},
-    {OperationKind::Projects, QLatin1String("projects"), 0, RequestPolicy::Required},
-    {OperationKind::Push, QLatin1String("push"), 0, RequestPolicy::Required},
-    {OperationKind::ReadAllNotifications, QLatin1String("read-all-notifications"), 0, RequestPolicy::Required},
-    {OperationKind::ReadNotification, QLatin1String("read-notification"), 0, RequestPolicy::Required},
-    {OperationKind::ReadNotifications, QLatin1String("read-notifications"), 0, RequestPolicy::Required},
-    {OperationKind::ReadVisibleAnchors, QLatin1String("read-visible:anchors:"), 1, RequestPolicy::Optional},
-    {OperationKind::ReadVisibleMessages, QLatin1String("read-visible:messages:"), 1, RequestPolicy::Optional},
-    {OperationKind::RecentUserStatus, QLatin1String("recent-user-status"), 0, RequestPolicy::Optional},
-    {OperationKind::SearchChat, QLatin1String("search-chat:"), 1, RequestPolicy::Required},
-    {OperationKind::SearchChats, QLatin1String("search-chats:"), 1, RequestPolicy::Required},
-    {OperationKind::SearchNotifications, QLatin1String("search-notifications:"), 1, RequestPolicy::Required},
-    {OperationKind::SearchPeople, QLatin1String("search-people:"), 1, RequestPolicy::Optional},
-    {OperationKind::SearchProjectTasks, QLatin1String("search-project-tasks:"), 1, RequestPolicy::NotifyAccountChange},
-    {OperationKind::SearchTaskChat, QLatin1String("search-task-chat:"), 1, RequestPolicy::Required},
-    {OperationKind::SearchTaskChats, QLatin1String("search-task-chats:"), 1, RequestPolicy::Required},
-    {OperationKind::SendChat, QLatin1String("send:chat:"), 1, RequestPolicy::NotifyAccountChange},
-    {OperationKind::SendTask, QLatin1String("send:task:"), 1, RequestPolicy::NotifyAccountChange},
-    {OperationKind::SessionKeepalive, QLatin1String("session-keepalive"), 0, RequestPolicy::Optional},
-    {OperationKind::SessionRecovery, QLatin1String("session-recovery"), 0, RequestPolicy::Required},
-    {OperationKind::SettingsIdentity, QLatin1String("settings-identity"), 0, RequestPolicy::Optional},
-    {OperationKind::Subtasks, QLatin1String("subtasks:"), 1, RequestPolicy::Required},
-    {OperationKind::Task, QLatin1String("task:"), 1, RequestPolicy::Required},
-    {OperationKind::TaskCardAction, QLatin1String("task-card-action:"), 2, RequestPolicy::Required},
-    {OperationKind::TaskCardRead, QLatin1String("task-card-read:"), 2, RequestPolicy::Required},
-    {OperationKind::TaskChatTitles, QLatin1String("task-chat-titles"), 0, RequestPolicy::Required},
-    {OperationKind::TaskChatTitlesRequest, QLatin1String("task-chat-titles:"), 2, RequestPolicy::Required},
-    {OperationKind::TaskChats, QLatin1String("task-chats"), 0, RequestPolicy::Required},
-    {OperationKind::TaskDetails, QLatin1String("task-details:"), 1, RequestPolicy::Optional},
-    {OperationKind::TaskFiles, QLatin1String("task-files:"), 1, RequestPolicy::Required},
-    {OperationKind::TaskHistory, QLatin1String("task-history:"), 1, RequestPolicy::Optional},
-    {OperationKind::TaskMessages, QLatin1String("task-messages:"), 1, RequestPolicy::Required},
-    {OperationKind::Timeline, QLatin1String("timeline:"), 1, RequestPolicy::Required},
-    {OperationKind::UpdateTask, QLatin1String("update-task:"), 1, RequestPolicy::Required},
-    {OperationKind::UploadChat, QLatin1String("upload-chat:"), 1, RequestPolicy::NotifyAccountChange},
-    {OperationKind::UploadTaskChat, QLatin1String("upload-task-chat:"), 1, RequestPolicy::NotifyAccountChange},
-    {OperationKind::Workday, QLatin1String("workday"), 0, RequestPolicy::Required},
-    {OperationKind::WorkdayChange, QLatin1String("workday-change"), 0, RequestPolicy::Required},
-    {OperationKind::WorktimeExport, QLatin1String("worktime-export:"), 1, RequestPolicy::Required},
-    {OperationKind::WorktimeSheet, QLatin1String("worktime-sheet:"), 1, RequestPolicy::Required},
+    builtin(K::Unknown, "", 0, P::Required, Change, Own, None, NoHint),
+    builtin(K::AttachTask, "attach-task:", 1, P::AccountScoped, Change, Own, Tasks, ReattachHint),
+    builtin(K::Board, "board:", 1, P::Required, Read, Shared, Projects, NoHint),
+    builtin(K::BoardColumn, "board-column:", 2, P::Required, Read, Shared, Projects, NoHint),
+    builtin(K::BoardEdit, "board-edit:", 1, P::NotifyAccountChange, Change, Own, Projects, ResaveHint),
+    builtin(K::Chat, "chat:", 1, P::Required, Read, Own, Chats, NoHint),
+    builtin(K::ChatAssets, "chat-assets:", 3, P::Required, Read, Shared, None, NoHint),
+    builtin(K::ChatBadgesSnapshot, "chat-badges-snapshot", 0, P::Optional, Read, Shared, None, NoHint),
+    builtin(K::ChatFolders, "im.v2.Folder.list", 0, P::Optional, Read, Own, Chats, NoHint),
+    builtin(K::ChatHistoryIdentity, "chat-history-identity", 0, P::Required, Read, Shared, Chats, NoHint),
+    builtin(K::ChatHistoryRead, "chat-history-read:", 1, P::HistoryRead, Read, Shared, Chats, NoHint),
+    builtin(K::ChatHistorySnapshot, "chat-history-snapshot:", 1, P::HistorySnapshot, Read, Shared, Chats, NoHint),
+    builtin(K::ChatImageUpload, "chat-image-upload:", 2, P::Required, Change, Own, None, NoHint),
+    builtin(K::ChatMember, "chat-member:", 1, P::Required, Change, Own, Chats, NoHint),
+    builtin(K::ChatPin, "chat-pin:", 1, P::NotifyAccountChange, Change, Own, Chats, NoHint),
+    builtin(K::ChatSoundSettings, "chat-sound-settings", 0, P::Required, Read, Shared, None, NoHint),
+    builtin(K::ChatTyping, "chat-typing:", 1, P::Optional, Change, Own, Chats, NoHint),
+    builtin(K::Chats, "chats", 0, P::Required, Read, Shared, Chats, NoHint),
+    builtin(K::Checklist, "checklist:", 1, P::Required, Read, Shared, Tasks, NoHint),
+    builtin(K::ChecklistWrite, "checklist-write:", 1, P::Required, Change, Own, Tasks, NoHint),
+    builtin(K::ConfirmNotification, "confirm-notification", 0, P::Required, Change, Own, Notifications, NoHint),
+    builtin(K::CreateChat, "create-chat", 0, P::AccountScoped, Change, Own, Chats, NoHint),
+    builtin(K::CreateProject, "create-project", 0, P::NotifyAccountChange, Change, Own, Projects, NoHint),
+    builtin(K::CreateSubtask, "create-subtask:", 1, P::AccountScoped, Change, Own, Tasks, NoHint),
+    builtin(K::CreateTask, "create-task:", 1, P::AccountScoped, Change, Own, Tasks, NoHint),
+    builtin(K::CreateTaskFromMessage, "create-task-from-message:", 2, P::Required, Change, Own, Chats, NoHint),
+    builtin(K::CsrfRefresh, "csrf-refresh", 0, P::Required, Service, Own, None, NoHint),
+    builtin(K::CurrentPerson, "current-person:", 1, P::Optional, Read, Shared, None, NoHint),
+    builtin(K::DeleteNotification, "delete-notification", 0, P::Required, Change, Own, Notifications, NoHint),
+    builtin(K::DeleteTask, "delete-task:", 1, P::Required, Change, Own, Tasks, NoHint),
+    builtin(K::ForwardMessage, "forward-message:", 2, P::Required, Change, Own, Chats, NoHint),
+    builtin(K::GanttLinks, "gantt-links:", 1, P::Required, Read, Shared, Tasks, NoHint),
+    builtin(K::InvalidMessageReaction, "message-reaction", 0, P::Required, Change, Own, Chats, NoHint),
+    builtin(K::LinkPreview, "link-preview:", 1, P::Optional, Read, Shared, None, NoHint, EscapeIds),
+    builtin(K::LinkPreviewChatAssets, "link-preview:chat-assets:", 1, P::Optional, Read, Shared, None, NoHint),
+    builtin(K::LinkPreviewStage, "link-preview:stage:", 1, P::Optional, Read, Shared, Projects, NoHint),
+    builtin(K::MessageAction, "message-action:", 2, P::Required, Change, Own, Chats, NoHint),
+    builtin(K::MessageContext, "message-context:", 2, P::Required, Read, Shared, None, NoHint),
+    builtin(K::MessageEdit, "message-edit:", 2, P::Required, Change, Own, Chats, NoHint),
+    builtin(K::MessageFileDownload, "message-file-download", 0, P::Required, Read, Own, None, NoHint),
+    builtin(K::MessagePoll, "message-poll:", 1, P::Optional, Read, Own, Chats, NoHint),
+    builtin(K::MessageVote, "message-vote:", 1, P::Required, Change, Own, Chats, NoHint),
+    builtin(K::MessageReaction, "message-reaction:", 3, P::Required, Change, Own, Chats, NoHint),
+    builtin(K::MessageViewers, "message-viewers:", 1, P::Optional, Read, Shared, None, NoHint),
+    builtin(K::NotificationBatch, "notification-batch:", 2, P::Required, Change, Own, Notifications, NoHint),
+    builtin(K::NotificationSettings, "notification-settings", 0, P::Required, Read, Shared, None, NoHint),
+    builtin(K::NotificationSettingsUpdate, "notification-settings-update", 0, P::Required, Change, Own, None, NoHint),
+    builtin(K::Notifications, "notifications", 0, P::Required, Read, Shared, Notifications, NoHint),
+    builtin(K::NotificationsOlder, "notifications-older", 0, P::Required, Read, Shared, Notifications, NoHint),
+    builtin(K::OlderChat, "older-chat:", 3, P::Required, Read, Shared, Chats, NoHint),
+    builtin(K::Person, "person:", 1, P::AccountScoped, Read, Shared, None, NoHint),
+    builtin(K::Pins, "pins:", 1, P::Required, Read, Shared, Chats, NoHint),
+    builtin(K::PortalStatus, "portal-status", 0, P::Required, Read, Shared, None, NoHint),
+    builtin(K::PortalStatusBootstrap, "portal-status-bootstrap", 0, P::Optional, Read, Shared, None, NoHint),
+    builtin(K::PortalStatusUpdate, "portal-status-update", 0, P::Required, Change, Own, None, NoHint),
+    builtin(K::ProjectFiles, "project-files:", 2, P::Optional, Read, Shared, Projects, NoHint),
+    builtin(K::ProjectMembers, "project-members:", 1, P::Optional, Read, Shared, Projects, NoHint),
+    builtin(K::ProjectPageFallback, "project-page-fallback", 0, P::Optional, Read, Shared, Projects, NoHint),
+    builtin(K::ProjectPin, "project-pin:", 1, P::NotifyAccountChange, Change, Own, Projects, NoHint),
+    builtin(K::ProjectPinIdentity, "project-pin-identity", 0, P::Optional, Read, Shared, Projects, NoHint),
+    builtin(K::ProjectStages, "project-stages:", 1, P::Required, Read, Shared, Projects, NoHint),
+    builtin(K::ProjectTaskChats, "project-task-chats:", 1, P::Required, Read, Shared, Projects, NoHint),
+    builtin(K::ProjectUnreadDialogs, "project-unread:dialogs", 0, P::Optional, Read, Shared, Projects, NoHint),
+    builtin(K::ProjectUnreadTasks, "project-unread:tasks", 0, P::Optional, Read, Shared, Projects, NoHint),
+    builtin(K::Projects, "projects", 0, P::Required, Read, Own, Projects, NoHint),
+    builtin(K::Push, "push", 0, P::Required, Service, Own, None, NoHint),
+    builtin(K::ReadAllNotifications, "read-all-notifications", 0, P::Required, Change, Own, Notifications, NoHint),
+    builtin(K::ReadNotification, "read-notification", 0, P::Required, Change, Own, Notifications, NoHint),
+    builtin(K::ReadNotifications, "read-notifications", 0, P::Required, Change, Own, Notifications, NoHint),
+    builtin(K::ReadVisibleAnchors, "read-visible:anchors:", 1, P::Optional, Change, Own, None, NoHint),
+    builtin(K::ReadVisibleMessages, "read-visible:messages:", 1, P::Optional, Change, Own, None, NoHint),
+    builtin(K::RecentUserStatus, "recent-user-status", 0, P::Optional, Read, Shared, Chats, NoHint),
+    builtin(K::SearchChat, "search-chat:", 1, P::Required, Read, Shared, Chats, NoHint),
+    builtin(K::SearchChats, "search-chats:", 1, P::Required, Read, Shared, Chats, NoHint),
+    builtin(K::SearchNotifications, "search-notifications:", 1, P::Required, Read, Shared, Notifications, NoHint),
+    builtin(K::SearchPeople, "search-people:", 1, P::Optional, Read, Shared, None, NoHint),
+    builtin(K::SearchProjectTasks, "search-project-tasks:", 1, P::NotifyAccountChange, Read, Shared, Projects, NoHint),
+    builtin(K::SearchTaskChat, "search-task-chat:", 1, P::Required, Read, Shared, Chats, NoHint),
+    builtin(K::SearchTaskChats, "search-task-chats:", 1, P::Required, Read, Shared, Chats, NoHint),
+    builtin(K::SendChat, "send:chat:", 1, P::NotifyAccountChange, Change, Own, Chats, ResendHint),
+    builtin(K::SendTask, "send:task:", 1, P::NotifyAccountChange, Change, Own, Chats, ResendHint),
+    builtin(K::SessionKeepalive, "session-keepalive", 0, P::Optional, Service, Shared, None, NoHint),
+    builtin(K::SessionRecovery, "session-recovery", 0, P::Required, Service, Own, None, NoHint),
+    builtin(K::SettingsIdentity, "settings-identity", 0, P::Optional, Read, Shared, Chats, NoHint),
+    builtin(K::Subtasks, "subtasks:", 1, P::Required, Read, Shared, Tasks, NoHint),
+    builtin(K::Task, "task:", 1, P::Required, Read, Shared, Tasks, NoHint),
+    builtin(K::TaskCardAction, "task-card-action:", 2, P::Required, Change, Own, Tasks, NoHint),
+    builtin(K::TaskCardRead, "task-card-read:", 2, P::Required, Read, Own, Tasks, NoHint),
+    builtin(K::TaskChatTitles, "task-chat-titles", 0, P::Required, Read, Shared, Chats, NoHint),
+    builtin(K::TaskChatTitlesRequest, "task-chat-titles:", 2, P::Required, Read, Shared, Chats, NoHint),
+    builtin(K::TaskChats, "task-chats", 0, P::Required, Read, Shared, Chats, NoHint),
+    builtin(K::TaskDetails, "task-details:", 1, P::Optional, Read, Shared, Tasks, NoHint),
+    builtin(K::TaskFiles, "task-files:", 1, P::Required, Read, Shared, Tasks, NoHint),
+    builtin(K::TaskHistory, "task-history:", 1, P::Optional, Read, Shared, Tasks, NoHint),
+    builtin(K::TaskMessages, "task-messages:", 1, P::Required, Read, Shared, Chats, NoHint),
+    builtin(K::Timeline, "timeline:", 1, P::Required, Read, Shared, Projects, NoHint),
+    builtin(K::UpdateTask, "update-task:", 1, P::Required, Change, Own, Tasks, ResaveHint),
+    builtin(K::UploadChat, "upload-chat:", 1, P::NotifyAccountChange, Change, Own, None, ResendHint),
+    builtin(K::UploadTaskChat, "upload-task-chat:", 1, P::NotifyAccountChange, Change, Own, None, ResendHint),
+    builtin(K::Workday, "workday", 0, P::Required, Read, Own, None, NoHint),
+    builtin(K::WorkdayChange, "workday-change", 0, P::Required, Change, Own, None, NoHint),
+    builtin(K::WorktimeExport, "worktime-export:", 1, P::Required, Change, Own, None, NoHint),
+    builtin(K::WorktimeSheet, "worktime-sheet:", 1, P::Required, Read, Own, None, NoHint),
 };
 
 constexpr bool completeCatalog()
@@ -136,26 +153,14 @@ constexpr bool completeCatalog()
 }
 static_assert(completeCatalog());
 
-// A final id consumes the rest of the key. Escape interior ids, and the generic
-// link-preview id whose first segment could otherwise select a more specific kind.
-bool needsEscaping(const OperationSpec &spec, int index)
-{
-    return index + 1 < spec.idCount || spec.kind == OperationKind::LinkPreview;
-}
-
-QString escapeId(QString id)
-{
-    return id.replace(QLatin1Char('%'), QLatin1String("%25"))
-             .replace(QLatin1Char(':'), QLatin1String("%3A"));
-}
-
-QString unescapeId(QString id)
-{
-    return id.replace(QLatin1String("%3A"), QLatin1String(":"))
-             .replace(QLatin1String("%25"), QLatin1String("%"));
-}
-
 } // namespace
+
+const OperationSpec &operationSpec(OperationKind kind)
+{
+    if (kind <= OperationKind::Unknown || kind >= OperationKind::Count)
+        return operations[0];
+    return operations[static_cast<size_t>(kind)];
+}
 
 QString operationKey(OperationKind kind, const QStringList &ids)
 {
@@ -169,43 +174,12 @@ QString operationKey(OperationKind kind, const QStringList &ids)
         // Invalid keys must stay distinct in the transport's in-flight request map.
         return QStringLiteral("!invalid-operation:") + QUuid::createUuid().toString(QUuid::WithoutBraces);
     }
-
-    QString key(spec.prefix);
-    for (int i = 0; i < spec.idCount; ++i) {
-        if (i > 0)
-            key += QLatin1Char(':');
-        key += needsEscaping(spec, i) ? escapeId(ids.at(i)) : ids.at(i);
-    }
-    return key;
+    return OperationCatalog::key(spec, ids);
 }
 
 ParsedOperation parseOperation(const QString &key)
 {
-    const OperationSpec *match = nullptr;
-    for (const auto &spec : operations) {
-        if (spec.kind == OperationKind::Unknown)
-            continue;
-        if (spec.idCount == 0) {
-            if (key == spec.prefix)
-                return {spec.kind, {}};
-        } else if ((!match || spec.prefix.size() > match->prefix.size()) && key.startsWith(spec.prefix)) {
-            match = &spec;
-        }
-    }
-    if (!match)
-        return {};
-
-    QStringList ids;
-    qsizetype start = match->prefix.size();
-    for (int i = 0; i < match->idCount; ++i) {
-        const auto end = i + 1 == match->idCount ? key.size() : key.indexOf(QLatin1Char(':'), start);
-        if (end < 0)
-            return {};
-        const auto id = key.mid(start, end - start);
-        ids.append(needsEscaping(*match, i) ? unescapeId(id) : id);
-        start = end + 1;
-    }
-    return {match->kind, ids};
+    return OperationCatalog::builtin().parse(key);
 }
 
 QString operationName(OperationKind kind)
@@ -226,20 +200,7 @@ RequestPolicy defaultRequestPolicy(OperationKind kind)
 
 QString operationErrorHint(OperationKind kind)
 {
-    switch (kind) {
-    case OperationKind::SendChat:
-    case OperationKind::SendTask:
-    case OperationKind::UploadChat:
-    case OperationKind::UploadTaskChat:
-        return QStringLiteral(". Проверьте историю перед повторной отправкой");
-    case OperationKind::AttachTask:
-        return QStringLiteral(". Проверьте файлы задачи перед повторным прикреплением");
-    case OperationKind::UpdateTask:
-    case OperationKind::BoardEdit:
-        return QStringLiteral(". Проверьте сохранённые изменения перед повтором");
-    default:
-        return {};
-    }
+    return operationSpec(kind).hint();
 }
 
 } // namespace bx

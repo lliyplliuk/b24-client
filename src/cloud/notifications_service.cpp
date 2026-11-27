@@ -472,10 +472,7 @@ void NotificationsService::notificationBatch(const QString &method, const QUrlQu
     auto command = method;
     if (!parameters.isEmpty())
         command += QLatin1Char('?') + parameters.toString(QUrl::FullyEncoded);
-    const auto url = OriginGuard(m_host.portalOrigin()).resolve(QStringLiteral("/rest/batch.json"));
-    m_portalHttp.webRequest(url, {{QStringLiteral("halt"), QStringLiteral("0")},
-                     {QStringLiteral("cmd[notify]"), command}},
-               operation, QStringLiteral("result"),
+    m_portalHttp.restBatch({{QStringLiteral("notify"), command}}, operation,
                [this, operation, onResult = std::move(onResult)](QJsonValue batch) {
         const auto result = batch.toObject().value(QStringLiteral("result")).toObject().value(QStringLiteral("notify"));
         if (result.isUndefined() || result.isNull())

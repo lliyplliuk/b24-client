@@ -39,7 +39,7 @@ const QString csrfRefreshOp = operationKey(OperationKind::CsrfRefresh);
 
 CloudBackend::CloudBackend(Session session, bool allowLoopback, QObject *parent)
     : Backend(parent), m_session(std::move(session)), m_allowLoopback(allowLoopback),
-      m_portalHttp(*this, m_http, this), m_projects(*this, m_portalHttp, this),
+      m_portalHttp(*this, m_http, m_operations, this), m_projects(*this, m_portalHttp, this),
       m_tasks(*this, *this, *this, m_portalHttp, this),
       m_chats(*this, *this, *this, *this, *this, m_timeline, m_portalHttp, this), m_notices(*this, m_timeline, m_portalHttp, this),
       m_pull(*this, m_portalHttp, this)
@@ -184,6 +184,8 @@ void CloudBackend::addModule(std::unique_ptr<CloudModule> module)
     Q_ASSERT(module);
     if (auto *api = module->api())
         domains().add(api);
+    module->registerOperations(m_operations);
+    m_operationOwners.add(*module);
     m_modules.push_back(std::move(module));
 }
 
@@ -251,6 +253,7 @@ void CloudBackend::resetAccountScopedState()
     // MainWindow reopens history only when a view requests it for the new account.
     m_timeline.resetAccount();
     m_portalHttp.resetHistoryRetries();
+    m_portalHttp.cancelReadRetries();
     updateHistoryCatchup();
 
     resetChatCounters();

@@ -3,11 +3,13 @@
 #include "cloud/cloud_module.h"
 #include "cloud/cloud_module_host.h"
 #include "cloud/notifications_service.h"
+#include "cloud/operation_dispatcher.h"
 #include "cloud/projects_service.h"
 #include "cloud/pull_channel.h"
 #include "cloud/tasks_service.h"
 #include "cloud/chats_service.h"
 #include "core/backend.h"
+#include "core/operation_catalog.h"
 #include "core/session.h"
 #include "core/tunables.h"
 #include "core/visible_areas.h"
@@ -143,7 +145,8 @@ public:
     void setForeground(bool foreground);
     void setWorkspaceVisible(bool visible);
     void setVisibleAreas(const QSet<QString> &areas) override;
-    // Modules reset with the account and hear failures and visible areas in registration order.
+    // Modules register their operations, reset with the account, judge the freshness of responses
+    // to their own operations and hear failures and visible areas in registration order.
     void addModule(std::unique_ptr<CloudModule> module);
     void clearOpenHistory(bool task);
     void recoverSession(const Session &candidate, std::function<bool()> stillAllowed = {});
@@ -201,7 +204,7 @@ private:
     using Headers = PortalHttp::Headers;
     using Handler = PortalHttp::Handler;
 
-    bool isCurrentResponse(OperationKind kind, const QString &key, const QString &operation) const override;
+    bool isCurrentResponse(const ParsedOperation &operation, const QString &key) const override;
     bool isCurrentHistory(bool task, const QString &key, const QString &dialog) const override;
 
     void ajax(const QString &action, Fields fields, const QString &operation, Handler onData,
@@ -210,8 +213,6 @@ private:
                   const QString &requestKey = {});
     void ajaxJson(QUrl url, const QJsonObject &body, const QString &operation, Handler onData,
                   const QString &requestKey = {});
-    void componentAction(const QString &action, const Fields &fields, const QString &operation, Handler onData,
-                         const QString &component = QStringLiteral("bitrix:tasks.kanban"), const QString &requestKey = {});
     QUrl actionUrl(const QString &action) const;
     void withCurrentUser(const QString &operation, std::function<void(qint64)> onUser) override;
     void requestCurrentUser(const QString &operation, std::function<void(const QString &)> onUser,
@@ -360,6 +361,8 @@ private:
     QSet<QString> m_visibleAreas{area::chats};
     bool m_notificationsDirty = false;
     QNetworkAccessManager m_http;
+    OperationCatalog m_operations = OperationCatalog::withBuiltins();
+    OperationDispatcher m_operationOwners;
     PortalHttp m_portalHttp;
     ProjectsService m_projects;
     TasksService m_tasks;

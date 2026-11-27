@@ -234,17 +234,14 @@ void ProjectsService::resolveProjectUnreadChats(const QHash<qint64, int> &candid
         return;
     }
     const auto commandKey = [](qint64 chat) { return QStringLiteral("lookup_") + QString::number(chat); };
-    Fields fields{{QStringLiteral("halt"), QStringLiteral("0")}};
+    PortalHttp::BatchCommands commands;
     auto lookups = parents + directChats;
-    for (const auto chat : std::as_const(lookups)) {
-        fields.append({QStringLiteral("cmd[%1]").arg(commandKey(chat)),
-                       QStringLiteral("im.dialog.get?DIALOG_ID=chat%1").arg(chat)});
-    }
+    for (const auto chat : std::as_const(lookups))
+        commands.append({commandKey(chat), QStringLiteral("im.dialog.get?DIALOG_ID=chat%1").arg(chat)});
     const auto scope = m_host.accountScopeRevision();
     const auto operation = operationKey(OperationKind::ProjectUnreadDialogs);
     m_projectUnreadPending = true;
-    const auto url = OriginGuard(m_host.portalOrigin()).resolve(QStringLiteral("/rest/batch.json"));
-    m_portalHttp.webRequest(url, std::move(fields), operation, QStringLiteral("result"),
+    m_portalHttp.restBatch(commands, operation,
         [this, scope, parents, directChats, tasks = std::move(tasks), commandKey](QJsonValue response) mutable {
         if (scope != m_host.accountScopeRevision())
             return;
