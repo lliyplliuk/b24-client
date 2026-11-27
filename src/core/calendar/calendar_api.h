@@ -1,0 +1,73 @@
+#pragma once
+
+#include "core/calendar/calendar_models.h"
+#include "core/domain_api.h"
+
+namespace bx {
+
+enum class CalendarAction {
+    RespondToInvitation,
+    Create,
+    Update,
+    Delete,
+    Move,
+    SetCalendarVisible,
+    TrackUserCalendars,
+    UntrackCalendar,
+};
+
+// Domain "Календарь": calendars, events of a range and the actions on them. Every call returns a
+// request id at once; the answer comes later with that id: reads end in *Loaded or loadFailed,
+// actions in actionFinished or actionFailed. A view keeps the id of its latest read and drops
+// answers with any other id, so a slow answer for an old range never replaces a newer one.
+class CalendarApi : public DomainApi {
+    Q_OBJECT
+public:
+    static constexpr QLatin1String id{"calendar"};
+
+    explicit CalendarApi(QObject *parent = nullptr);
+    ~CalendarApi() override;
+
+    QLatin1String domainId() const override { return id; }
+
+    virtual QString requestCalendars() = 0;
+    // Events of every tracked calendar; hiding a calendar is the view's filter (CalendarSection::visible).
+    virtual QString requestEvents(const CalendarRange &range) = 0;
+
+    // reply: Accepted, Declined or Pending ("возможно"). scope: This or All for a recurring event.
+    virtual QString respondToInvitation(const CalendarEvent &event, AttendeeStatus reply, RecurrenceScope scope) = 0;
+    // The draft's id is ignored; the portal assigns one.
+    virtual QString createEvent(const CalendarEvent &draft) = 0;
+    // occurrence: the instance being edited; changed: its new fields.
+    virtual QString updateEvent(const CalendarEvent &occurrence, const CalendarEvent &changed, RecurrenceScope scope) = 0;
+    virtual QString deleteEvent(const CalendarEvent &occurrence, RecurrenceScope scope) = 0;
+    // Drag or resize in a grid: new start and end of the occurrence.
+    virtual QString moveEvent(const CalendarEvent &occurrence, const QDateTime &start, const QDateTime &end,
+                              RecurrenceScope scope) = 0;
+
+    // The sidebar checkbox.
+    virtual QString setCalendarVisible(const QString &calendarId, bool visible) = 0;
+    // Another person's calendars (getTrackingSections / setTrackingSections).
+    virtual QString trackUserCalendars(const QString &userId) = 0;
+    virtual QString untrackCalendar(const QString &calendarId) = 0;
+
+signals:
+    void calendarsLoaded(const QString &requestId, const QVector<bx::CalendarSection> &calendars);
+    void eventsLoaded(const QString &requestId, const bx::CalendarRange &range, const QVector<bx::CalendarEvent> &events);
+    // A read failed; detail is for the user.
+    void loadFailed(const QString &requestId, const QString &detail);
+    // Calendars changed (visibility, tracking, someone else's edit): read them again.
+    void calendarsChanged();
+    // Events changed (an own action or someone else's): the visible range must be read again.
+    void eventsChanged();
+    void actionFinished(const QString &requestId, bx::CalendarAction action);
+    void actionFailed(const QString &requestId, bx::CalendarAction action, const QString &detail);
+
+protected:
+    QString nextRequestId();
+
+private:
+    quint64 m_lastRequest = 0;
+};
+
+} // namespace bx

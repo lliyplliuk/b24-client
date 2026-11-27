@@ -1,5 +1,6 @@
 #include "core/demo_backend.h"
 #include "core/domain_registry.h"
+#include "core/calendar/calendar_api.h"
 #include "core/worktime/worktime_api.h"
 
 #include <QSignalSpy>
@@ -70,6 +71,18 @@ private slots:
         worktime->requestWorkday();
         QCOMPARE(loaded.size(), 1);
         QCOMPARE(loaded.first().state, WorkdayState::Unavailable);
+    }
+
+    void demoOffersCalendarDomain()
+    {
+        DemoBackend backend;
+        auto *calendar = backend.domains().get<CalendarApi>();
+        QVERIFY(calendar);
+        QCOMPARE(backend.domains().find(QLatin1String("calendar")), calendar);
+        QSignalSpy loaded(calendar, &CalendarApi::calendarsLoaded);
+        calendar->requestCalendars();
+        QVERIFY(loaded.wait(1000));
+        QVERIFY(!loaded.first().value(1).value<QVector<CalendarSection>>().isEmpty());
     }
 };
 

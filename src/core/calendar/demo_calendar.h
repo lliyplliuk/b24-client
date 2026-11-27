@@ -1,0 +1,47 @@
+#pragma once
+
+#include "core/calendar/calendar_api.h"
+#include "core/models.h"
+
+#include <functional>
+
+namespace bx {
+
+// Calendar without a portal: a few calendars and a week of events around `today`, kept in memory.
+// Like the portal, it returns occurrences: recurring series are stored as ready instances (the demo
+// seeds several weeks of them); a recurring event created here gets only its first occurrence.
+// people.first() is the current user; the others organize and attend demo meetings.
+class DemoCalendar : public CalendarApi {
+    Q_OBJECT
+public:
+    explicit DemoCalendar(const QDate &today, const QVector<Person> &people, QObject *parent = nullptr);
+
+    QString requestCalendars() override;
+    QString requestEvents(const CalendarRange &range) override;
+    QString respondToInvitation(const CalendarEvent &event, AttendeeStatus reply, RecurrenceScope scope) override;
+    QString createEvent(const CalendarEvent &draft) override;
+    QString updateEvent(const CalendarEvent &occurrence, const CalendarEvent &changed, RecurrenceScope scope) override;
+    QString deleteEvent(const CalendarEvent &occurrence, RecurrenceScope scope) override;
+    QString moveEvent(const CalendarEvent &occurrence, const QDateTime &start, const QDateTime &end,
+                      RecurrenceScope scope) override;
+    QString setCalendarVisible(const QString &calendarId, bool visible) override;
+    QString trackUserCalendars(const QString &userId) override;
+    QString untrackCalendar(const QString &calendarId) override;
+
+private:
+    void seed(const QDate &today, const QVector<Person> &people);
+    // Occurrences of occurrence's series that scope reaches, as indexes into m_events.
+    QVector<int> reach(const CalendarEvent &occurrence, RecurrenceScope scope) const;
+    QString applyUpdate(const CalendarEvent &occurrence, const CalendarEvent &changed, RecurrenceScope scope);
+    QString finish(CalendarAction action, const std::function<QString()> &apply);
+    QString finishCalendars(CalendarAction action, const std::function<QString()> &apply);
+    QString nextEventId();
+
+    QString m_me;
+    QVector<Person> m_people;
+    QVector<CalendarSection> m_calendars;
+    QVector<CalendarEvent> m_events;
+    int m_lastEventId = 0;
+};
+
+} // namespace bx

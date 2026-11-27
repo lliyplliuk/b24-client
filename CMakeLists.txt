@@ -30,6 +30,12 @@ add_library(bxcore STATIC
     src/core/worktime/worktime_api.cpp
     src/core/worktime/demo_worktime.h
     src/core/worktime/demo_worktime.cpp
+    src/core/calendar/calendar_models.h
+    src/core/calendar/calendar_models.cpp
+    src/core/calendar/calendar_api.h
+    src/core/calendar/calendar_api.cpp
+    src/core/calendar/demo_calendar.h
+    src/core/calendar/demo_calendar.cpp
     src/core/backend.h
     src/core/session.h
     src/signin/session_capture.h
