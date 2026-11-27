@@ -9,6 +9,24 @@ using namespace bx;
 class FieldValueTest final : public QObject {
     Q_OBJECT
 private slots:
+    void itemIsOneItemOfTheSameType()
+    {
+        const FieldValue phones = FieldValue::multifields({{QStringLiteral("1"), QStringLiteral("WORK"), QStringLiteral("+7 1")},
+                                                           {QStringLiteral("2"), QStringLiteral("MOBILE"), QStringLiteral("+7 2")}});
+        const FieldValue second = phones.item(1);
+        QCOMPARE(second.type(), FieldType::Multifield);
+        QVERIFY(second.isValid());
+        QVERIFY(!second.isMultiple());
+        QCOMPARE(second.count(), 1);
+        QCOMPARE(second.toMultifield().value, QStringLiteral("+7 2"));
+        QVERIFY(phones.item(2).isEmpty());
+        QVERIFY(phones.item(-1).isEmpty());
+        QCOMPARE(phones.item(2).type(), FieldType::Multifield);
+        const FieldValue people = FieldValue::users({QStringLiteral("10"), QStringLiteral("11")});
+        QCOMPARE(people.item(0).toId(), QStringLiteral("10"));
+        QCOMPARE(people.item(0).type(), FieldType::User);
+    }
+
     void defaultValueIsEmptyAndUntyped()
     {
         const FieldValue value;

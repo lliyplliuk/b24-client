@@ -163,6 +163,16 @@ FieldValue FieldValue::make(FieldType type, Family family, bool multiple, QVecto
 
 FieldValue FieldValue::empty(FieldType type, bool multiple) { return make(type, familyOf(type), multiple, {}); }
 
+FieldValue FieldValue::item(int index) const
+{
+    FieldValue out;
+    out.m_type = m_type;
+    out.m_valid = m_valid;
+    if (index >= 0 && index < m_items.size())
+        out.m_items.append(m_items.at(index));
+    return out;
+}
+
 FieldValue FieldValue::text(const QString &value, FieldType type) { return make(type, Family::Text, false, {Item(value)}); }
 
 FieldValue FieldValue::texts(const QStringList &values, FieldType type)

@@ -34,6 +34,21 @@ bool hasError(const QVector<FieldError> &errors, const QString &field, FieldErro
 class RecordPatchTest final : public QObject {
     Q_OBJECT
 private slots:
+    void hiddenFieldsAreNeitherViewedNorEdited()
+    {
+        RecordRights rights;
+        rights.update = true;
+        rights.hiddenFields = {QStringLiteral("amount")};
+        rights.lockedFields = {QStringLiteral("stage")};
+        QVERIFY(!rights.canView(QStringLiteral("amount")));
+        QVERIFY(!rights.canEdit(QStringLiteral("amount")));
+        QVERIFY(rights.canView(QStringLiteral("stage")));
+        QVERIFY(!rights.canEdit(QStringLiteral("stage")));
+        QVERIFY(rights.canEdit(QStringLiteral("title")));
+        rights.read = false;
+        QVERIFY(!rights.canView(QStringLiteral("title")));
+    }
+
     void staticSchemaDescribesFields()
     {
         const EntitySchema schema = dealSchema();

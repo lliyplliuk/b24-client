@@ -89,6 +89,9 @@ public:
     bool isEmpty() const { return m_items.isEmpty(); }
     int count() const { return int(m_items.size()); }
     const QVector<Item> &items() const { return m_items; }
+    // The item at index as a single value of the same type (empty when index is out of range): views
+    // that show every item of a list on its own line render them one by one.
+    FieldValue item(int index) const;
 
     // Item accessors; a missing item or another family gives a default value.
     QString toText(int index = 0) const;
