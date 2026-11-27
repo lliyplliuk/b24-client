@@ -12,6 +12,7 @@ find_package(Qt6 QUIET COMPONENTS Test)
 
 # --- core library: models, backends, transport, push/pull -------------------
 add_library(bxcore STATIC
+    src/app/autostart.cpp
     src/core/operations.h
     src/core/operations.cpp
     src/core/models.h
@@ -248,6 +249,22 @@ endforeach()
 if(Qt6Test_FOUND)
     enable_testing()
     add_subdirectory(tests)
+    add_executable(tst_autostart tests/tst_autostart.cpp)
+    target_link_libraries(tst_autostart PRIVATE bxwidgets Qt6::Test)
+    add_test(NAME tst_autostart COMMAND tst_autostart registration initialVisibility profileSetting desktopEntryOverrides)
+    set_tests_properties(tst_autostart PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        find_package(X11 QUIET)
+        find_program(XVFB_RUN xvfb-run)
+        if(X11_FOUND AND XVFB_RUN)
+            target_compile_definitions(tst_autostart PRIVATE TEST_X11_TRAY)
+            target_link_libraries(tst_autostart PRIVATE X11::X11)
+            add_dependencies(tst_autostart bitrix24-client)
+            add_test(NAME tst_autostart_visibility
+                     COMMAND ${XVFB_RUN} -a $<TARGET_FILE:tst_autostart> launchMinimized)
+            set_tests_properties(tst_autostart_visibility PROPERTIES ENVIRONMENT "BX_AUTOSTART_XVFB=1;QT_QPA_PLATFORM=xcb")
+        endif()
+    endif()
     add_executable(tst_history_surface tests/tst_history_surface.cpp)
     target_link_libraries(tst_history_surface PRIVATE bxwidgets Qt6::Test)
     add_test(NAME tst_history_surface COMMAND tst_history_surface)

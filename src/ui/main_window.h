@@ -109,6 +109,7 @@ private:
     QPushButton *m_logout = nullptr;
     QWidget *m_sessionRecovery = nullptr;
     QDialog *m_profileSettings = nullptr;
+    QCheckBox *m_autostartCheck = nullptr;
     QCheckBox *m_dismissedChatsCheck = nullptr;
     QLabel *m_chatSettingsAccountHint = nullptr;
     WorkspaceUpload m_upload;

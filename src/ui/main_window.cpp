@@ -1,4 +1,5 @@
 #include "ui/main_window.h"
+#include "app/autostart.h"
 #include "ui/chat_panel.h"
 #include "ui/workspace_message_previews.h"
 #include "ui/projects_panel.h"
@@ -198,12 +199,24 @@ void MainWindow::showProfileSettings()
             }
             m_chatPanel->setShowDismissedChats(show);
         });
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
+        m_autostartCheck = new QCheckBox(QStringLiteral("Запускать при входе в систему"), m_profileSettings);
+        layout->addWidget(m_autostartCheck);
+        connect(m_autostartCheck, &QCheckBox::clicked, this, [this](bool enabled) {
+            if (!autostart::setEnabled(enabled)) {
+                m_autostartCheck->setChecked(autostart::isEnabled());
+                setStatus(QStringLiteral("Не удалось изменить настройку автозапуска."));
+            }
+        });
+#endif
         auto *done = ui::button(QStringLiteral("Готово"), QStringLiteral("Закрыть настройки профиля"),
                                 m_profileSettings);
         connect(done, &QPushButton::clicked, m_profileSettings, &QDialog::accept);
         layout->addWidget(done, 0, Qt::AlignRight);
         reloadChatVisibilityPreference();
     }
+    if (m_autostartCheck)
+        m_autostartCheck->setChecked(autostart::isEnabled());
     m_profileSettings->open();
     m_dismissedChatsCheck->setFocus();
 }

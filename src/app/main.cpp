@@ -1,3 +1,4 @@
+#include "app/autostart.h"
 #include "app/desktop_notification.h"
 #include "app/silent_session_restore.h"
 #include "chromesignin/chrome_signin.h"
@@ -96,8 +97,22 @@ Session sessionFromPipe() {
     return parseSessionFrame(input.readLine(sessionFrameLimit + 1));
 }
 
+void installTrayMenu(QSystemTrayIcon &tray, QMenu &menu, const std::function<void()> &open,
+                     const std::function<void()> &quit)
+{
+    menu.addAction(QStringLiteral("Открыть Битрикс24"), &tray, open);
+    menu.addAction(QStringLiteral("Выйти"), &tray, quit);
+    tray.setContextMenu(&menu);
+    tray.setToolTip(QStringLiteral("Битрикс24"));
+    QObject::connect(&tray, &QSystemTrayIcon::activated, &tray, [open](QSystemTrayIcon::ActivationReason reason) {
+        if (reason == QSystemTrayIcon::Trigger)
+            open();
+    });
+    tray.show();
+}
+
 Session sessionFromBrowser(const QString &enteredPortal, bool portalGiven, const QString &feedback = {},
-                           bool recoverCurrent = false) {
+                           bool recoverCurrent = false, bool *minimized = nullptr) {
     using signin::RestoreStatus;
     QSettings settings(QStringLiteral("bitrix24-client"), QStringLiteral("bitrix24-client"));
     const auto requested = ConnectionDialog::normalizePortal(
@@ -243,9 +258,30 @@ Session sessionFromBrowser(const QString &enteredPortal, bool portalGiven, const
         accept(pendingSave);
     });
 
+    QMenu menu;
+    QSystemTrayIcon tray(QApplication::windowIcon());
+    QEventLoop awaitingOpen;
+    bool quit = false;
+    if (minimized && autostart::startInTray(*minimized, QSystemTrayIcon::isSystemTrayAvailable())) {
+        installTrayMenu(tray, menu, [&] {
+            *minimized = false;
+            awaitingOpen.quit();
+        }, [&] {
+            quit = true;
+            cancel();
+            startup.finish();
+            awaitingOpen.quit();
+        });
+    }
+    const auto allowDialog = [&] {
+        if (!quit && minimized && *minimized && tray.isVisible())
+            awaitingOpen.exec();
+        tray.hide();
+        return !quit;
+    };
     if (!requested.isEmpty() && !recoverCurrent) {
-        startup.run(dialog, [&] { startRestore(requested, false); });
-    } else {
+        startup.run(dialog, [&] { startRestore(requested, false); }, allowDialog);
+    } else if (allowDialog()) {
         if (!requested.isEmpty())
             QTimer::singleShot(0, &dialog, [&] { launchBrowser(requested); });
         dialog.exec();
@@ -374,7 +410,7 @@ bool forgetPortal(const QUrl &origin)
 }
 
 WorkspaceResult runWorkspace(QApplication &app, const QIcon &icon, Backend &backend,
-                             CloudBackend *cloud, bool readOnly, const QUrl &logoutPortal = {},
+                             CloudBackend *cloud, bool readOnly, bool minimized, const QUrl &logoutPortal = {},
                              ClientUpdateFeed *updates = nullptr)
 {
     app.setQuitOnLastWindowClosed(true);
@@ -384,7 +420,6 @@ WorkspaceResult runWorkspace(QApplication &app, const QIcon &icon, Backend &back
                      [&connectionOnline](bool online) { connectionOnline = online; });
 
     QMenu trayMenu;
-    tray.setToolTip(QStringLiteral("Битрикс24"));
     QPointer<MainWindow> window;
     bool loggedOut = false;
     enum class Recovery { None, WaitingForWindow, Browser, Identity, Manual };
@@ -568,21 +603,15 @@ WorkspaceResult runWorkspace(QApplication &app, const QIcon &icon, Backend &back
             updateWorkspaceActivity();
     };
 
-    if (QSystemTrayIcon::isSystemTrayAvailable()) {
+    const bool trayAvailable = QSystemTrayIcon::isSystemTrayAvailable();
+    if (trayAvailable) {
         app.setQuitOnLastWindowClosed(false);
-        trayMenu.addAction(QStringLiteral("Открыть Битрикс24"), &tray, showWindow);
-        trayMenu.addAction(QStringLiteral("Выйти"), &tray, [&] {
+        installTrayMenu(tray, trayMenu, showWindow, [&] {
             if (!window || window->closeWorkspace())
                 app.exit(0);
         });
-        tray.setContextMenu(&trayMenu);
-        QObject::connect(&tray, &QSystemTrayIcon::activated, &tray, [&](QSystemTrayIcon::ActivationReason reason) {
-            if (reason == QSystemTrayIcon::Trigger)
-                showWindow();
-        });
         if (cloud)
             QObject::connect(&tray, &QSystemTrayIcon::messageClicked, &tray, showWindow);
-        tray.show();
     }
     if (cloud) {
         QObject::connect(cloud, &CloudBackend::notificationReceived, &tray, [&](const Notification &notice) {
@@ -591,7 +620,10 @@ WorkspaceResult runWorkspace(QApplication &app, const QIcon &icon, Backend &back
         });
     }
 
-    showWindow();
+    if (!autostart::startInTray(minimized, trayAvailable))
+        showWindow();
+    else if (cloud)
+        updateWorkspaceActivity();
     backend.start();
     const auto exitCode = app.exec();
     requireManualSignin();
@@ -647,9 +679,12 @@ int main(int argc, char **argv) {
                                       QStringLiteral("Проверить чтение и Push&Pull без окна."));
     const QCommandLineOption loopbackOpt(QStringLiteral("allow-loopback"),
                                          QStringLiteral("Разрешить loopback для локальных тестов."));
-    parser.addOptions({demoOpt, portalOpt, stdinOpt, probeOpt, loopbackOpt});
+    const QCommandLineOption minimizedOpt(QStringLiteral("minimized"),
+                                          QStringLiteral("Запустить свёрнутым в системный трей."));
+    parser.addOptions({minimizedOpt, demoOpt, portalOpt, stdinOpt, probeOpt, loopbackOpt});
     parser.process(app);
 
+    bool minimized = parser.isSet(minimizedOpt);
     const bool readOnly = parser.isSet(stdinOpt);
     const bool probe = parser.isSet(probeOpt);
     const bool allowLoopback = parser.isSet(loopbackOpt);
@@ -663,7 +698,7 @@ int main(int argc, char **argv) {
 
     if (demo) {
         DemoBackend backend;
-        return runWorkspace(app, icon, backend, nullptr, false).exitCode;
+        return runWorkspace(app, icon, backend, nullptr, false, minimized).exitCode;
     }
     if (readOnly) {
         auto session = sessionFromPipe();
@@ -676,7 +711,7 @@ int main(int argc, char **argv) {
             ReadProbe diagnostic(&backend, &app);
             return app.exec();
         }
-        return runWorkspace(app, icon, backend, &backend, true).exitCode;
+        return runWorkspace(app, icon, backend, &backend, true, minimized).exitCode;
     }
 
     ClientUpdateFeed updates;
@@ -685,7 +720,12 @@ int main(int argc, char **argv) {
     std::unique_ptr<update::WindowsUpdateChecker> updateChecker;
     if (!packagedVersion.isEmpty()) {
         updateChecker = std::make_unique<update::WindowsUpdateChecker>(packagedVersion,
-            [&updateNotice, &icon](const update::WindowsRelease &release) {
+            [&updateNotice, &icon, &minimized, &updates](const update::WindowsRelease &release) {
+                if (autostart::startInTray(minimized, QSystemTrayIcon::isSystemTrayAvailable())
+                    && !QApplication::activeWindow()) {
+                    updates.publish(release.tag, release.downloadUrl);
+                    return;
+                }
                 if (updateNotice)
                     updateNotice->close();
                 auto *notice = new QMessageBox(QMessageBox::Information, QStringLiteral("Доступно обновление"),
@@ -710,12 +750,13 @@ int main(int argc, char **argv) {
     }
 #endif
 
-    auto session = sessionFromBrowser(parser.value(portalOpt), portalGiven);
+    auto session = sessionFromBrowser(parser.value(portalOpt), portalGiven, {}, false, &minimized);
     while (session.isValid()) {
         const auto origin = session.origin;
         {
             CloudBackend backend(std::move(session), allowLoopback);
-            const auto result = runWorkspace(app, icon, backend, &backend, false, origin, &updates);
+            const auto result = runWorkspace(app, icon, backend, &backend, false, minimized, origin, &updates);
+            minimized = false;
             if (!result.loggedOut)
                 return result.exitCode;
         }

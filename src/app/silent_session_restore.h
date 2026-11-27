@@ -22,12 +22,13 @@ inline RestoreFailureAction restoreFailureAction(signin::RestoreStatus status, b
 // Keep the modal sign-in fallback and the saved-session wait in one path.
 class SilentSessionRestore final {
 public:
-    void run(QDialog &dialog, const std::function<void()> &restore)
+    void run(QDialog &dialog, const std::function<void()> &restore,
+             const std::function<bool()> &allowDialog = [] { return true; })
     {
         restore();
         if (!m_finished)
             m_wait.exec();
-        if (m_finished && dialog.result() != QDialog::Accepted)
+        if (m_finished && dialog.result() != QDialog::Accepted && allowDialog())
             dialog.exec();
     }
 
