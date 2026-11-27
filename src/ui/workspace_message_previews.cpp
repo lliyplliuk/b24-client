@@ -239,11 +239,13 @@ void WorkspaceMessagePreviews::loadVisibleChatPreviews()
         load(card->messageList());
         load(card->descriptionList());
         load(card->attachmentList());
-    } else {
-        load(m_workspace.chatMessages());
+    } else if (auto *messages = m_workspace.chatMessages()) {
+        load(messages);
     }
-    for (const auto &href : m_workspace.events()->visiblePreviewLinks())
-        loadMessageLinkPreview(href);
+    if (const auto *events = m_workspace.events()) {
+        for (const auto &href : events->visiblePreviewLinks())
+            loadMessageLinkPreview(href);
+    }
 }
 
 void WorkspaceMessagePreviews::requestExternalLinkPreviews(QListWidget *history, qint64 newest)
@@ -453,7 +455,8 @@ void WorkspaceMessagePreviews::refreshLinkPreviewRows()
         if (list)
             static_cast<ui::HistoryList *>(list)->refreshRowSizes();
     }
-    m_workspace.events()->refreshPreviewRows();
+    if (auto *events = m_workspace.events())
+        events->refreshPreviewRows();
 }
 
 } // namespace bx

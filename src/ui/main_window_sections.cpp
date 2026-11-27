@@ -30,15 +30,40 @@ void MainWindow::buildSections(QWidget *parent)
     m_chatPanel = qobject_cast<ChatPanel *>(sectionWidget(area::chats));
     m_projectsPanel = qobject_cast<ProjectsPanel *>(sectionWidget(area::projects));
     m_events = qobject_cast<NotificationsPanel *>(sectionWidget(area::notifications));
-    Q_ASSERT(m_chatPanel && m_projectsPanel && m_events);
-    connect(m_chatPanel, &ChatPanel::historyClosed, this, &MainWindow::historyClosed);
-    connect(m_chatPanel, &ChatPanel::dialogChanged, this, [this] { m_projectsPanel->cancelPendingMessageProject(); });
-    connect(m_chatPanel, &ChatPanel::directoryEmpty, this, [this] { m_projectsPanel->closeTools(); });
-    connect(m_projectsPanel, &ProjectsPanel::writeStateChanged, this, &MainWindow::updateWriteAvailability);
-    connect(m_projectsPanel, &ProjectsPanel::fileSaveRequested, this,
-            [this](const MessageFile &file, QWidget *source) { m_messageFiles->saveMessageFile(file, source); });
-    connect(m_events, &NotificationsPanel::targetRequested, this,
-            [this](const NotificationTarget &target) { openPortalTarget(target); });
+    // Any of the four may be absent from the registry; each tie below exists only with both ends.
+    if (m_chatPanel)
+        connect(m_chatPanel, &ChatPanel::historyClosed, this, &MainWindow::historyClosed);
+    if (m_chatPanel && m_projectsPanel) {
+        connect(m_chatPanel, &ChatPanel::dialogChanged, this, [this] { m_projectsPanel->cancelPendingMessageProject(); });
+        connect(m_chatPanel, &ChatPanel::directoryEmpty, this, [this] { m_projectsPanel->closeTools(); });
+    }
+    if (m_projectsPanel) {
+        connect(m_projectsPanel, &ProjectsPanel::writeStateChanged, this, &MainWindow::updateWriteAvailability);
+        connect(m_projectsPanel, &ProjectsPanel::fileSaveRequested, this,
+                [this](const MessageFile &file, QWidget *source) { m_messageFiles->saveMessageFile(file, source); });
+    }
+    if (m_events)
+        connect(m_events, &NotificationsPanel::targetRequested, this,
+                [this](const NotificationTarget &target) { openPortalTarget(target); });
+}
+
+void MainWindow::buildTasks()
+{
+    // A task card shows a task of the projects and its chat, so it exists only with both sections;
+    // without it the shell opens no card and task links go to the browser.
+    if (!m_chatPanel || !m_projectsPanel)
+        return;
+    m_tasks = std::make_unique<TaskCardController>(m_backend, m_chatPanel, m_projectsPanel,
+        m_messagePreviews.get(), TaskCardController::Workspace{
+            [this] { return writable(); }, [this] { return currentSectionIs(area::projects); },
+            [this](const QUrl &url) { return m_avatars.object(url); },
+            [this](const QUrl &url) { requestAvatar(url); },
+            [this](QListWidget *list, bool links) { bindMessageFiles(list, links); },
+            [this](const QString &scope, const QString &kind) { pickFile(scope, kind); },
+            [this](ui::ComposerSendController &sender, ui::ChatComposer *composer, const QString &scope) {
+                sendFromComposer(sender, composer, scope);
+            }, m_upload
+        }, this);
 }
 
 void MainWindow::connectSection(int index, ui::Section *section)
@@ -165,7 +190,8 @@ NotificationsPanel::Workspace MainWindow::notificationsWorkspace()
 
 void MainWindow::refreshTaskCard()
 {
-    m_tasks->refresh();
+    if (m_tasks)
+        m_tasks->refresh();
 }
 
 } // namespace bx

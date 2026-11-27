@@ -1,0 +1,566 @@
+[  0%] Built target tst_windows_update_autogen_timestamp_deps
+[  0%] Built target tst_public_link_preview_autogen_timestamp_deps
+[  0%] Built target bxcore_autogen_timestamp_deps
+[  0%] Built target bxcore_resources_1_autogen_timestamp_deps
+[  0%] Automatic MOC for target tst_public_link_preview
+[  0%] Automatic MOC for target tst_windows_update
+[  0%] Built target tst_windows_update_autogen
+[  0%] Automatic MOC for target bxcore
+[  0%] Automatic MOC for target bxcore_resources_1
+[  1%] Building CXX object CMakeFiles/tst_windows_update.dir/tst_windows_update_autogen/mocs_compilation.cpp.o
+[  1%] Built target tst_public_link_preview_autogen
+[  1%] Building CXX object CMakeFiles/tst_windows_update.dir/tests/tst_windows_update.cpp.o
+[  1%] Building CXX object CMakeFiles/tst_windows_update.dir/src/app/windows_update.cpp.o
+[  1%] Built target bxcore_resources_1_autogen
+[  2%] Building CXX object tests/CMakeFiles/tst_public_link_preview.dir/tst_public_link_preview_autogen/mocs_compilation.cpp.o
+[  2%] Building CXX object tests/CMakeFiles/tst_public_link_preview.dir/tst_public_link_preview.cpp.o
+[  2%] Built target bxcore_autogen
+[  2%] Building CXX object tests/CMakeFiles/tst_public_link_preview.dir/__/src/ui/public_link_preview.cpp.o
+[  2%] Building CXX object tests/CMakeFiles/tst_public_link_preview.dir/__/src/ui/chat_image_previews.cpp.o
+[  2%] Linking CXX executable bin/tst_windows_update
+[  2%] Building CXX object CMakeFiles/bxcore.dir/bxcore_autogen/mocs_compilation.cpp.o
+[  2%] Built target tst_windows_update
+[  3%] Running rcc for resource demo_media
+[  3%] Building CXX object CMakeFiles/bxcore_resources_1.dir/bxcore_resources_1_autogen/mocs_compilation.cpp.o
+[  3%] Building CXX object CMakeFiles/bxcore_resources_1.dir/build/.rcc/qrc_demo_media.cpp.o
+[  3%] Built target bxcore_resources_1
+[  4%] Building CXX object CMakeFiles/bxcore.dir/src/app/autostart.cpp.o
+[  4%] Building CXX object CMakeFiles/bxcore.dir/src/core/operations.cpp.o
+[  5%] Linking CXX executable ../bin/tst_public_link_preview
+[  5%] Built target tst_public_link_preview
+[  5%] Building CXX object CMakeFiles/bxcore.dir/src/core/operation_catalog.cpp.o
+[  5%] Building CXX object CMakeFiles/bxcore.dir/src/core/keyboard_buttons.cpp.o
+[  6%] Building CXX object CMakeFiles/bxcore.dir/src/core/message_markup.cpp.o
+[  6%] Building CXX object CMakeFiles/bxcore.dir/src/core/domain_api.cpp.o
+[  6%] Building CXX object CMakeFiles/bxcore.dir/src/core/domain_registry.cpp.o
+[  6%] Building CXX object CMakeFiles/bxcore.dir/src/core/worktime/worktime_api.cpp.o
+[  6%] Building CXX object CMakeFiles/bxcore.dir/src/core/worktime/demo_worktime.cpp.o
+[  7%] Building CXX object CMakeFiles/bxcore.dir/src/signin/session_capture.cpp.o
+[  7%] Building CXX object CMakeFiles/bxcore.dir/src/signin/session_restore.cpp.o
+[  7%] Building CXX object CMakeFiles/bxcore.dir/src/core/origin_guard.cpp.o
+[  7%] Building CXX object CMakeFiles/bxcore.dir/src/core/link_resolvers.cpp.o
+[  7%] Building CXX object CMakeFiles/bxcore.dir/src/core/demo_backend.cpp.o
+[  8%] Building CXX object CMakeFiles/bxcore.dir/src/core/demo_backend_media.cpp.o
+[  8%] Building CXX object CMakeFiles/bxcore.dir/src/core/notification_targets.cpp.o
+[  8%] Linking CXX static library libbxcore.a
+[  8%] Built target bxcore
+[  8%] Built target bxwidgets_autogen_timestamp_deps
+[  8%] Built target bxchromesignin_autogen_timestamp_deps
+[  8%] Built target bxcloud_autogen_timestamp_deps
+[  8%] Automatic MOC for target bxcloud
+[  8%] Automatic MOC for target bxchromesignin
+[  8%] Automatic MOC for target bxwidgets
+[  8%] Built target bxchromesignin_autogen
+[  8%] Building CXX object CMakeFiles/bxchromesignin.dir/src/chromesignin/chrome_signin.cpp.o
+[  8%] Building CXX object CMakeFiles/bxchromesignin.dir/bxchromesignin_autogen/mocs_compilation.cpp.o
+[  8%] Built target bxcloud_autogen
+[  9%] Building CXX object CMakeFiles/bxchromesignin.dir/src/signin/session_store.cpp.o
+[  9%] Built target bxwidgets_autogen
+[  9%] Building CXX object CMakeFiles/bxcloud.dir/bxcloud_autogen/mocs_compilation.cpp.o
+[ 10%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/portal_http.cpp.o
+[ 10%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/operation_dispatcher.cpp.o
+[ 10%] Linking CXX static library libbxchromesignin.a
+[ 10%] Built target bxchromesignin
+[ 10%] Building CXX object CMakeFiles/bxwidgets.dir/bxwidgets_autogen/mocs_compilation.cpp.o
+[ 10%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/request_generation.cpp.o
+[ 10%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/cloud_rows.cpp.o
+[ 11%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/cloud_rows_rich.cpp.o
+[ 11%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/task_card_fields.cpp.o
+[ 11%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/tasks_service.cpp.o
+[ 11%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/incoming_call_banner.cpp.o
+[ 11%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/tasks_service_create.cpp.o
+[ 11%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/tasks_service_edit.cpp.o
+[ 12%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/tasks_service_observers.cpp.o
+[ 12%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/notifications_panel.cpp.o
+[ 13%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/notifications_panel_actions.cpp.o
+[ 13%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/tasks_service_checklist.cpp.o
+[ 13%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/tasks_service_relations.cpp.o
+[ 13%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/notifications_panel_history.cpp.o
+[ 13%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/notifications_panel_read.cpp.o
+[ 13%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/tasks_service_history.cpp.o
+[ 13%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/notifications_panel_rows.cpp.o
+[ 14%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/notifications_panel_settings.cpp.o
+[ 14%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/projects_panel.cpp.o
+[ 15%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/tasks_service_attachments.cpp.o
+[ 15%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/projects_panel_directory.cpp.o
+[ 15%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/projects_panel_board.cpp.o
+[ 15%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/projects_service.cpp.o
+[ 15%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/projects_panel_tasks.cpp.o
+[ 16%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/projects_panel_errors.cpp.o
+[ 16%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/workspace_presentation.cpp.o
+[ 16%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_card_controller.cpp.o
+[ 16%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/projects_service_board.cpp.o
+[ 16%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_card_controller_events.cpp.o
+[ 17%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_card_controller_errors.cpp.o
+[ 17%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_card_controller_history.cpp.o
+[ 17%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_card_controller_files.cpp.o
+[ 17%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/main_window.cpp.o
+[ 17%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/projects_service_chats.cpp.o
+[ 17%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/main_window_ui.cpp.o
+[ 18%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/main_window_avatars.cpp.o
+[ 18%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/cloud_backend.cpp.o
+[ 18%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/main_window_files.cpp.o
+[ 18%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/main_window_sections.cpp.o
+[ 18%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/avatar_painter.cpp.o
+[ 18%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/card_row_painter.cpp.o
+[ 19%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/directory_row_painter.cpp.o
+[ 19%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/file_preview_painter.cpp.o
+[ 19%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/special_message_painter.cpp.o
+[ 19%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/file_row_layout.cpp.o
+[ 20%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/link_preview_painter.cpp.o
+[ 21%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/cloud_backend_facade.cpp.o
+[ 21%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/cloud_link_previews.cpp.o
+[ 21%] Built target tst_signin_session_autogen_timestamp_deps
+[ 21%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/cloud_channels.cpp.o
+[ 21%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/message_row_layout.cpp.o
+[ 21%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/cloud_chat_fields.cpp.o
+[ 21%] Built target tst_session_restore_autogen_timestamp_deps
+[ 21%] Built target tst_chrome_signin_autogen_timestamp_deps
+[ 21%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/message_row_painter.cpp.o
+[ 21%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/cloud_chat_metadata.cpp.o
+[ 21%] Automatic MOC for target tst_signin_session
+[ 21%] Built target tst_signin_session_autogen
+[ 21%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/notice_row_painter.cpp.o
+[ 22%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/chat_timeline.cpp.o
+[ 22%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/preview_animation.cpp.o
+[ 22%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/cloud_chat_assets.cpp.o
+[ 23%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/row_interaction.cpp.o
+[ 23%] Automatic MOC for target tst_session_restore
+[ 23%] Built target tst_session_restore_autogen
+[ 23%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/row_paint_primitives.cpp.o
+[ 23%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/cloud_message_uploads.cpp.o
+[ 23%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/row_painter.cpp.o
+[ 23%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/row_text_selection.cpp.o
+[ 23%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/cloud_message_downloads.cpp.o
+[ 24%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/workspace_directory.cpp.o
+[ 25%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/cloud_message_decoder.cpp.o
+[ 25%] Automatic MOC for target tst_chrome_signin
+[ 25%] Built target tst_chrome_signin_autogen
+[ 25%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/cloud_avatars.cpp.o
+[ 25%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/workspace_row_style.cpp.o
+[ 25%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/workspace_rows.cpp.o
+[ 25%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/workspace_theme.cpp.o
+[ 25%] Building CXX object CMakeFiles/tst_signin_session.dir/tst_signin_session_autogen/mocs_compilation.cpp.o
+[ 26%] Building CXX object CMakeFiles/tst_signin_session.dir/src/signin/session_capture_test.cpp.o
+[ 26%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/avatar_badge.cpp.o
+[ 26%] Building CXX object CMakeFiles/tst_session_restore.dir/tst_session_restore_autogen/mocs_compilation.cpp.o
+[ 27%] Building CXX object CMakeFiles/tst_session_restore.dir/tests/tst_session_restore.cpp.o
+[ 27%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/notifications_service.cpp.o
+[ 28%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/chat_composer.cpp.o
+[ 28%] Linking CXX executable bin/tst_signin_session
+[ 28%] Built target tst_signin_session
+[ 28%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/chat_image_previews.cpp.o
+[ 28%] Linking CXX executable bin/tst_session_restore
+[ 28%] Built target tst_session_restore
+[ 29%] Building CXX object CMakeFiles/tst_chrome_signin.dir/tst_chrome_signin_autogen/mocs_compilation.cpp.o
+[ 29%] Building CXX object CMakeFiles/tst_chrome_signin.dir/tests/tst_chrome_signin.cpp.o
+[ 29%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/chat_photo_canvas.cpp.o
+[ 29%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/notification_popups.cpp.o
+[ 29%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/chat_photo_dialog.cpp.o
+[ 29%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/pull_channel.cpp.o
+[ 30%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/chat_text_edit.cpp.o
+[ 30%] Linking CXX executable bin/tst_chrome_signin
+[ 30%] Built target tst_chrome_signin
+[ 30%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/conversation_canvas.cpp.o
+[ 31%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/cloud_people.cpp.o
+[ 31%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/emoji_panel.cpp.o
+[ 31%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/cloud_chat_badges.cpp.o
+[ 31%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/emoji_tile.cpp.o
+[ 31%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/gantt_rows.cpp.o
+[ 32%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/glyph_button.cpp.o
+[ 32%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/history_list.cpp.o
+[ 32%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/chats_service.cpp.o
+[ 32%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/chats_service_pull.cpp.o
+[ 32%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/history_list_interaction.cpp.o
+[ 32%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/loading_clock.cpp.o
+[ 33%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/chats_service_history.cpp.o
+[ 33%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/loading_indicator.cpp.o
+[ 34%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/mention_suggestion_delegate.cpp.o
+[ 34%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/name_dialog.cpp.o
+[ 34%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/people_suggestions.cpp.o
+[ 34%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/photo_viewer_input.cpp.o
+[ 34%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/chats_service_search.cpp.o
+[ 34%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/chats_service_actions.cpp.o
+[ 35%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/pinned_message_bar.cpp.o
+[ 35%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/portal_dnd_control.cpp.o
+[ 35%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/reaction_palette.cpp.o
+[ 35%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/requisite_avatar.cpp.o
+[ 35%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/chats_service_polls.cpp.o
+[ 35%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/cloud_portal_status.cpp.o
+[ 35%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/section_rail_painter.cpp.o
+[ 36%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/section_registry.cpp.o
+[ 37%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/worktime/cloud_worktime.cpp.o
+[ 37%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/chats_module.cpp.o
+[ 37%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/navigator.cpp.o
+[ 37%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/chat_section.cpp.o
+[ 37%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/tasks_module.cpp.o
+[ 37%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/projects_section.cpp.o
+[ 37%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/projects_module.cpp.o
+[ 38%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/notifications_section.cpp.o
+[ 39%] Building CXX object CMakeFiles/bxcloud.dir/src/cloud/notifications_module.cpp.o
+[ 39%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/worktime_section.cpp.o
+[ 39%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/stage_manager_dialog.cpp.o
+[ 39%] Linking CXX static library libbxcloud.a
+[ 39%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_card_actions.cpp.o
+[ 39%] Built target bxcloud
+[ 39%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_card_dialog.cpp.o
+[ 40%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_card_requisites.cpp.o
+[ 40%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_content_list.cpp.o
+[ 40%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_description/bb_code.cpp.o
+[ 40%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_description/decoder.cpp.o
+[ 41%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_description/input.cpp.o
+[ 41%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_description/mark.cpp.o
+[ 41%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_description/safe_document.cpp.o
+[ 41%] Built target tst_cloud_channels_autogen_timestamp_deps
+[ 41%] Built target tst_cloud_avatars_autogen_timestamp_deps
+[ 41%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_description_editor.cpp.o
+[ 41%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_detail_editor.cpp.o
+[ 42%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_dialog_controls.cpp.o
+[ 42%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_edit_form.cpp.o
+[ 42%] Built target tst_cloud_worktime_autogen_timestamp_deps
+[ 42%] Built target tst_cloud_notification_links_autogen_timestamp_deps
+[ 42%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_fields.cpp.o
+[ 42%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_gantt_view.cpp.o
+[ 43%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_people_input.cpp.o
+[ 43%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_picker_choice_delegate.cpp.o
+[ 44%] Automatic MOC for target tst_cloud_channels
+[ 44%] Built target tst_cloud_channels_autogen
+[ 44%] Automatic MOC for target tst_cloud_avatars
+[ 44%] Built target tst_cloud_avatars_autogen
+[ 44%] Automatic MOC for target tst_cloud_worktime
+[ 44%] Built target tst_cloud_worktime_autogen
+[ 44%] Automatic MOC for target tst_cloud_notification_links
+[ 44%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_picker_choices.cpp.o
+[ 44%] Built target tst_cloud_notification_links_autogen
+[ 44%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_picker_summary.cpp.o
+[ 44%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_picker_value_label.cpp.o
+[ 45%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_relations_panel.cpp.o
+[ 45%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_requisite_row.cpp.o
+[ 45%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/task_selection_field.cpp.o
+[ 45%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/composer_send_controller.cpp.o
+[ 45%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/chat_panel.cpp.o
+[ 45%] Building CXX object tests/CMakeFiles/tst_cloud_channels.dir/tst_cloud_channels_autogen/mocs_compilation.cpp.o
+[ 46%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/new_chat_dialog.cpp.o
+[ 46%] Building CXX object tests/CMakeFiles/tst_cloud_channels.dir/tst_cloud_channels.cpp.o
+[ 46%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/chat_panel_directory.cpp.o
+[ 46%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/chat_view_bar.cpp.o
+[ 46%] Building CXX object tests/CMakeFiles/tst_cloud_avatars.dir/tst_cloud_avatars_autogen/mocs_compilation.cpp.o
+[ 46%] Building CXX object tests/CMakeFiles/tst_cloud_avatars.dir/tst_cloud_avatars.cpp.o
+[ 46%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/chat_panel_history.cpp.o
+[ 47%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/chat_panel_search.cpp.o
+[ 48%] Building CXX object tests/CMakeFiles/tst_cloud_worktime.dir/tst_cloud_worktime_autogen/mocs_compilation.cpp.o
+[ 48%] Building CXX object tests/CMakeFiles/tst_cloud_worktime.dir/tst_cloud_worktime.cpp.o
+[ 48%] Linking CXX executable ../bin/tst_cloud_avatars
+[ 49%] Built target tst_cloud_avatars
+[ 49%] Building CXX object tests/CMakeFiles/tst_cloud_notification_links.dir/tst_cloud_notification_links_autogen/mocs_compilation.cpp.o
+[ 49%] Building CXX object tests/CMakeFiles/tst_cloud_notification_links.dir/tst_cloud_notification_links.cpp.o
+[ 49%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/chat_panel_composer.cpp.o
+[ 49%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/chat_panel_events.cpp.o
+[ 49%] Linking CXX executable ../bin/tst_cloud_channels
+[ 50%] Built target tst_cloud_channels
+[ 50%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/chat_panel_actions.cpp.o
+[ 50%] Linking CXX executable ../bin/tst_cloud_worktime
+[ 50%] Built target tst_cloud_worktime
+[ 50%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/history_surface.cpp.o
+[ 51%] Linking CXX executable ../bin/tst_cloud_notification_links
+[ 51%] Built target tst_cloud_notification_links
+[ 52%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/message_files.cpp.o
+[ 52%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/message_files_voice.cpp.o
+[ 52%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/message_files_polls.cpp.o
+[ 52%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/workspace_message_viewers.cpp.o
+[ 53%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/workspace_message_previews.cpp.o
+[ 53%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/chat_video_previews.cpp.o
+[ 53%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/message_menu_window.cpp.o
+[ 53%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/public_link_preview.cpp.o
+[ 53%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/board_widget.cpp.o
+[ 54%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/board_card_painter.cpp.o
+[ 54%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/board_column.cpp.o
+[ 54%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/board_column_grip.cpp.o
+[ 54%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/board_columns.cpp.o
+[ 55%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/board_drag_list.cpp.o
+[ 55%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/board_paging.cpp.o
+[ 55%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/connection_dialog.cpp.o
+[ 55%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/dialog_chrome.cpp.o
+[ 55%] Building CXX object CMakeFiles/bxwidgets.dir/src/ui/worktime_panel.cpp.o
+[ 56%] Linking CXX static library libbxwidgets.a
+[ 56%] Built target bxwidgets
+[ 56%] Built target tst_ui_widget_access_autogen_timestamp_deps
+[ 56%] Built target tst_history_surface_autogen_timestamp_deps
+[ 56%] Built target bxsections_autogen_timestamp_deps
+[ 56%] Built target tst_ui_workspace_presentation_autogen_timestamp_deps
+[ 56%] Built target tst_keyboard_buttons_autogen_timestamp_deps
+[ 56%] Built target tst_connection_dialog_autogen_timestamp_deps
+[ 56%] Built target tst_domain_registry_autogen_timestamp_deps
+[ 56%] Built target tst_operations_autogen_timestamp_deps
+[ 56%] Built target tst_origin_guard_autogen_timestamp_deps
+[ 56%] Built target tst_demo_backend_autogen_timestamp_deps
+[ 56%] Built target cloud_fixture_autogen_timestamp_deps
+[ 56%] Built target tst_people_mentions_autogen_timestamp_deps
+[ 56%] Built target tst_dialog_chrome_autogen_timestamp_deps
+[ 56%] Built target tst_task_description_editor_autogen_timestamp_deps
+[ 56%] Built target tst_message_markup_autogen_timestamp_deps
+[ 57%] Automatic MOC for target bxsections
+[ 57%] Automatic MOC for target tst_history_surface
+[ 57%] Automatic MOC for target tst_ui_widget_access
+[ 57%] Automatic MOC for target tst_ui_workspace_presentation
+[ 57%] Built target bxsections_autogen
+[ 57%] Automatic MOC for target tst_connection_dialog
+[ 57%] Built target tst_ui_workspace_presentation_autogen
+[ 57%] Built target tst_ui_widget_access_autogen
+[ 57%] Automatic MOC for target tst_operations
+[ 57%] Built target tst_history_surface_autogen
+[ 58%] Automatic MOC for target tst_domain_registry
+[ 58%] Automatic MOC for target tst_keyboard_buttons
+[ 58%] Built target tst_connection_dialog_autogen
+[ 58%] Automatic MOC for target tst_demo_backend
+[ 58%] Built target tst_domain_registry_autogen
+[ 58%] Automatic MOC for target tst_origin_guard
+[ 58%] Built target tst_demo_backend_autogen
+[ 58%] Automatic MOC for target cloud_fixture
+[ 58%] Built target tst_operations_autogen
+[ 58%] Built target tst_keyboard_buttons_autogen
+[ 58%] Built target tst_origin_guard_autogen
+[ 58%] Automatic MOC for target tst_task_description_editor
+[ 58%] Automatic MOC for target tst_people_mentions
+[ 59%] Built target cloud_fixture_autogen
+[ 59%] Automatic MOC for target tst_dialog_chrome
+[ 59%] Automatic MOC for target tst_message_markup
+[ 59%] Built target tst_task_description_editor_autogen
+[ 59%] Built target tst_dialog_chrome_autogen
+[ 59%] Building CXX object CMakeFiles/bxsections.dir/bxsections_autogen/mocs_compilation.cpp.o
+[ 59%] Building CXX object CMakeFiles/tst_history_surface.dir/tst_history_surface_autogen/mocs_compilation.cpp.o
+[ 59%] Built target tst_people_mentions_autogen
+[ 59%] Building CXX object CMakeFiles/bxsections.dir/src/app/sections.cpp.o
+[ 59%] Building CXX object CMakeFiles/tst_history_surface.dir/tests/tst_history_surface.cpp.o
+[ 59%] Building CXX object CMakeFiles/tst_ui_workspace_presentation.dir/tst_ui_workspace_presentation_autogen/mocs_compilation.cpp.o
+[ 60%] Building CXX object CMakeFiles/tst_ui_workspace_presentation.dir/tests/tst_ui_workspace_presentation.cpp.o
+[ 60%] Built target tst_message_markup_autogen
+[ 60%] Building CXX object CMakeFiles/tst_ui_widget_access.dir/tst_ui_widget_access_autogen/mocs_compilation.cpp.o
+[ 61%] Building CXX object CMakeFiles/tst_ui_widget_access.dir/tests/tst_ui_widget_access.cpp.o
+[ 61%] Linking CXX static library libbxsections.a
+[ 62%] Built target bxsections
+[ 62%] Building CXX object CMakeFiles/tst_connection_dialog.dir/tst_connection_dialog_autogen/mocs_compilation.cpp.o
+[ 62%] Building CXX object CMakeFiles/tst_connection_dialog.dir/tests/tst_connection_dialog.cpp.o
+[ 62%] Linking CXX executable bin/tst_ui_workspace_presentation
+[ 62%] Linking CXX executable bin/tst_ui_widget_access
+[ 62%] Built target tst_ui_workspace_presentation
+[ 62%] Building CXX object tests/CMakeFiles/tst_operations.dir/tst_operations_autogen/mocs_compilation.cpp.o
+[ 62%] Built target tst_ui_widget_access
+[ 63%] Building CXX object tests/CMakeFiles/tst_operations.dir/tst_operations.cpp.o
+[ 63%] Building CXX object tests/CMakeFiles/tst_domain_registry.dir/tst_domain_registry_autogen/mocs_compilation.cpp.o
+[ 63%] Building CXX object tests/CMakeFiles/tst_domain_registry.dir/tst_domain_registry.cpp.o
+[ 64%] Linking CXX executable bin/tst_history_surface
+[ 64%] Built target tst_history_surface
+[ 64%] Building CXX object tests/CMakeFiles/tst_keyboard_buttons.dir/tst_keyboard_buttons_autogen/mocs_compilation.cpp.o
+[ 64%] Building CXX object tests/CMakeFiles/tst_keyboard_buttons.dir/tst_keyboard_buttons.cpp.o
+[ 64%] Linking CXX executable bin/tst_connection_dialog
+[ 65%] Built target tst_connection_dialog
+[ 65%] Building CXX object tests/CMakeFiles/tst_demo_backend.dir/tst_demo_backend_autogen/mocs_compilation.cpp.o
+[ 65%] Building CXX object tests/CMakeFiles/tst_demo_backend.dir/tst_demo_backend.cpp.o
+[ 65%] Linking CXX executable ../bin/tst_operations
+[ 65%] Built target tst_operations
+[ 66%] Building CXX object tests/CMakeFiles/tst_origin_guard.dir/tst_origin_guard_autogen/mocs_compilation.cpp.o
+[ 66%] Building CXX object tests/CMakeFiles/tst_origin_guard.dir/tst_origin_guard.cpp.o
+[ 66%] Linking CXX executable ../bin/tst_domain_registry
+[ 66%] Built target tst_domain_registry
+[ 66%] Built target pilot_fixture_autogen_timestamp_deps
+[ 66%] Building CXX object tests/CMakeFiles/cloud_fixture.dir/cloud_fixture_autogen/mocs_compilation.cpp.o
+[ 67%] Linking CXX executable ../bin/tst_keyboard_buttons
+[ 67%] Built target tst_keyboard_buttons
+[ 68%] Building CXX object tests/CMakeFiles/tst_people_mentions.dir/tst_people_mentions_autogen/mocs_compilation.cpp.o
+[ 68%] Building CXX object tests/CMakeFiles/tst_people_mentions.dir/tst_people_mentions.cpp.o
+[ 68%] Linking CXX executable ../bin/tst_origin_guard
+[ 68%] Built target tst_origin_guard
+[ 69%] Building CXX object tests/CMakeFiles/tst_task_description_editor.dir/tst_task_description_editor_autogen/mocs_compilation.cpp.o
+[ 69%] Building CXX object tests/CMakeFiles/tst_task_description_editor.dir/tst_task_description_editor.cpp.o
+[ 70%] Building CXX object tests/CMakeFiles/cloud_fixture.dir/cloud_fixture.cpp.o
+[ 70%] Linking CXX executable ../bin/tst_task_description_editor
+[ 70%] Linking CXX executable ../bin/tst_people_mentions
+[ 70%] Built target tst_task_description_editor
+[ 70%] Built target tst_worktime_panel_autogen_timestamp_deps
+[ 70%] Building CXX object tests/CMakeFiles/tst_dialog_chrome.dir/tst_dialog_chrome_autogen/mocs_compilation.cpp.o
+[ 70%] Building CXX object tests/CMakeFiles/tst_dialog_chrome.dir/tst_dialog_chrome.cpp.o
+[ 70%] Built target tst_people_mentions
+[ 70%] Building CXX object tests/CMakeFiles/tst_message_markup.dir/tst_message_markup_autogen/mocs_compilation.cpp.o
+[ 71%] Building CXX object tests/CMakeFiles/tst_message_markup.dir/tst_message_markup.cpp.o
+[ 71%] Linking CXX executable ../bin/tst_demo_backend
+[ 72%] Built target tst_demo_backend
+[ 72%] Built target bitrix24-client_autogen_timestamp_deps
+[ 72%] Automatic MOC for target pilot_fixture
+[ 72%] Built target pilot_fixture_autogen
+[ 73%] Automatic MOC for target tst_worktime_panel
+[ 73%] Built target tst_worktime_panel_autogen
+[ 74%] Automatic MOC for target bitrix24-client
+[ 74%] Built target bitrix24-client_autogen
+[ 74%] Building CXX object tests/CMakeFiles/pilot_fixture.dir/pilot_fixture_autogen/mocs_compilation.cpp.o
+[ 74%] Linking CXX executable ../bin/tst_dialog_chrome
+[ 75%] Built target tst_dialog_chrome
+[ 75%] Building CXX object tests/CMakeFiles/tst_worktime_panel.dir/tst_worktime_panel_autogen/mocs_compilation.cpp.o
+[ 75%] Building CXX object tests/CMakeFiles/tst_worktime_panel.dir/tst_worktime_panel.cpp.o
+[ 75%] Linking CXX executable ../bin/tst_message_markup
+[ 75%] Linking CXX static library libcloud_fixture.a
+[ 75%] Built target cloud_fixture
+[ 76%] Building CXX object tests/CMakeFiles/pilot_fixture.dir/pilot_fixture.cpp.o
+[ 76%] Automatic RCC for assets/application.qrc
+[ 76%] Building CXX object CMakeFiles/bitrix24-client.dir/bitrix24-client_autogen/mocs_compilation.cpp.o
+[ 76%] Building CXX object CMakeFiles/bitrix24-client.dir/src/app/main.cpp.o
+[ 76%] Built target tst_message_markup
+[ 76%] Built target tst_cloud_http_autogen_timestamp_deps
+[ 76%] Built target tst_cloud_chats_autogen_timestamp_deps
+[ 77%] Building CXX object CMakeFiles/bitrix24-client.dir/src/app/desktop_notification.cpp.o
+[ 77%] Linking CXX executable ../bin/tst_worktime_panel
+[ 77%] Building CXX object CMakeFiles/bitrix24-client.dir/src/app/incoming_call_presenter.cpp.o
+[ 78%] Built target tst_worktime_panel
+[ 78%] Built target tst_cloud_notifications_autogen_timestamp_deps
+[ 78%] Built target tst_cloud_projects_autogen_timestamp_deps
+[ 78%] Built target tst_cloud_tasks_autogen_timestamp_deps
+[ 78%] Built target tst_cloud_pull_autogen_timestamp_deps
+[ 78%] Built target tst_cloud_account_autogen_timestamp_deps
+[ 78%] Built target tst_section_harness_autogen_timestamp_deps
+[ 78%] Built target tst_ui_incoming_call_autogen_timestamp_deps
+[ 78%] Building CXX object CMakeFiles/bitrix24-client.dir/src/app/incoming_call_sound.cpp.o
+[ 78%] Building CXX object CMakeFiles/bitrix24-client.dir/bitrix24-client_autogen/GBFAFXFCVO/qrc_application.cpp.o
+[ 79%] Automatic MOC for target tst_cloud_http
+[ 80%] Automatic MOC for target tst_cloud_chats
+[ 80%] Built target tst_cloud_http_autogen
+[ 80%] Automatic MOC for target tst_cloud_notifications
+[ 80%] Built target tst_cloud_chats_autogen
+[ 80%] Automatic MOC for target tst_cloud_projects
+[ 80%] Built target tst_cloud_notifications_autogen
+[ 80%] Automatic MOC for target tst_cloud_tasks
+[ 80%] Built target tst_cloud_projects_autogen
+[ 80%] Automatic MOC for target tst_cloud_pull
+[ 80%] Built target tst_cloud_tasks_autogen
+[ 80%] Automatic MOC for target tst_cloud_account
+[ 80%] Linking CXX executable bin/bitrix24-client
+[ 80%] Built target tst_cloud_pull_autogen
+[ 80%] Automatic MOC for target tst_section_harness
+[ 80%] Built target tst_cloud_account_autogen
+[ 80%] Automatic MOC for target tst_ui_incoming_call
+[ 80%] Built target tst_section_harness_autogen
+[ 80%] Building CXX object tests/CMakeFiles/tst_cloud_http.dir/tst_cloud_http_autogen/mocs_compilation.cpp.o
+[ 80%] Building CXX object tests/CMakeFiles/tst_cloud_http.dir/tst_cloud_http.cpp.o
+[ 80%] Built target tst_ui_incoming_call_autogen
+[ 80%] Building CXX object tests/CMakeFiles/tst_cloud_chats.dir/tst_cloud_chats_autogen/mocs_compilation.cpp.o
+[ 80%] Building CXX object tests/CMakeFiles/tst_cloud_chats.dir/tst_cloud_chats.cpp.o
+[ 80%] Built target bitrix24-client
+[ 80%] Linking CXX static library libpilot_fixture.a
+[ 80%] Building CXX object tests/CMakeFiles/tst_cloud_notifications.dir/tst_cloud_notifications_autogen/mocs_compilation.cpp.o
+[ 80%] Building CXX object tests/CMakeFiles/tst_cloud_notifications.dir/tst_cloud_notifications.cpp.o
+[ 80%] Built target pilot_fixture
+[ 80%] Building CXX object tests/CMakeFiles/tst_cloud_projects.dir/tst_cloud_projects_autogen/mocs_compilation.cpp.o
+[ 81%] Building CXX object tests/CMakeFiles/tst_cloud_projects.dir/tst_cloud_projects.cpp.o
+[ 81%] Linking CXX executable ../bin/tst_cloud_http
+[ 81%] Built target tst_cloud_http
+[ 82%] Building CXX object tests/CMakeFiles/tst_cloud_tasks.dir/tst_cloud_tasks_autogen/mocs_compilation.cpp.o
+[ 82%] Building CXX object tests/CMakeFiles/tst_cloud_tasks.dir/tst_cloud_tasks.cpp.o
+[ 82%] Linking CXX executable ../bin/tst_cloud_projects
+[ 82%] Built target tst_cloud_projects
+[ 82%] Building CXX object tests/CMakeFiles/tst_cloud_pull.dir/tst_cloud_pull_autogen/mocs_compilation.cpp.o
+[ 83%] Building CXX object tests/CMakeFiles/tst_cloud_pull.dir/tst_cloud_pull.cpp.o
+[ 84%] Linking CXX executable ../bin/tst_cloud_notifications
+[ 84%] Built target tst_cloud_notifications
+[ 85%] Building CXX object tests/CMakeFiles/tst_cloud_account.dir/tst_cloud_account_autogen/mocs_compilation.cpp.o
+[ 85%] Building CXX object tests/CMakeFiles/tst_cloud_account.dir/tst_cloud_account.cpp.o
+[ 85%] Linking CXX executable ../bin/tst_cloud_pull
+[ 85%] Built target tst_cloud_pull
+[ 85%] Building CXX object tests/CMakeFiles/tst_section_harness.dir/tst_section_harness_autogen/mocs_compilation.cpp.o
+[ 85%] Building CXX object tests/CMakeFiles/tst_section_harness.dir/tst_section_harness.cpp.o
+[ 85%] Linking CXX executable ../bin/tst_cloud_chats
+[ 85%] Built target tst_cloud_chats
+[ 85%] Building CXX object tests/CMakeFiles/tst_ui_incoming_call.dir/tst_ui_incoming_call_autogen/mocs_compilation.cpp.o
+[ 85%] Building CXX object tests/CMakeFiles/tst_ui_incoming_call.dir/tst_ui_incoming_call.cpp.o
+[ 85%] Linking CXX executable ../bin/tst_cloud_tasks
+[ 85%] Built target tst_cloud_tasks
+[ 85%] Building CXX object tests/CMakeFiles/tst_ui_incoming_call.dir/__/src/app/desktop_notification.cpp.o
+[ 86%] Linking CXX executable ../bin/tst_section_harness
+[ 86%] Built target tst_section_harness
+[ 86%] Built target tst_autostart_autogen_timestamp_deps
+[ 86%] Built target tst_ui_chat_autogen_timestamp_deps
+[ 86%] Built target tst_ui_chat_history_autogen_timestamp_deps
+[ 86%] Built target tst_ui_chat_media_autogen_timestamp_deps
+[ 86%] Built target tst_ui_special_messages_autogen_timestamp_deps
+[ 86%] Built target tst_ui_voice_player_autogen_timestamp_deps
+[ 86%] Built target tst_ui_notifications_autogen_timestamp_deps
+[ 86%] Built target tst_ui_projects_autogen_timestamp_deps
+[ 86%] Built target tst_ui_task_card_autogen_timestamp_deps
+[ 86%] Built target tst_ui_shell_autogen_timestamp_deps
+[ 87%] Building CXX object tests/CMakeFiles/tst_ui_incoming_call.dir/__/src/app/incoming_call_presenter.cpp.o
+[ 87%] Building CXX object tests/CMakeFiles/tst_ui_incoming_call.dir/__/src/app/incoming_call_sound.cpp.o
+[ 87%] Built target tst_ui_sections_autogen_timestamp_deps
+[ 87%] Automatic MOC for target tst_autostart
+[ 87%] Built target tst_autostart_autogen
+[ 87%] Automatic MOC for target tst_ui_chat
+[ 87%] Automatic MOC for target tst_ui_chat_history
+[ 87%] Linking CXX executable ../bin/tst_cloud_account
+[ 87%] Built target tst_ui_chat_autogen
+[ 87%] Automatic MOC for target tst_ui_chat_media
+[ 87%] Built target tst_cloud_account
+[ 88%] Automatic MOC for target tst_ui_special_messages
+[ 88%] Built target tst_ui_chat_history_autogen
+[ 88%] Automatic MOC for target tst_ui_voice_player
+[ 88%] Built target tst_ui_chat_media_autogen
+[ 88%] Automatic MOC for target tst_ui_notifications
+[ 88%] Linking CXX executable ../bin/tst_ui_incoming_call
+[ 88%] Built target tst_ui_special_messages_autogen
+[ 88%] Built target tst_ui_voice_player_autogen
+[ 88%] Automatic MOC for target tst_ui_projects
+[ 88%] Automatic MOC for target tst_ui_task_card
+[ 88%] Built target tst_ui_notifications_autogen
+[ 89%] Automatic MOC for target tst_ui_shell
+[ 89%] Built target tst_ui_projects_autogen
+[ 89%] Built target tst_ui_task_card_autogen
+[ 90%] Automatic MOC for target tst_ui_sections
+[ 90%] Building CXX object CMakeFiles/tst_autostart.dir/tst_autostart_autogen/mocs_compilation.cpp.o
+[ 91%] Building CXX object CMakeFiles/tst_autostart.dir/tests/tst_autostart.cpp.o
+[ 91%] Built target tst_ui_shell_autogen
+[ 93%] Building CXX object tests/CMakeFiles/tst_ui_chat.dir/tst_ui_chat_autogen/mocs_compilation.cpp.o
+[ 93%] Built target tst_ui_incoming_call
+[ 93%] Building CXX object tests/CMakeFiles/tst_ui_chat.dir/tst_ui_chat.cpp.o
+[ 94%] Building CXX object tests/CMakeFiles/tst_ui_chat_history.dir/tst_ui_chat_history_autogen/mocs_compilation.cpp.o
+[ 94%] Building CXX object tests/CMakeFiles/tst_ui_chat_history.dir/tst_ui_chat_history.cpp.o
+[ 94%] Built target tst_ui_sections_autogen
+[ 94%] Building CXX object tests/CMakeFiles/tst_ui_chat_media.dir/tst_ui_chat_media_autogen/mocs_compilation.cpp.o
+[ 94%] Building CXX object tests/CMakeFiles/tst_ui_chat_media.dir/tst_ui_chat_media.cpp.o
+/tmp/claude-1000/-home-lli-tmp-bitrix24-client/4ed70bc1-6576-4370-8ef1-14fbbeec7538/scratchpad/wt-opt/tests/tst_ui_chat.cpp:2280:52: warning: multi-character character constant [-Wmultichar]
+ 2280 |         const auto title = QString(40, QLatin1Char('Ф'));
+      |                                                    ^~~
+/tmp/claude-1000/-home-lli-tmp-bitrix24-client/4ed70bc1-6576-4370-8ef1-14fbbeec7538/scratchpad/wt-opt/tests/tst_ui_chat.cpp: In member function ‘void UiChatTest::chatViewBarFitsLongFolderTitleAndKeepsButtonsVisible()’:
+/tmp/claude-1000/-home-lli-tmp-bitrix24-client/4ed70bc1-6576-4370-8ef1-14fbbeec7538/scratchpad/wt-opt/tests/tst_ui_chat.cpp:2280:52: warning: overflow in conversion from ‘int’ to ‘char’ changes value from ‘53412’ to ‘-92’ [-Woverflow]
+[ 94%] Linking CXX executable bin/tst_autostart
+[ 94%] Built target tst_autostart
+[ 94%] Building CXX object tests/CMakeFiles/tst_ui_special_messages.dir/tst_ui_special_messages_autogen/mocs_compilation.cpp.o
+[ 94%] Building CXX object tests/CMakeFiles/tst_ui_special_messages.dir/tst_ui_special_messages.cpp.o
+[ 94%] Linking CXX executable ../bin/tst_ui_special_messages
+[ 94%] Built target tst_ui_special_messages
+[ 94%] Building CXX object tests/CMakeFiles/tst_ui_voice_player.dir/tst_ui_voice_player_autogen/mocs_compilation.cpp.o
+[ 94%] Building CXX object tests/CMakeFiles/tst_ui_voice_player.dir/tst_ui_voice_player.cpp.o
+[ 94%] Linking CXX executable ../bin/tst_ui_chat_media
+[ 94%] Linking CXX executable ../bin/tst_ui_chat
+[ 94%] Linking CXX executable ../bin/tst_ui_chat_history
+[ 95%] Built target tst_ui_chat_media
+[ 96%] Building CXX object tests/CMakeFiles/tst_ui_notifications.dir/tst_ui_notifications_autogen/mocs_compilation.cpp.o
+[ 96%] Building CXX object tests/CMakeFiles/tst_ui_notifications.dir/tst_ui_notifications.cpp.o
+[ 96%] Built target tst_ui_chat
+[ 96%] Building CXX object tests/CMakeFiles/tst_ui_projects.dir/tst_ui_projects_autogen/mocs_compilation.cpp.o
+[ 96%] Building CXX object tests/CMakeFiles/tst_ui_projects.dir/tst_ui_projects.cpp.o
+[ 96%] Built target tst_ui_chat_history
+[ 96%] Building CXX object tests/CMakeFiles/tst_ui_task_card.dir/tst_ui_task_card_autogen/mocs_compilation.cpp.o
+[ 96%] Building CXX object tests/CMakeFiles/tst_ui_task_card.dir/tst_ui_task_card.cpp.o
+[ 97%] Linking CXX executable ../bin/tst_ui_voice_player
+[ 97%] Built target tst_ui_voice_player
+[ 97%] Building CXX object tests/CMakeFiles/tst_ui_shell.dir/tst_ui_shell_autogen/mocs_compilation.cpp.o
+[ 97%] Building CXX object tests/CMakeFiles/tst_ui_shell.dir/tst_ui_shell.cpp.o
+[ 97%] Linking CXX executable ../bin/tst_ui_notifications
+[ 97%] Built target tst_ui_notifications
+[ 97%] Building CXX object tests/CMakeFiles/tst_ui_sections.dir/tst_ui_sections_autogen/mocs_compilation.cpp.o
+[ 97%] Building CXX object tests/CMakeFiles/tst_ui_sections.dir/tst_ui_sections.cpp.o
+[ 97%] Linking CXX executable ../bin/tst_ui_shell
+[ 97%] Built target tst_ui_shell
+[ 97%] Linking CXX executable ../bin/tst_ui_projects
+[ 98%] Built target tst_ui_projects
+[ 99%] Linking CXX executable ../bin/tst_ui_task_card
+[ 99%] Built target tst_ui_task_card
+[ 99%] Linking CXX executable ../bin/tst_ui_sections
+[100%] Built target tst_ui_sections
+done

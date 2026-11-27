@@ -39,9 +39,12 @@ void MainWindow::onAvatarLoaded(const QUrl &url, const QByteArray &bytes)
         }
     }
     m_avatars.insert(url, photo);
-    m_projectsPanel->refreshBoardAvatars();
-    m_chatPanel->refreshMentionAvatars();
-    m_tasks->refreshAvatars();
+    if (m_projectsPanel)
+        m_projectsPanel->refreshBoardAvatars();
+    if (m_chatPanel)
+        m_chatPanel->refreshMentionAvatars();
+    if (m_tasks)
+        m_tasks->refreshAvatars();
     updateAvatarRows();
     scheduleAvatars();
 }
@@ -82,13 +85,14 @@ void MainWindow::loadVisibleAvatars()
                 requestAvatar(item->data(workspace::AvatarUrl).toUrl());
         }
     };
-    m_tasks->requestVisibleAvatars();
-    if (currentSectionIs(area::chats)) {
+    if (m_tasks)
+        m_tasks->requestVisibleAvatars();
+    if (m_chatPanel && currentSectionIs(area::chats)) {
         m_chatPanel->requestVisibleAvatars([this](const QUrl &url) { requestAvatar(url); }, requestVisible);
-    } else if (currentSectionIs(area::projects)) {
+    } else if (m_projectsPanel && currentSectionIs(area::projects)) {
         m_projectsPanel->requestVisibleAvatars([this](const QUrl &url) { requestAvatar(url); }, requestVisible);
     }
-    if (auto *history = m_tasks->history())
+    if (auto *history = m_tasks ? m_tasks->history() : nullptr)
         requestVisible(history);
     if (m_personDialog)
         requestAvatar(m_personAvatarUrl);
@@ -105,18 +109,21 @@ void MainWindow::updateAvatarRows()
                 item->setData(workspace::AvatarImage, photo ? QVariant::fromValue(*photo) : QVariant{});
             }
         }
-        if (list == m_chatPanel->history() || list == m_tasks->history())
+        if ((m_chatPanel && list == m_chatPanel->history()) || (m_tasks && list == m_tasks->history()))
             list->viewport()->update();
     };
-    m_chatPanel->updateAvatars(updateList);
-    m_projectsPanel->updateAvatars(updateList);
-    if (auto *history = m_tasks->history())
+    if (m_chatPanel)
+        m_chatPanel->updateAvatars(updateList);
+    if (m_projectsPanel)
+        m_projectsPanel->updateAvatars(updateList);
+    if (auto *history = m_tasks ? m_tasks->history() : nullptr)
         updateList(history);
     if (m_personDialog) {
         if (const auto *photo = m_avatars.object(m_personAvatarUrl))
             m_personAvatar->setPhoto(*photo);
     }
-    m_events->repaintRows();
+    if (m_events)
+        m_events->repaintRows();
 }
 
 } // namespace bx

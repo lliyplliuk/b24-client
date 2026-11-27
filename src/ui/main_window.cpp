@@ -48,22 +48,24 @@ MainWindow::MainWindow(Backend *backend, const ui::SectionRegistry &sections, bo
             m_messagePreviews->refreshChatMediaRows();
         scheduleAvatars();
     }, [this](QWidget *parent, const QString &error) {
-        if (!m_tasks->showFileStatus(parent, error))
+        if (!m_tasks || !m_tasks->showFileStatus(parent, error))
             setStatus(error);
     }, [this](QWidget *parent, const QString &status, bool loading) {
-        m_tasks->showFileStatus(parent, status, loading);
+        if (m_tasks)
+            m_tasks->showFileStatus(parent, status, loading);
         setStatus(status, loading);
     }, readOnly);
     m_messagePreviews = std::make_unique<WorkspaceMessagePreviews>(backend, m_messageFiles.get(),
         std::move(publicLinkRequest), WorkspaceMessagePreviews::Workspace{
-            [this] { return m_chatPanel->history(); }, [this] { return m_chatPanel->currentDialog(); },
-            [this] { return m_chatPanel->linkedTaskId(); }, [this] { return m_tasks ? m_tasks->card() : nullptr; }, [this] { return m_events; },
+            [this] { return m_chatPanel ? m_chatPanel->history() : nullptr; },
+            [this] { return m_chatPanel ? m_chatPanel->currentDialog() : QString(); },
+            [this] { return m_chatPanel ? m_chatPanel->linkedTaskId() : QString(); },
+            [this] { return m_tasks ? m_tasks->card() : nullptr; }, [this] { return m_events; },
             [this] { return m_online; }, [this] { return !m_sessionRecovery->isHidden(); },
             [this](const QUrl &url) { requestAvatar(url); }, [this](const QUrl &url) { return m_avatars.object(url); },
             [this] { scheduleAvatars(); }
         }, this);
     buildUi();
-    buildNavigation();
 
     connect(m_sections, &QListWidget::currentRowChanged, this, &MainWindow::onSectionChanged);
     connect(m_backend, &Backend::failed, this, &MainWindow::onFailed);
@@ -80,7 +82,8 @@ MainWindow::MainWindow(Backend *backend, const ui::SectionRegistry &sections, bo
             if (previousAccount) {
                 m_messageFiles->imagePreviews().clear();
                 m_upload = {};
-                m_tasks->resetAccount();
+                if (m_tasks)
+                    m_tasks->resetAccount();
             }
             for (auto *section : std::as_const(m_sectionViews))
                 section->resetAccount(previousAccount);
@@ -91,34 +94,30 @@ MainWindow::MainWindow(Backend *backend, const ui::SectionRegistry &sections, bo
             m_accountScope = scope;
             loadComposerDefault();
         }
-        m_chatPanel->restoreFilterForOrigin();
+        if (m_chatPanel)
+            m_chatPanel->restoreFilterForOrigin();
         reloadChatVisibilityPreference();
         for (auto *section : std::as_const(m_sectionViews))
             section->accountScopeChanged();
     });
 
-    m_tasks = std::make_unique<TaskCardController>(m_backend, m_chatPanel, m_projectsPanel,
-        m_messagePreviews.get(), TaskCardController::Workspace{
-            [this] { return writable(); }, [this] { return currentSectionIs(area::projects); },
-            [this](const QUrl &url) { return m_avatars.object(url); },
-            [this](const QUrl &url) { requestAvatar(url); },
-            [this](QListWidget *list, bool links) { bindMessageFiles(list, links); },
-            [this](const QString &scope, const QString &kind) { pickFile(scope, kind); },
-            [this](ui::ComposerSendController &sender, ui::ChatComposer *composer, const QString &scope) {
-                sendFromComposer(sender, composer, scope);
-            }, m_upload
-        }, this);
-    connect(m_tasks.get(), &TaskCardController::statusChanged, this, &MainWindow::setStatus);
-    connect(m_tasks.get(), &TaskCardController::writeStateChanged, this, &MainWindow::updateWriteAvailability);
-    connect(m_tasks.get(), &TaskCardController::avatarsRequested, this, &MainWindow::scheduleAvatars);
-    connect(m_tasks.get(), &TaskCardController::avatarRowsChanged, this, &MainWindow::updateAvatarRows);
-    connect(m_tasks.get(), &TaskCardController::historyClosed, this, &MainWindow::historyClosed);
+    buildTasks();
+    buildNavigation();   // after the task card: a target is handled only by a widget that exists
+    if (m_tasks) {
+        connect(m_tasks.get(), &TaskCardController::statusChanged, this, &MainWindow::setStatus);
+        connect(m_tasks.get(), &TaskCardController::writeStateChanged, this, &MainWindow::updateWriteAvailability);
+        connect(m_tasks.get(), &TaskCardController::avatarsRequested, this, &MainWindow::scheduleAvatars);
+        connect(m_tasks.get(), &TaskCardController::avatarRowsChanged, this, &MainWindow::updateAvatarRows);
+        connect(m_tasks.get(), &TaskCardController::historyClosed, this, &MainWindow::historyClosed);
+    }
     connect(m_backend, &Backend::fileUploaded, this, [this](const QString &scope, const QString &kind) {
         if (kind != QStringLiteral("chat") || m_upload.operation != operationKey(OperationKind::UploadChat, scope))
             return;
         const auto upload = std::exchange(m_upload, {});
-        m_chatPanel->fileUploaded(scope, QStringLiteral("Файл загружен: %1").arg(upload.name), upload.pastedImage);
-        m_chatPanel->updateComposers();
+        if (m_chatPanel) {
+            m_chatPanel->fileUploaded(scope, QStringLiteral("Файл загружен: %1").arg(upload.name), upload.pastedImage);
+            m_chatPanel->updateComposers();
+        }
         updateWriteAvailability();
     });
     updateWriteAvailability();
@@ -141,9 +140,11 @@ MainWindow::MainWindow(Backend *backend, const ui::SectionRegistry &sections, bo
 
     loadComposerDefault();
     reloadChatVisibilityPreference();
-    m_chatPanel->updateComposers();
+    if (m_chatPanel)
+        m_chatPanel->updateComposers();
     refreshCurrentSection();
-    m_chatPanel->updateChatUnreadBadges();
+    if (m_chatPanel)
+        m_chatPanel->updateChatUnreadBadges();
     QTimer::singleShot(0, this, [this] {
         for (auto *section : std::as_const(m_sectionViews))
             section->started();
@@ -195,7 +196,8 @@ void MainWindow::showProfileSettings()
                 auto settings = chatPreferences();
                 settings.setValue(key, show);
             }
-            m_chatPanel->setShowDismissedChats(show);
+            if (m_chatPanel)
+                m_chatPanel->setShowDismissedChats(show);
         });
 #if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
         m_autostartCheck = new QCheckBox(QStringLiteral("Запускать при входе в систему"), m_profileSettings);
@@ -258,7 +260,8 @@ void MainWindow::reloadChatVisibilityPreference()
         m_dismissedChatsCheck->setEnabled(canChange);
         m_chatSettingsAccountHint->setVisible(!canChange);
     }
-    m_chatPanel->setShowDismissedChats(show);
+    if (m_chatPanel)
+        m_chatPanel->setShowDismissedChats(show);
 }
 
 bool MainWindow::confirmWorkspaceClose()
@@ -266,7 +269,7 @@ bool MainWindow::confirmWorkspaceClose()
     if (m_closingWorkspace)
         return false;
     const QScopedValueRollback closing(m_closingWorkspace, true);
-    return m_tasks->confirmDiscard();
+    return !m_tasks || m_tasks->confirmDiscard();
 }
 
 bool MainWindow::closeWorkspace()
@@ -281,7 +284,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
         return;
     }
     const QScopedValueRollback closing(m_closingWorkspace, true);
-    if (!m_tasks->clearTask()) {
+    if (m_tasks && !m_tasks->clearTask()) {
         event->ignore();
         return;
     }
@@ -343,7 +346,8 @@ void MainWindow::onRefresh()
         if (photo && photo->isNull())
             m_avatars.remove(url);
     }
-    m_chatPanel->resetMessageContext();
+    if (m_chatPanel)
+        m_chatPanel->resetMessageContext();
     setStatus(QString());
     refreshCurrentSection();
 }
@@ -351,7 +355,7 @@ void MainWindow::onRefresh()
 void MainWindow::resizeEvent(QResizeEvent *event)
 {
     QMainWindow::resizeEvent(event);
-    if (!m_projectsPanel)
+    if (m_sectionViews.isEmpty())
         return;
     scheduleAvatars();
     if (m_events)
@@ -375,7 +379,7 @@ void MainWindow::onFailed(const QString &operation, const QString &reason)
         if (section->handleFailure(failure))
             return;
     }
-    if (m_tasks->handleFailure(operation, kind, ids, reason, networkFailure, failure.statusPresented))
+    if (m_tasks && m_tasks->handleFailure(operation, kind, ids, reason, networkFailure, failure.statusPresented))
         return;
     switch (kind) {
     case OperationKind::MessageFileDownload:
@@ -397,7 +401,8 @@ void MainWindow::onFailed(const QString &operation, const QString &reason)
     }
     if (!failure.statusPresented)
         setStatus(failure.footer);
-    m_chatPanel->updateComposers();
+    if (m_chatPanel)
+        m_chatPanel->updateComposers();
     updateWriteAvailability();
 }
 
@@ -410,7 +415,8 @@ void MainWindow::onConnectionChanged(bool online)
     m_mode->setProperty("online", online);
     m_mode->style()->unpolish(m_mode);
     m_mode->style()->polish(m_mode);
-    m_chatPanel->updateComposers();
+    if (m_chatPanel)
+        m_chatPanel->updateComposers();
     updateWriteAvailability();
     for (auto *section : std::as_const(m_sectionViews))
         section->connectionChanged(online, restored);
@@ -425,19 +431,24 @@ void MainWindow::setStatus(const QString &text, bool loading)
 
 void MainWindow::updateWriteAvailability()
 {
-    m_events->updateNotificationActions();
-    m_projectsPanel->setWriteAvailability(writable(), m_tasks->creationPending());
-    m_tasks->updateWriteState();
+    if (m_events)
+        m_events->updateNotificationActions();
+    if (m_projectsPanel)
+        m_projectsPanel->setWriteAvailability(writable(), m_tasks && m_tasks->creationPending());
+    if (m_tasks)
+        m_tasks->updateWriteState();
 }
 
 QString MainWindow::taskLinkFor(const QString &taskId) const
 {
-    return ui::taskLink(m_backend->portalOrigin(), m_projectsPanel->currentProjectId(), taskId);
+    return ui::taskLink(m_backend->portalOrigin(), m_projectsPanel ? m_projectsPanel->currentProjectId() : QString(), taskId);
 }
 
 void MainWindow::openTaskCard(const QString &taskId)
 {
-    m_tasks->openTaskCardForProject(taskId, currentSectionIs(area::projects)
+    if (!m_tasks)
+        return;
+    m_tasks->openTaskCardForProject(taskId, m_projectsPanel && currentSectionIs(area::projects)
         ? m_projectsPanel->currentProjectId() : QString());
 }
 
@@ -467,13 +478,15 @@ void MainWindow::openMessageLink(const QString &href, QWidget *source)
                 return;
         }
     }
-    m_projectsPanel->cancelPendingMessageProject();
+    if (m_projectsPanel)
+        m_projectsPanel->cancelPendingMessageProject();
     QDesktopServices::openUrl(url);
 }
 
 void MainWindow::setClientUpdateFeed(ClientUpdateFeed *feed)
 {
-    m_events->setClientUpdateFeed(feed);
+    if (m_events)
+        m_events->setClientUpdateFeed(feed);
 }
 
 void MainWindow::openPortalTarget(NotificationTarget target, QWidget *source, const QUrl &messageUrl)
@@ -485,7 +498,8 @@ bool MainWindow::openNavTarget(const NavTarget &target, const ui::Navigator::Con
 {
     if (target.entityId.isEmpty())
         return false;
-    m_projectsPanel->cancelPendingMessageProject();
+    if (m_projectsPanel)
+        m_projectsPanel->cancelPendingMessageProject();
     return m_navigator->open(target, context);
 }
 
@@ -502,19 +516,22 @@ void MainWindow::buildNavigation()
             if (const auto index = m_registry.indexOf(id); index >= 0 && m_currentSection != index)
                 m_sections->setCurrentRow(index);
         });
-    // The four built-in targets live in widgets the shell still owns.
+    // The four built-in targets live in widgets the shell still owns. A handler is registered only
+    // when its widget exists: a target without one is not opened, and its link goes to the browser.
+    if (m_chatPanel)
     m_navigator->addHandler(QStringLiteral("chats"), QStringLiteral("chat"),
         [this](const NavTarget &nav, const ui::Navigator::Context &) {
             const auto target = notificationTargetOf(nav);
             if (!target)
                 return false;
-            if (m_tasks->activateChat(*target))
+            if (m_tasks && m_tasks->activateChat(*target))
                 return true;
-            if (!m_tasks->clearTask())
+            if (m_tasks && !m_tasks->clearTask())
                 return false;
             m_chatPanel->openLinkedChat(*target);
             return true;
         });
+    if (m_tasks)
     m_navigator->addHandler(QStringLiteral("tasks"), QStringLiteral("task"),
         [this](const NavTarget &nav, const ui::Navigator::Context &) {
             m_tasks->openTaskCardForProject(nav.entityId, nav.params.value(QStringLiteral("projectId")).toString());
@@ -525,6 +542,7 @@ void MainWindow::buildNavigation()
             openPerson(nav.entityId, context.source);
             return true;
         });
+    if (m_projectsPanel)
     m_navigator->addHandler(QStringLiteral("projects"), QStringLiteral("project"),
         [this](const NavTarget &nav, const ui::Navigator::Context &context) {
             const auto target = notificationTargetOf(nav);

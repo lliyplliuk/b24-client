@@ -38,7 +38,7 @@ void MainWindow::uploadPastedChatImage(ui::ChatComposer *composer, const QString
     if (!draft.image)
         return;
     const auto feedback = [this, task, &scope](const QString &status, bool loading = false) {
-        if (!task || !m_tasks->showTaskStatus(scope, status, loading))
+        if (!task || !m_tasks || !m_tasks->showTaskStatus(scope, status, loading))
             setStatus(status, loading);
     };
     if (!draft.reply.id.isEmpty()) {
@@ -49,7 +49,8 @@ void MainWindow::uploadPastedChatImage(ui::ChatComposer *composer, const QString
     m_upload.pastedImage = draft;
     m_upload.name = QFileInfo(draft.image->path).fileName();
     feedback(QStringLiteral("Отправляем изображение…"), true);
-    m_chatPanel->updateComposers();
+    if (m_chatPanel)
+        m_chatPanel->updateComposers();
     updateWriteAvailability();
     m_backend->uploadChatImage(scope, draft.image->path, task, caption, draft.image->directory);
 }
@@ -61,7 +62,7 @@ void MainWindow::pickFile(const QString &scope, const QString &kind)
     const bool attachment = kind == QStringLiteral("task");
     const bool taskChat = kind == QStringLiteral("task-chat");
     QWidget *parent = this;
-    if ((attachment || taskChat) && m_tasks->card())
+    if ((attachment || taskChat) && m_tasks && m_tasks->card())
         parent = m_tasks->card();
     const auto path = QFileDialog::getOpenFileName(parent, QStringLiteral("Выберите файл"));
     if (path.isEmpty() || !writable())
@@ -70,9 +71,10 @@ void MainWindow::pickFile(const QString &scope, const QString &kind)
         : taskChat ? OperationKind::UploadTaskChat : OperationKind::UploadChat, scope);
     m_upload.name = QFileInfo(path).fileName();
     const auto status = QStringLiteral("Загружаем %1…").arg(m_upload.name);
-    if (!(attachment || taskChat) || !m_tasks->showTaskStatus(scope, status, true))
+    if (!(attachment || taskChat) || !m_tasks || !m_tasks->showTaskStatus(scope, status, true))
         setStatus(status, true);
-    m_chatPanel->updateComposers();
+    if (m_chatPanel)
+        m_chatPanel->updateComposers();
     updateWriteAvailability();
     if (attachment)
         m_backend->attachTaskFile(scope, path);

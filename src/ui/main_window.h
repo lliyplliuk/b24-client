@@ -80,6 +80,7 @@ private slots:
 private:
     void buildUi();
     void buildSections(QWidget *parent);
+    void buildTasks();
     void connectSection(int index, ui::Section *section);
     ui::Section *currentSection() const;
     QWidget *sectionWidget(const QString &id) const;
