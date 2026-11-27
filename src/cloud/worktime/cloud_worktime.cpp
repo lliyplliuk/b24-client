@@ -282,6 +282,10 @@ WorktimeSheet parseSheet(const QDate &month, const QString &html)
     return sheet;
 }
 
+} // namespace
+
+namespace worktime {
+
 bool isOfficialExportCdn(const QUrl &url)
 {
     static const QRegularExpression path(uR"(\A/b[0-9]{1,20}/export/[A-Za-z0-9_-]{1,128}\.xls\z)"_s);
@@ -290,28 +294,9 @@ bool isOfficialExportCdn(const QUrl &url)
         && !url.hasQuery() && !url.hasFragment() && path.match(url.path(QUrl::FullyEncoded)).hasMatch();
 }
 
-} // namespace
-
-namespace worktime {
-
-QNetworkRequest networkRequest(const QUrl &portal, const QUrl &url, const QByteArray &cookie,
-                               bool allowLoopback, bool exportDownload)
+PortalHttp::RawOptions exportDownloadOptions()
 {
-    const bool publicExport = exportDownload && isOfficialExportCdn(url);
-    if (!publicExport && (!OriginGuard(portal).isSameOrigin(url) || !url.userInfo().isEmpty() || url.hasFragment()
-        || (url.scheme() != u"https" && !(allowLoopback && OriginGuard::isLoopback(url)))))
-        return {};
-
-    QNetworkRequest request(url);
-    PortalHttp::usePortalTransport(request);
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
-    request.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
-    request.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
-    request.setAttribute(QNetworkRequest::AuthenticationReuseAttribute, QNetworkRequest::Manual);
-    if (!publicExport)
-        request.setRawHeader("Cookie", cookie);
-    request.setTransferTimeout(12000);
-    return request;
+    return {{}, isOfficialExportCdn};
 }
 
 bool isExportWorkbook(const QUrl &url, const QByteArray &type, const QByteArray &attachment, const QByteArray &data)
@@ -349,52 +334,13 @@ void CloudWorktime::reset()
     if (m_workdayReply)
         m_workdayReply->abort();
     m_host.http().release(workdayRead);
+    m_host.http().release(workdayWrite);
     m_workday = {};
     m_sheetMonth = {};
     m_loadingSheet = false;
     m_exportMonth = {};
     m_exportFields.clear();
     m_export.reset();
-}
-
-QNetworkReply *CloudWorktime::startRequest(const QUrl &url, const QByteArray &form, qsizetype limit)
-{
-    const auto &session = m_host.currentSession();
-    const OriginGuard guard(session.origin);
-    if (!m_host.started() || m_host.authExpired() || !session.isValid() || m_host.http().atCapacity()
-        || session.cookie.contains('\r') || session.cookie.contains('\n'))
-        return nullptr;
-
-    auto request = worktime::networkRequest(session.origin, url, session.cookie, m_host.allowLoopback(),
-                                           form.isEmpty() && limit == exportLimit);
-    if (request.url().isEmpty())
-        return nullptr;
-    if (!form.isEmpty()) {
-        request.setHeader(QNetworkRequest::ContentTypeHeader, "application/x-www-form-urlencoded; charset=UTF-8");
-        request.setRawHeader("Accept", "application/json");
-        request.setRawHeader("X-Requested-With", "XMLHttpRequest");
-        request.setRawHeader("BX-Ajax", "true");
-        request.setRawHeader("Origin", session.origin.toEncoded(QUrl::RemovePath));
-        request.setRawHeader("Referer", guard.resolve(sheetPath).toEncoded());
-    }
-
-    auto *reply = form.isEmpty() ? m_host.network().get(request) : m_host.network().post(request, form);
-    m_host.http().track(reply);
-    reply->setReadBufferSize(limit + 1);
-    QTimer::singleShot(15000, reply, [reply] {
-        if (!reply->isFinished())
-            reply->abort();
-    });
-    connect(reply, &QIODevice::readyRead, this, [reply, limit] {
-        if (reply->bytesAvailable() > limit)
-            reply->abort();
-    });
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
-        m_host.http().untrack(reply);
-        reply->deleteLater();
-        m_host.scheduleRefresh();
-    });
-    return reply;
 }
 
 void CloudWorktime::requestWorkday()
@@ -409,36 +355,28 @@ void CloudWorktime::queryWorkday(const QString &action, Fields fields, bool allo
     const auto operation = writing ? workdayWrite : workdayRead;
     if (m_host.http().contains(operation))
         return;
-    auto url = OriginGuard(m_host.currentSession().origin).resolve(u"/bitrix/tools/timeman.php"_s);
+    auto url = OriginGuard(m_host.context().portalOrigin()).resolve(u"/bitrix/tools/timeman.php"_s);
     QUrlQuery query;
     query.addQueryItem(u"action"_s, action);
     query.addQueryItem(u"site_id"_s, u"s1"_s);
-    query.addQueryItem(u"sessid"_s, QString::fromLatin1(m_host.currentSession().csrf));
+    query.addQueryItem(u"sessid"_s, QString::fromLatin1(m_host.http().csrfToken()));
     url.setQuery(query);
     fields.append({u"device"_s, u"browser"_s});
     fields.append({u"full"_s, u"Y"_s});
     if (const auto id = fieldNumber(m_workday, u"ID"); id > 0)
         fields.append({u"recordId"_s, QString::number(id)});
-    if (m_host.currentSession().csrf.isEmpty()) {
+    if (m_host.http().csrfToken().isEmpty()) {
         emit failed(operation, u"Для учёта времени требуется новая веб-сессия."_s);
         return;
     }
-    auto *reply = startRequest(url, formEncode(fields), statusLimit);
-    if (!reply) {
-        emit failed(operation, u"Не удалось выполнить запрос рабочего дня."_s);
-        return;
-    }
-    if (!m_host.http().contains(operation))
-        m_host.http().reserve(operation);
-    m_workdayReply = reply;
-    m_workday = {};
     const auto revision = m_revision;
     const auto sessionRevision = m_host.sessionRevision();
-    connect(reply, &QNetworkReply::finished, this,
-            [this, reply, action, operation, revision, sessionRevision, writing, allowSessionRetry] {
+    auto *reply = m_host.http().rawRequest(url, formEncode(fields), statusLimit,
+        {OriginGuard(m_host.context().portalOrigin()).resolve(sheetPath), {}},
+        [this, action, operation, revision, sessionRevision, writing, allowSessionRetry](const PortalHttp::RawResponse &response) {
         m_host.http().release(operation);
         m_workdayReply = nullptr;
-        if (!m_host.started() || revision != m_revision)
+        if (revision != m_revision)
             return;
         const auto unauthorized = [&] {
             if (writing || !allowSessionRetry) {
@@ -461,19 +399,19 @@ void CloudWorktime::queryWorkday(const QString &action, Fields fields, bool allo
                     emit failed(operation, u"Состояние рабочего дня недоступно. Обновите его вручную."_s);
             });
         };
-        const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const int code = response.status;
         if (code == 401) {
             unauthorized();
             return;
         }
-        if (reply->error() != QNetworkReply::NoError || code != 200 || reply->bytesAvailable() > statusLimit) {
+        if (response.failed || code != 200) {
             const auto message = writing
                 ? u"Не удалось подтвердить изменение. Обновите состояние рабочего дня перед повтором."_s
                 : u"Не удалось получить состояние рабочего дня."_s;
             emit failed(operation, message);
             return;
         }
-        const auto bytes = reply->readAll();
+        const auto &bytes = response.body;
         if (bytes.size() < 256 && QString::fromUtf8(bytes).trimmed().startsWith(u"Ваша сессия истекла")) {
             unauthorized();
             return;
@@ -506,6 +444,14 @@ void CloudWorktime::queryWorkday(const QString &action, Fields fields, bool allo
         else
             emit workdayLoaded(status);
     });
+    if (!reply) {
+        emit failed(operation, u"Не удалось выполнить запрос рабочего дня."_s);
+        return;
+    }
+    if (!m_host.http().contains(operation))
+        m_host.http().reserve(operation);
+    m_workdayReply = reply;
+    m_workday = {};
 }
 
 void CloudWorktime::changeWorkday(WorkdayAction action, const QString &report)
@@ -619,7 +565,7 @@ void CloudWorktime::loadSheet(const QDate &month)
 {
     m_loadingSheet = true;
     const auto operation = operationKey(OperationKind::WorktimeSheet, month.toString(u"yyyy-MM"_s));
-    auto url = OriginGuard(m_host.currentSession().origin).resolve(sheetPath);
+    auto url = OriginGuard(m_host.context().portalOrigin()).resolve(sheetPath);
     QUrlQuery query;
     query.addQueryItem(u"ncc"_s, u"1"_s);
     query.addQueryItem(u"apply_filter"_s, u"Y"_s);
@@ -721,10 +667,10 @@ void CloudWorktime::pollExport(const std::shared_ptr<Export> &job)
             emit failed(job->operation, u"Портал не предоставил файл табеля."_s);
             return;
         }
-        const OriginGuard guard(m_host.currentSession().origin);
-        if (url.host().isEmpty() || url.host() == m_host.currentSession().origin.host()) {
+        const OriginGuard guard(m_host.context().portalOrigin());
+        if (url.host().isEmpty() || url.host() == m_host.context().portalOrigin().host()) {
             downloadExport(job, guard.resolve(sheetPath).resolved(url));
-        } else if (isOfficialExportCdn(url) && link == QString::fromLatin1(url.toEncoded())) {
+        } else if (worktime::isOfficialExportCdn(url) && link == QString::fromLatin1(url.toEncoded())) {
             downloadExport(job, url);
         } else {
             emit failed(job->operation, u"Портал вернул недоступную ссылку на файл табеля."_s);
@@ -735,23 +681,17 @@ void CloudWorktime::pollExport(const std::shared_ptr<Export> &job)
 void CloudWorktime::downloadExport(const std::shared_ptr<Export> &job, const QUrl &url)
 {
     // The dispatcher can return a same-portal file or an anonymous CDN export.
-    auto *reply = startRequest(url, {}, exportLimit);
-    if (!reply) {
-        emit failed(job->operation, u"Портал вернул недоступную ссылку на файл табеля."_s);
-        return;
-    }
-    connect(reply, &QNetworkReply::finished, this, [this, reply, job, url] {
-        if (!m_host.started() || job->revision != m_revision)
+    auto *reply = m_host.http().rawRequest(url, {}, exportLimit, worktime::exportDownloadOptions(),
+        [this, job, url](const PortalHttp::RawResponse &response) {
+        if (job->revision != m_revision)
             return;
-        const auto type = reply->rawHeader("Content-Type").split(';').first().trimmed().toLower();
-        const auto attachment = reply->rawHeader("Content-Disposition").toLower();
-        if (reply->error() != QNetworkReply::NoError
-            || reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200
-            || reply->bytesAvailable() > exportLimit) {
+        const auto type = response.contentType.split(';').first().trimmed().toLower();
+        const auto attachment = response.contentDisposition.toLower();
+        if (response.failed || response.status != 200) {
             emit failed(job->operation, u"Не удалось скачать файл табеля."_s);
             return;
         }
-        const auto data = reply->readAll();
+        const auto &data = response.body;
         if (!worktime::isExportWorkbook(url, type, attachment, data)) {
             emit failed(job->operation, u"Ссылка портала вернула данные другого формата."_s);
             return;
@@ -763,6 +703,8 @@ void CloudWorktime::downloadExport(const std::shared_ptr<Export> &job, const QUr
         }
         emit worktimeSheetExported(job->month, job->target);
     });
+    if (!reply)
+        emit failed(job->operation, u"Портал вернул недоступную ссылку на файл табеля."_s);
 }
 
 } // namespace bx

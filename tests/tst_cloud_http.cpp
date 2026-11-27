@@ -37,6 +37,9 @@ private slots:
     void subscribersJoinedDuringRetryShareTheResult();
     void retryCarriesRotatedSessionToken();
     void sessionRecoverySettlesWaitingReadRetry();
+    void rawRequestDeliversCurrentAccountResponse();
+    void rawRequestDropsResponseAfterAccountChange();
+    void rawRequestRefusesForeignAddress();
 };
 
 namespace {
@@ -662,6 +665,55 @@ void TestCloudHttp::sessionRecoverySettlesWaitingReadRetry()
     QTest::qWait(100);
     QCOMPARE(fixture.requestsFor(retryAction).size(), 1);
     QCOMPARE(delivered, 0);
+}
+
+void TestCloudHttp::rawRequestDeliversCurrentAccountResponse()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    backend.start();
+    auto &http = CloudTestAccess::http(backend);
+    int delivered = 0;
+    const auto url = fixture.session().origin.resolved(QUrl(QStringLiteral("/online/")));
+    QVERIFY(http.rawRequest(url, {}, 65536, {}, [&](const PortalHttp::RawResponse &response) {
+        ++delivered;
+        QVERIFY(response.status > 0); // the fixture answers the page itself
+    }));
+    QTRY_COMPARE(delivered, 1);
+}
+
+void TestCloudHttp::rawRequestDropsResponseAfterAccountChange()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    backend.start();
+    auto &http = CloudTestAccess::http(backend);
+    fixture.holdNextOnlineResponse = true;
+    int delivered = 0;
+    const auto url = fixture.session().origin.resolved(QUrl(QStringLiteral("/online/")));
+    auto *reply = http.rawRequest(url, {}, 65536, {}, [&](const PortalHttp::RawResponse &) { ++delivered; });
+    QVERIFY(reply);
+    QVERIFY(http.pendingRequests().contains(reply));
+
+    CloudTestAccess::resetAccount(backend);
+    fixture.releaseHeldOnlineResponse();
+    QTest::qWait(200);
+    QCOMPARE(delivered, 0);
+    QVERIFY(http.pendingRequests().isEmpty());
+}
+
+void TestCloudHttp::rawRequestRefusesForeignAddress()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    backend.start();
+    auto &http = CloudTestAccess::http(backend);
+    const auto handler = [](const PortalHttp::RawResponse &) { QFAIL("no request expected"); };
+    QVERIFY(!http.rawRequest(QUrl(QStringLiteral("https://example.invalid/x")), {}, 1024, {}, handler));
+    QVERIFY(!http.rawRequest(QUrl(QStringLiteral("https://example.invalid/x")), "a=b", 1024, {{}, [](const QUrl &) { return true; }}, handler));
 }
 
 QTEST_GUILESS_MAIN(TestCloudHttp)

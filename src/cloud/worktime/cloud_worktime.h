@@ -5,6 +5,7 @@
 #include "core/worktime/worktime_api.h"
 
 #include <QJsonObject>
+#include <QPointer>
 #include <memory>
 
 class QNetworkReply;
@@ -42,11 +43,10 @@ private:
     void loadSheet(const QDate &month);
     void pollExport(const std::shared_ptr<Export> &job);
     void downloadExport(const std::shared_ptr<Export> &job, const QUrl &url);
-    QNetworkReply *startRequest(const QUrl &url, const QByteArray &form, qsizetype limit);
 
     CloudModuleHost &m_host;
     QJsonObject m_workday;
-    QNetworkReply *m_workdayReply = nullptr;
+    QPointer<QNetworkReply> m_workdayReply;
     QDate m_sheetMonth;
     bool m_loadingSheet = false;
     QDate m_exportMonth;

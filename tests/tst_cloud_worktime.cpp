@@ -16,12 +16,22 @@ using namespace bx;
 using namespace Qt::StringLiterals;
 
 namespace bx::worktime {
-QNetworkRequest networkRequest(const QUrl &portal, const QUrl &url, const QByteArray &cookie,
-                               bool allowLoopback, bool exportDownload);
+bool isOfficialExportCdn(const QUrl &url);
+PortalHttp::RawOptions exportDownloadOptions();
 bool isExportWorkbook(const QUrl &url, const QByteArray &type, const QByteArray &attachment, const QByteArray &data);
 }
 
 // Friend of CloudBackend: drives an account switch and an expired session without a full portal.
+namespace {
+QNetworkRequest networkRequest(const QUrl &portal, const QUrl &url, const QByteArray &cookie, bool allowLoopback,
+                               bool exportDownload)
+{
+    return PortalHttp::rawNetworkRequest(portal, url, cookie, allowLoopback,
+                                         exportDownload ? worktime::exportDownloadOptions().publicAllowed
+                                                        : std::function<bool(const QUrl &)>{});
+}
+} // namespace
+
 class CloudTestAccess {
 public:
     static void resetAccount(CloudBackend &backend) { backend.resetAccountScopedState(); }
@@ -129,6 +139,7 @@ QByteArray sheet(const QDate &month)
 class TestCloudWorktime : public QObject {
     Q_OBJECT
 private slots:
+    void exportDownloadSendsCookieOnlyToThePortal();
     void readsAndChangesWorkdayByOfficialActions();
     void changesSelectedTimeAndKeepsReasonSeparateFromDailyReport();
     void customTimeRespectsRightsAndRepairsExpiredDay();
@@ -691,13 +702,13 @@ void TestCloudWorktime::downloadsOfficialCdnWorkbookWithoutWebSessionHeaders()
     QVERIFY(receiver.start());
     const auto portal = receiver.session().origin;
     const auto cdn = QUrl(u"https://cdn-ru.bitrix24.ru/b1234567/export/worktime_0123456789.xls"_s);
-    auto request = worktime::networkRequest(portal, cdn, "b24=synthetic", true, true);
+    auto request = networkRequest(portal, cdn, "b24=synthetic", true, true);
     QCOMPARE(request.url(), cdn);
     QCOMPARE(request.attribute(QNetworkRequest::RedirectPolicyAttribute).toInt(), int(QNetworkRequest::ManualRedirectPolicy));
     QCOMPARE(request.attribute(QNetworkRequest::CookieLoadControlAttribute).toInt(), int(QNetworkRequest::Manual));
     QCOMPARE(request.attribute(QNetworkRequest::CookieSaveControlAttribute).toInt(), int(QNetworkRequest::Manual));
     QCOMPARE(request.attribute(QNetworkRequest::AuthenticationReuseAttribute).toInt(), int(QNetworkRequest::Manual));
-    QVERIFY(worktime::networkRequest(portal, cdn, "b24=synthetic", true, false).url().isEmpty());
+    QVERIFY(networkRequest(portal, cdn, "b24=synthetic", true, false).url().isEmpty());
 
     // Reroute the already validated request inside this fixture only.
     request.setUrl(portal.resolved(QUrl(cdn.path())));
@@ -720,7 +731,34 @@ void TestCloudWorktime::downloadsOfficialCdnWorkbookWithoutWebSessionHeaders()
         u"https://user@cdn-ru.bitrix24.ru/b123/export/test.xls"_s, u"https://cdn-ru.bitrix24.ru/b123/private/test.xls"_s,
         u"https://cdn-ru.bitrix24.ru/b123/export/nested/test.xls"_s, u"https://cdn-ru.bitrix24.ru/b123/export/test.xls?token=x"_s,
         u"https://cdn-ru.bitrix24.ru/b123/export/test.xls#x"_s, u"https://cdn-ru.bitrix24.ru/b123/export/%2E%2E/test.xls"_s})
-        QVERIFY(worktime::networkRequest(portal, QUrl(invalid), "b24=synthetic", true, true).url().isEmpty());
+        QVERIFY(networkRequest(portal, QUrl(invalid), "b24=synthetic", true, true).url().isEmpty());
+}
+
+void TestCloudWorktime::exportDownloadSendsCookieOnlyToThePortal()
+{
+    // The same options the export download passes to PortalHttp::rawRequest.
+    const auto options = worktime::exportDownloadOptions();
+    const auto portal = QUrl(u"https://portal.example.invalid"_s);
+    const auto cdn = QUrl(u"https://cdn-ru.bitrix24.ru/b1234567/export/worktime_0123456789.xls"_s);
+    const auto cookie = QByteArray("b24=synthetic");
+
+    const auto cdnRequest = PortalHttp::rawNetworkRequest(portal, cdn, cookie, false, options.publicAllowed);
+    QCOMPARE(cdnRequest.url(), cdn);
+    QVERIFY(!cdnRequest.hasRawHeader("Cookie"));
+
+    const auto own = portal.resolved(QUrl(u"/upload/export/file.xls"_s));
+    const auto ownRequest = PortalHttp::rawNetworkRequest(portal, own, cookie, false, options.publicAllowed);
+    QCOMPARE(ownRequest.url(), own);
+    QCOMPARE(ownRequest.rawHeader("Cookie"), cookie);
+
+    for (const auto &refused : {u"https://example.invalid/b1/export/a.xls"_s, u"http://cdn-ru.bitrix24.ru/b1/export/a.xls"_s,
+                                u"https://user@cdn-ru.bitrix24.ru/b1/export/a.xls"_s,
+                                u"https://cdn-ru.bitrix24.ru/b1/export/a.xls#x"_s, u"http://example.invalid/a.xls"_s})
+        QVERIFY2(PortalHttp::rawNetworkRequest(portal, QUrl(refused), cookie, true, options.publicAllowed).url().isEmpty(),
+                 qPrintable(refused));
+    // A public address outside the allowlist is refused even when the caller asks for a public download.
+    QVERIFY(PortalHttp::rawNetworkRequest(portal, QUrl(u"https://evil.example.invalid/b1/export/a.xls"_s), cookie, true,
+                                          [](const QUrl &) { return false; }).url().isEmpty());
 }
 
 QTEST_GUILESS_MAIN(TestCloudWorktime)

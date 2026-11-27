@@ -125,6 +125,79 @@ void PortalHttp::restBatch(const BatchCommands &commands, const QString &operati
     webRequest(url, fields, operation, QStringLiteral("result"), std::move(handler), requestKey);
 }
 
+QNetworkRequest PortalHttp::rawNetworkRequest(const QUrl &portal, const QUrl &url, const QByteArray &cookie,
+                                              bool allowLoopback,
+                                              const std::function<bool(const QUrl &)> &publicAllowed)
+{
+    const bool publicDownload = publicAllowed && url.scheme() == u"https" && url.userInfo().isEmpty()
+        && !url.hasFragment() && publicAllowed(url);
+    if (!publicDownload && (!OriginGuard(portal).isSameOrigin(url) || !url.userInfo().isEmpty() || url.hasFragment()
+        || (url.scheme() != u"https" && !(allowLoopback && OriginGuard::isLoopback(url)))))
+        return {};
+
+    QNetworkRequest request(url);
+    usePortalTransport(request);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+    request.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
+    request.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
+    request.setAttribute(QNetworkRequest::AuthenticationReuseAttribute, QNetworkRequest::Manual);
+    if (!publicDownload)
+        request.setRawHeader("Cookie", cookie);
+    request.setTransferTimeout(12000);
+    return request;
+}
+
+QNetworkReply *PortalHttp::rawRequest(const QUrl &url, const QByteArray &form, qsizetype limit,
+                                      const RawOptions &options, std::function<void(const RawResponse &)> handler)
+{
+    const auto &session = m_session.currentSession();
+    if (!m_session.started() || m_session.authExpired() || !session.isValid() || atCapacity()
+        || session.cookie.contains('\r') || session.cookie.contains('\n'))
+        return nullptr;
+
+    auto request = rawNetworkRequest(session.origin, url, session.cookie, m_session.allowLoopback(),
+                                     form.isEmpty() ? options.publicAllowed : nullptr);
+    if (request.url().isEmpty())
+        return nullptr;
+    if (!form.isEmpty()) {
+        request.setHeader(QNetworkRequest::ContentTypeHeader, "application/x-www-form-urlencoded; charset=UTF-8");
+        request.setRawHeader("Accept", "application/json");
+        request.setRawHeader("X-Requested-With", "XMLHttpRequest");
+        request.setRawHeader("BX-Ajax", "true");
+        request.setRawHeader("Origin", session.origin.toEncoded(QUrl::RemovePath));
+        request.setRawHeader("Referer", options.referer.toEncoded());
+    }
+
+    auto *reply = form.isEmpty() ? m_network.get(request) : m_network.post(request, form);
+    track(reply);
+    reply->setReadBufferSize(limit + 1);
+    QTimer::singleShot(15000, reply, [reply] {
+        if (!reply->isFinished())
+            reply->abort();
+    });
+    connect(reply, &QIODevice::readyRead, this, [reply, limit] {
+        if (reply->bytesAvailable() > limit)
+            reply->abort();
+    });
+    connect(reply, &QNetworkReply::finished, this,
+            [this, reply, limit, scope = m_session.accountScopeRevision(), handler = std::move(handler)] {
+        untrack(reply);
+        reply->deleteLater();
+        m_session.scheduleRefresh();
+        if (!m_session.started() || scope != m_session.accountScopeRevision() || !handler)
+            return;
+        RawResponse response;
+        response.status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        response.failed = reply->error() != QNetworkReply::NoError || reply->bytesAvailable() > limit;
+        response.contentType = reply->rawHeader("Content-Type");
+        response.contentDisposition = reply->rawHeader("Content-Disposition");
+        if (!response.failed)
+            response.body = reply->readAll();
+        handler(response);
+    });
+    return reply;
+}
+
 void PortalHttp::fetchPortalHtml(const QUrl &url, std::function<void(QString)> handler)
 {
     const auto &credentials = m_session.currentSession();

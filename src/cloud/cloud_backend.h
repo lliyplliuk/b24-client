@@ -195,7 +195,6 @@ private:
 
     // CloudModuleHost
     PortalHttp &http() override { return m_portalHttp; }
-    QNetworkAccessManager &network() override { return m_http; }
     CloudServiceContext &context() override { return *this; }
     const QSet<QString> &visibleAreas() const override { return m_visibleAreas; }
     bool areaVisible(QLatin1String area) const { return m_visibleAreas.contains(area); }

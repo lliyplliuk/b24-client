@@ -5,6 +5,7 @@
 
 #include <QHash>
 #include <QJsonValue>
+#include <QNetworkRequest>
 #include <QObject>
 #include <functional>
 #include <memory>
@@ -99,6 +100,30 @@ public:
     QByteArray csrfToken() const { return m_session.currentSession().csrf; }
     QUrl actionUrl(const QString &action) const;
     void fetchPortalHtml(const QUrl &url, std::function<void(QString)> handler);
+
+    // A request outside the JSON envelopes (HTML pages, legacy endpoints, file downloads). A non-empty
+    // form makes it an ajax-style POST that carries `referer`; otherwise it is a GET. `publicDownload`
+    // lets a GET to another host go without the session cookie, only when `publicAllowed` accepts the
+    // address (and it is https, without userinfo or fragment); other addresses must be the portal's own. The handler runs once, when the reply finishes, unless the backend stopped or
+    // the account changed meanwhile: a response of an old account is never delivered. Returns the reply
+    // only as a handle to abort it (null when the request is refused); it is deleted after it finishes.
+    struct RawOptions {
+        QUrl referer;
+        std::function<bool(const QUrl &)> publicAllowed;
+    };
+    struct RawResponse {
+        int status = 0;
+        bool failed = false;        // transport error or a body over the limit
+        QByteArray body;
+        QByteArray contentType;
+        QByteArray contentDisposition;
+    };
+    QNetworkReply *rawRequest(const QUrl &url, const QByteArray &form, qsizetype limit, const RawOptions &options,
+                              std::function<void(const RawResponse &)> handler);
+    // The request rawRequest sends, or an empty one when the address is refused.
+    static QNetworkRequest rawNetworkRequest(const QUrl &portal, const QUrl &url, const QByteArray &cookie,
+                                             bool allowLoopback,
+                                             const std::function<bool(const QUrl &)> &publicAllowed = {});
 
     // An occupied key admits only matching subscribers to an idempotent buffered read.
     // Other duplicates, including mutations and uploads, are dropped without another POST.
