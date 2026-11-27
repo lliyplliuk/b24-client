@@ -1,6 +1,8 @@
 #pragma once
 
+#include "core/link_resolvers.h"
 #include "core/models.h"
+#include "core/nav_target.h"
 
 #include <QRegularExpression>
 #include <QUrlQuery>
@@ -68,6 +70,12 @@ inline PortalTaskReference portalTaskUrl(const QUrl &url)
 
 QVector<NotificationTarget> notificationTargets(const QUrl &portal, const QString &notificationMarkup);
 std::optional<NotificationTarget> portalLinkTarget(const QUrl &portal, const QUrl &url);
+// The notification payload and the open navigation target describe the same place.
+NavTarget navTargetOf(const NotificationTarget &target);
+// Empty for an entity type this payload cannot express.
+std::optional<NotificationTarget> notificationTargetOf(const NavTarget &target);
+// The four built-in recognisers: online chat links, tasks, people, projects.
+void registerPortalLinkResolvers(LinkResolvers &resolvers);
 std::optional<NotificationTarget> portalLinkPreviewTarget(const QUrl &portal, const QUrl &url);
 QString notificationDisplayText(const QString &notificationMarkup);
 // Fills the display title and excerpt the notification list shows.

@@ -53,7 +53,7 @@ public:
     Task cachedTask(const QString &taskId, const QString &projectId) const;
     QString currentProjectTitle() const;
     void refreshTasks(const QString &project, const QString &targetProject = {});
-    void openLinkedProject(const NotificationTarget &target, const QUrl &messageUrl);
+    bool openLinkedProject(const NotificationTarget &target, const QUrl &messageUrl);
     void requestVisibleAvatars(const std::function<void(const QUrl &)> &requestAvatar, const std::function<void(QListWidget *)> &requestVisible) const;
     void updateAvatars(const std::function<void(QListWidget *)> &updateList);
 

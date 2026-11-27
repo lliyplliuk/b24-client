@@ -1,4 +1,5 @@
 #include "core/notification_targets.h"
+#include "core/function_link_resolver.h"
 #include "core/json_text.h"
 #include "core/origin_guard.h"
 #include "core/message_markup.h"
@@ -250,7 +251,15 @@ std::optional<NotificationTarget> structuredTaskTarget(const QJsonObject &params
 
 } // namespace
 
-std::optional<NotificationTarget> portalLinkTarget(const QUrl &portal, const QUrl &supplied)
+namespace {
+
+// A same-origin http(s) portal URL with its path normalised; nullopt for anything else.
+struct PortalLink {
+    QUrl url;
+    QString path;   // without the /extranet prefix
+};
+
+std::optional<PortalLink> preparePortalLink(const QUrl &portal, const QUrl &supplied)
 {
     if (!supplied.isValid() || (supplied.isRelative() && supplied.path().isEmpty() && supplied.authority().isEmpty()))
         return std::nullopt;
@@ -267,20 +276,124 @@ std::optional<NotificationTarget> portalLinkTarget(const QUrl &portal, const QUr
         return std::nullopt;
     if (path.startsWith(QLatin1String("/extranet/")))
         path.remove(0, 9);
+    return PortalLink{url, path};
+}
+
+std::optional<NotificationTarget> chatLinkTarget(const PortalLink &link)
+{
+    const auto &path = link.path;
     if (path == QLatin1String("/online/") || path == QLatin1String("/online") || path == QLatin1String("/"))
-        return onlineTarget(url);
+        return onlineTarget(link.url);
+    return std::nullopt;
+}
 
-    const auto task = portalTaskUrl(url);
-    if (!task.taskId.isEmpty())
-        return NotificationTarget{NotificationTargetKind::Task, task.taskId, {}, task.projectId, QStringLiteral("Задача")};
+std::optional<NotificationTarget> taskLinkTarget(const PortalLink &link)
+{
+    const auto task = portalTaskUrl(link.url);
+    if (task.taskId.isEmpty())
+        return std::nullopt;
+    return NotificationTarget{NotificationTargetKind::Task, task.taskId, {}, task.projectId, QStringLiteral("Задача")};
+}
 
-    if (const auto id = portalPersonPath(path); !id.isEmpty())
+std::optional<NotificationTarget> personLinkTarget(const PortalLink &link)
+{
+    if (const auto id = portalPersonPath(link.path); !id.isEmpty())
         return NotificationTarget{NotificationTargetKind::Person, id, {}, {}, QStringLiteral("Профиль")};
+    return std::nullopt;
+}
 
+std::optional<NotificationTarget> projectLinkTarget(const PortalLink &link)
+{
     static const QRegularExpression project(QStringLiteral("^/workgroups/group/([0-9]+)(?:/tasks(?:/kanban)?)?/?$"));
-    if (const auto id = portalTaskIdentifier(project.match(path).captured(1)); !id.isEmpty())
+    if (const auto id = portalTaskIdentifier(project.match(link.path).captured(1)); !id.isEmpty())
         return NotificationTarget{NotificationTargetKind::Project, id, {}, id, QStringLiteral("Проект")};
     return std::nullopt;
+}
+
+using LinkFamily = std::optional<NotificationTarget> (*)(const PortalLink &);
+
+// Order matters: the first family that knows the URL wins.
+constexpr LinkFamily linkFamilies[] = {chatLinkTarget, taskLinkTarget, personLinkTarget, projectLinkTarget};
+
+} // namespace
+
+std::optional<NotificationTarget> portalLinkTarget(const QUrl &portal, const QUrl &supplied)
+{
+    const auto link = preparePortalLink(portal, supplied);
+    if (!link)
+        return std::nullopt;
+    for (const auto family : linkFamilies) {
+        if (auto target = family(*link))
+            return target;
+    }
+    return std::nullopt;
+}
+
+void registerPortalLinkResolvers(LinkResolvers &resolvers)
+{
+    for (const auto family : linkFamilies) {
+        resolvers.add(std::make_unique<FunctionLinkResolver>(
+            [family](const QUrl &portal, const QUrl &url) -> std::optional<NavTarget> {
+                const auto link = preparePortalLink(portal, url);
+                if (!link)
+                    return std::nullopt;
+                if (const auto target = family(*link))
+                    return navTargetOf(*target);
+                return std::nullopt;
+            }));
+    }
+}
+
+NavTarget navTargetOf(const NotificationTarget &target)
+{
+    NavTarget nav;
+    nav.entityId = target.id;
+    nav.params.insert(QStringLiteral("label"), target.label);
+    switch (target.kind) {
+    case NotificationTargetKind::Chat:
+        nav.sectionId = QStringLiteral("chats");
+        nav.entityType = QStringLiteral("chat");
+        nav.params.insert(QStringLiteral("messageId"), target.messageId);
+        nav.params.insert(QStringLiteral("taskChat"), target.taskChat);
+        break;
+    case NotificationTargetKind::Task:
+        nav.sectionId = QStringLiteral("tasks");   // no section yet: the task card is a dialog over the screen
+        nav.entityType = QStringLiteral("task");
+        nav.params.insert(QStringLiteral("projectId"), target.projectId);
+        break;
+    case NotificationTargetKind::Person:
+        nav.sectionId = QStringLiteral("people");
+        nav.entityType = QStringLiteral("person");
+        break;
+    case NotificationTargetKind::Project:
+        nav.sectionId = QStringLiteral("projects");
+        nav.entityType = QStringLiteral("project");
+        nav.params.insert(QStringLiteral("projectId"), target.projectId);
+        break;
+    }
+    return nav;
+}
+
+std::optional<NotificationTarget> notificationTargetOf(const NavTarget &target)
+{
+    NotificationTarget notification;
+    notification.id = target.entityId;
+    notification.label = target.params.value(QStringLiteral("label")).toString();
+    notification.projectId = target.params.value(QStringLiteral("projectId")).toString();
+    if (target.entityType == QLatin1String("chat")) {
+        notification.kind = NotificationTargetKind::Chat;
+        notification.messageId = target.params.value(QStringLiteral("messageId")).toString();
+        notification.taskChat = target.params.value(QStringLiteral("taskChat")).toBool();
+    } else if (target.entityType == QLatin1String("task")) {
+        notification.kind = NotificationTargetKind::Task;
+    } else if (target.entityType == QLatin1String("person")) {
+        notification.kind = NotificationTargetKind::Person;
+    } else if (target.entityType == QLatin1String("project")) {
+        notification.kind = NotificationTargetKind::Project;
+    } else {
+        return std::nullopt;
+    }
+    return notification;
 }
 
 QVector<NotificationTarget> notificationTargets(const QUrl &portal, const QString &notificationMarkup)

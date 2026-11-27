@@ -293,7 +293,7 @@ QString ProjectsPanel::currentProjectTitle() const
     return m_projectTitle->text();
 }
 
-void ProjectsPanel::openLinkedProject(const NotificationTarget &target, const QUrl &messageUrl)
+bool ProjectsPanel::openLinkedProject(const NotificationTarget &target, const QUrl &messageUrl)
 {
     if (!messageUrl.isEmpty() && std::none_of(m_projectDirectory.cbegin(), m_projectDirectory.cend(),
             [&target](const Project &project) { return project.id == target.id; })) {
@@ -306,16 +306,17 @@ void ProjectsPanel::openLinkedProject(const NotificationTarget &target, const QU
             else
                 requestNextProjectsPage();
         }
-        return;
+        return false;
     }
     if (!m_workspace.clearTask())
-        return;
+        return false;
     const QSignalBlocker blocker(m_projectNameSearch);
     m_projectNameSearch->clear();
     m_projectNameQuery.clear();
     m_pendingProjectId.clear();
     m_linkedProjectId = target.id;
     emit sectionRequested();
+    return true;
 }
 
 void ProjectsPanel::showProjectPinMenu(const QPoint &point)

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/nav_target.h"
 #include "core/operations.h"
 
 #include <QObject>
@@ -62,6 +63,8 @@ public:
     virtual void resetAccount(bool previousAccount) = 0;
     virtual bool handleFailure(SectionFailure &failure) = 0;
     virtual SectionRailState railState() const { return {}; }
+    // Opens an object inside the section for a Navigator target; false when it is not the section's.
+    virtual bool open(const NavTarget &target) { Q_UNUSED(target) return false; }
 
     // Shell events a section may follow.
     virtual void started() {}                        // the workspace finished construction

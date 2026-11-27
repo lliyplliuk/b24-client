@@ -4,6 +4,8 @@
 #include "ui/legacy_section_host.h"
 #include "ui/notifications_panel.h"
 #include "ui/public_link_preview.h"
+#include "core/link_resolvers.h"
+#include "ui/navigator.h"
 #include "ui/section_registry.h"
 #include "core/visible_areas.h"
 
@@ -103,6 +105,8 @@ private:
     void requestAvatar(const QUrl &url);
     void updateAvatarRows();
     void openPortalTarget(NotificationTarget target, QWidget *source = nullptr, const QUrl &messageUrl = {});
+    bool openNavTarget(const NavTarget &target, const ui::Navigator::Context &context);
+    void buildNavigation();
     void openPerson(const QString &personId, QWidget *source = nullptr);
     void bindMessageFiles(QListWidget *list, bool linkCards = false);
     void updateWriteAvailability();
@@ -117,6 +121,8 @@ private:
     bool m_closingWorkspace = false;
 
     ui::SectionRegistry m_registry;
+    LinkResolvers m_linkResolvers;
+    std::unique_ptr<ui::Navigator> m_navigator;
     QVector<ui::Section *> m_sectionViews;
     QListWidget *m_sections = nullptr;
     QStackedWidget *m_stack = nullptr;

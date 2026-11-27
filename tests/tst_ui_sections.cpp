@@ -1,7 +1,10 @@
 #include "pilot_fixture.h"
 
+#include "core/function_link_resolver.h"
 #include "ui/section.h"
 #include "ui/section_rail_painter.h"
+#include "core/notification_targets.h"
+#include "ui/navigator.h"
 #include "ui/section_registry.h"
 #include "app/sections.h"
 #include "core/visible_areas.h"
@@ -18,6 +21,7 @@ struct ProbeLog {
     QList<ui::SectionRefresh> refreshes;
     QList<bool> resets;
     QStringList failures;
+    QList<NavTarget> opened;
 };
 
 class ProbeSection final : public ui::Section {
@@ -40,6 +44,13 @@ public:
         return true;
     }
     ui::SectionRailState railState() const override { return m_rail; }
+    bool open(const NavTarget &target) override
+    {
+        if (target.entityType != QLatin1String("item"))
+            return false;
+        m_log.opened.append(target);
+        return true;
+    }
     void setRail(const ui::SectionRailState &state)
     {
         m_rail = state;
@@ -63,6 +74,16 @@ ui::SectionDescriptor probe(const QString &id, ProbeLog &log, ProbeSection **cre
         if (created)
             *created = section;
         return section;
+    };
+    descriptor.registerLinks = [id](LinkResolvers &resolvers) {
+        resolvers.add(std::make_unique<FunctionLinkResolver>(
+            [id](const QUrl &, const QUrl &url) -> std::optional<NavTarget> {
+                static const QRegularExpression pattern(QStringLiteral("^/%1/([0-9]+)/?$").arg(QStringLiteral("probe")));
+                const auto match = pattern.match(url.path());
+                if (!match.hasMatch())
+                    return std::nullopt;
+                return NavTarget{id, QStringLiteral("item"), match.captured(1), {{QStringLiteral("tab"), 2}}};
+            }));
     };
     return descriptor;
 }
@@ -148,6 +169,145 @@ private slots:
         QVERIFY(emitted);
         emit backend->workdayLoaded(backend->workdayStatus);
         emit qApp->applicationStateChanged(Qt::ApplicationInactive);
+    }
+
+    void aRegisteredSectionOpensByPortalLinkWithoutShellChanges()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        ProbeLog log;
+        ui::SectionRegistry registry;
+        app::registerSections(registry);
+        QVERIFY(registry.add(probe(QStringLiteral("probe"), log)));
+        MainWindow window(backend.get(), registry);
+        window.show();
+        auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
+        QVERIFY(sections);
+        QCOMPARE(sections->currentRow(), 0);
+
+        window.openMessageLink(QStringLiteral("https://example.bitrix24.ru/probe/42/"));
+        QCOMPARE(log.opened.size(), 1);
+        QCOMPARE(log.opened.first().entityId, QStringLiteral("42"));
+        QCOMPARE(log.opened.first().params.value(QStringLiteral("tab")).toInt(), 2);
+        QCOMPARE(sections->currentRow(), 4);
+    }
+
+    void linkResolversTakeTheFirstMatchAndNavigatorReportsUnknownTargets()
+    {
+        LinkResolvers resolvers;
+        QVERIFY(!resolvers.resolve(QUrl(QStringLiteral("https://p.example")), QUrl(QStringLiteral("/x"))));
+        resolvers.add(std::make_unique<FunctionLinkResolver>([](const QUrl &, const QUrl &) {
+            return std::optional<NavTarget>(NavTarget{QStringLiteral("a"), {}, QStringLiteral("1"), {}});
+        }));
+        resolvers.add(std::make_unique<FunctionLinkResolver>([](const QUrl &, const QUrl &) {
+            return std::optional<NavTarget>(NavTarget{QStringLiteral("b"), {}, QStringLiteral("2"), {}});
+        }));
+        const auto target = resolvers.resolve(QUrl(QStringLiteral("https://p.example")), QUrl(QStringLiteral("/x")));
+        QVERIFY(target);
+        QCOMPARE(target->sectionId, QStringLiteral("a"));
+
+        ui::Navigator navigator([](const QString &) -> ui::Section * { return nullptr; }, {});
+        QVERIFY(!navigator.open(*target));
+        QString handled;
+        navigator.addHandler(QStringLiteral("a"), QString(), [&handled](const NavTarget &t, const ui::Navigator::Context &) {
+            handled = t.entityId;
+            return true;
+        });
+        QVERIFY(navigator.open(*target));
+        QCOMPARE(handled, QStringLiteral("1"));
+    }
+
+    void builtInResolversRecogniseTasksPeopleProjectsAndChats()
+    {
+        LinkResolvers resolvers;
+        registerPortalLinkResolvers(resolvers);
+        const QUrl portal(QStringLiteral("https://example.bitrix24.ru"));
+        const auto resolve = [&](const char *path) {
+            return resolvers.resolve(portal, QUrl(QStringLiteral("https://example.bitrix24.ru") + QLatin1String(path)));
+        };
+        const auto task = resolve("/company/personal/user/1/tasks/task/view/501/");
+        QVERIFY(task);
+        QCOMPARE(task->entityType, QStringLiteral("task"));
+        QCOMPARE(task->entityId, QStringLiteral("501"));
+        QCOMPARE(resolve("/company/personal/user/19/")->entityType, QStringLiteral("person"));
+        QCOMPARE(resolve("/workgroups/group/7/")->entityType, QStringLiteral("project"));
+        QCOMPARE(resolve("/online/?IM_DIALOG=chat5&IM_MESSAGE=9")->params.value(QStringLiteral("messageId")).toString(),
+                 QStringLiteral("9"));
+        QVERIFY(!resolve("/crm/deal/1/"));
+        QVERIFY(!resolvers.resolve(portal, QUrl(QStringLiteral("https://evil.example/online/?IM_DIALOG=1"))));
+    }
+
+    void navTargetsRoundTripAndUnknownEntityTypesAreRejected()
+    {
+        NotificationTarget chat{NotificationTargetKind::Chat, QStringLiteral("chat5"), QStringLiteral("9"), {},
+                                QStringLiteral("Сообщение"), true};
+        const auto back = notificationTargetOf(navTargetOf(chat));
+        QVERIFY(back);
+        QCOMPARE(back->kind, NotificationTargetKind::Chat);
+        QCOMPARE(back->messageId, QStringLiteral("9"));
+        QVERIFY(back->taskChat);
+        QVERIFY(!notificationTargetOf(NavTarget{QStringLiteral("x"), QStringLiteral("deal"), QStringLiteral("1"), {}}));
+        QVERIFY(!notificationTargetOf(NavTarget{}));
+    }
+
+    void resolversKeepExtranetPathsAndTaskChats()
+    {
+        LinkResolvers resolvers;
+        registerPortalLinkResolvers(resolvers);
+        const QUrl portal(QStringLiteral("https://example.bitrix24.ru"));
+        const auto task = resolvers.resolve(
+            portal, QUrl(QStringLiteral("https://example.bitrix24.ru/extranet/workgroups/group/3/tasks/task/view/77/")));
+        QVERIFY(task);
+        QCOMPARE(task->entityType, QStringLiteral("task"));
+        QCOMPARE(task->entityId, QStringLiteral("77"));
+        QCOMPARE(task->params.value(QStringLiteral("projectId")).toString(), QStringLiteral("3"));
+        const auto person = resolvers.resolve(
+            portal, QUrl(QStringLiteral("https://example.bitrix24.ru/extranet/company/personal/user/19/")));
+        QVERIFY(person);
+        QCOMPARE(person->entityType, QStringLiteral("person"));
+        const auto chat = resolvers.resolve(
+            portal, QUrl(QStringLiteral("https://example.bitrix24.ru/online/?IM_TASK=chat154&IM_MESSAGE=5")));
+        QVERIFY(chat);
+        QVERIFY(chat->params.value(QStringLiteral("taskChat")).toBool());
+        QCOMPARE(chat->entityId, QStringLiteral("chat154"));
+    }
+
+    void messageLinksOpenThroughTheShellAndOnlyRealSectionsComeForward()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.show();
+        auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
+        QVERIFY(sections);
+        sections->setCurrentRow(2);
+        window.openMessageLink(QStringLiteral("/online/?IM_DIALOG=chat5"));
+        QCOMPARE(sections->currentRow(), 0);
+        sections->setCurrentRow(2);
+        window.openMessageLink(QStringLiteral("/company/personal/user/19/tasks/task/view/501/"));
+        QCOMPARE(sections->currentRow(), 2);   // the task card is a dialog; no section comes forward
+        QVERIFY(window.findChild<QDialog *>(QStringLiteral("taskCardDialog")));
+        sections->setCurrentRow(2);
+        window.openMessageLink(QStringLiteral("/company/personal/user/19/"));
+        QVERIFY(window.findChild<QDialog *>(QStringLiteral("personProfileDialog")));
+    }
+
+    void aTaskLinkCancelsAPendingProjectLink()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        Project later;
+        later.id = QStringLiteral("5");
+        later.name = QStringLiteral("Дальняя страница");
+        backend->moreProjects = {later};
+        backend->holdProjectMore = true;
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.show();
+        window.openMessageLink(QStringLiteral("/workgroups/group/5/"));
+        QCOMPARE(backend->projectMoreRequests, 1);
+        window.openMessageLink(QStringLiteral("/company/personal/user/19/tasks/task/view/501/"));
+        emit backend->projectsMoreAvailable(false);
+        emit backend->projectsLoaded(backend->projects + backend->moreProjects);
+        auto *projects = findAccessible<QListWidget>(&window, QStringLiteral("Проекты"));
+        QVERIFY(projects);
+        QVERIFY(!projects->currentItem() || projects->currentItem()->data(workspace::Id).toString() != QStringLiteral("5"));
     }
 
     void addsARegisteredSectionWithoutShellChanges()

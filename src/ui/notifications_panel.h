@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/backend.h"
+#include "core/nav_target.h"
 #include "core/operations.h"
 
 #include <QPointer>
@@ -41,6 +42,7 @@ public:
         std::function<bool()> online;
         std::function<bool()> sessionReady;
         std::function<QUrl(const QString &)> linkDestination;
+        std::function<std::optional<NavTarget>(const QUrl &)> resolveLink;   // portal URL to its target
         std::function<void(QListWidget *)> bindFiles;
     };
 

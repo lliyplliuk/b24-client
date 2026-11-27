@@ -148,9 +148,11 @@ void NotificationsPanel::showNoticeMenu(QListWidgetItem *item, const QPoint &pos
         const auto url = m_workspace.linkDestination(href);
         if (url.isEmpty())
             continue;
-        const auto linked = portalLinkTarget(m_backend->portalOrigin(), url);
+        const auto linked = m_workspace.resolveLink(url);
         if (linked && std::any_of(targets.cbegin(), targets.cend(), [&linked](const auto &target) {
-            return target.kind == linked->kind && target.id == linked->id && target.messageId == linked->messageId;
+            const auto known = navTargetOf(target);
+            return known.entityType == linked->entityType && known.entityId == linked->entityId
+                && known.params.value(QStringLiteral("messageId")) == linked->params.value(QStringLiteral("messageId"));
         }))
             continue;
         auto *action = menu->addAction(QStringLiteral("Открыть ссылку · %1").arg(url.toDisplayString().left(100)));

@@ -158,6 +158,7 @@ NotificationsPanel::Workspace MainWindow::notificationsWorkspace()
         [this] { return m_online; },
         [this] { return m_sessionRecovery->isHidden(); },
         [this](const QString &href) { return messageLinkDestination(href); },
+        [this](const QUrl &url) { return m_linkResolvers.resolve(m_backend->portalOrigin(), url); },
         [this](QListWidget *list) { bindMessageFiles(list, true); }
     };
 }

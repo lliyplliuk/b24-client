@@ -63,6 +63,7 @@ MainWindow::MainWindow(Backend *backend, const ui::SectionRegistry &sections, bo
             [this] { scheduleAvatars(); }
         }, this);
     buildUi();
+    buildNavigation();
 
     connect(m_sections, &QListWidget::currentRowChanged, this, &MainWindow::onSectionChanged);
     connect(m_backend, &Backend::failed, this, &MainWindow::onFailed);
@@ -461,9 +462,9 @@ void MainWindow::openMessageLink(const QString &href, QWidget *source)
     if (url.isEmpty())
         return;
     if (url.scheme() == QStringLiteral("https")) {
-        if (const auto target = portalLinkTarget(m_backend->portalOrigin(), url)) {
-            openPortalTarget(*target, source, url);
-            return;
+        if (const auto target = m_linkResolvers.resolve(m_backend->portalOrigin(), url)) {
+            if (openNavTarget(*target, {source, url}))
+                return;
         }
     }
     m_projectsPanel->cancelPendingMessageProject();
@@ -477,26 +478,58 @@ void MainWindow::setClientUpdateFeed(ClientUpdateFeed *feed)
 
 void MainWindow::openPortalTarget(NotificationTarget target, QWidget *source, const QUrl &messageUrl)
 {
-    if (target.id.isEmpty())
-        return;
+    openNavTarget(navTargetOf(target), {source, messageUrl});
+}
+
+bool MainWindow::openNavTarget(const NavTarget &target, const ui::Navigator::Context &context)
+{
+    if (target.entityId.isEmpty())
+        return false;
     m_projectsPanel->cancelPendingMessageProject();
-    switch (target.kind) {
-    case NotificationTargetKind::Chat:
-        if (!m_tasks->activateChat(target) && m_tasks->clearTask()) {
-            m_chatPanel->openLinkedChat(target);
-        }
-        break;
-    case NotificationTargetKind::Task:
-        m_tasks->openTaskCardForProject(target.id, target.projectId);
-        break;
-    case NotificationTargetKind::Person:
-        openPerson(target.id, source);
-        break;
-    case NotificationTargetKind::Project: {
-        m_projectsPanel->openLinkedProject(target, messageUrl);
-        break;
+    return m_navigator->open(target, context);
+}
+
+void MainWindow::buildNavigation()
+{
+    registerPortalLinkResolvers(m_linkResolvers);
+    for (const auto &descriptor : m_registry.descriptors()) {
+        if (descriptor.registerLinks)
+            descriptor.registerLinks(m_linkResolvers);
     }
-    }
+    m_navigator = std::make_unique<ui::Navigator>(
+        [this](const QString &id) { return m_sectionViews.value(m_registry.indexOf(id)); },
+        [this](const QString &id) {
+            if (const auto index = m_registry.indexOf(id); index >= 0 && m_currentSection != index)
+                m_sections->setCurrentRow(index);
+        });
+    // The four built-in targets live in widgets the shell still owns.
+    m_navigator->addHandler(QStringLiteral("chats"), QStringLiteral("chat"),
+        [this](const NavTarget &nav, const ui::Navigator::Context &) {
+            const auto target = notificationTargetOf(nav);
+            if (!target)
+                return false;
+            if (m_tasks->activateChat(*target))
+                return true;
+            if (!m_tasks->clearTask())
+                return false;
+            m_chatPanel->openLinkedChat(*target);
+            return true;
+        });
+    m_navigator->addHandler(QStringLiteral("tasks"), QStringLiteral("task"),
+        [this](const NavTarget &nav, const ui::Navigator::Context &) {
+            m_tasks->openTaskCardForProject(nav.entityId, nav.params.value(QStringLiteral("projectId")).toString());
+            return true;
+        });
+    m_navigator->addHandler(QStringLiteral("people"), QStringLiteral("person"),
+        [this](const NavTarget &nav, const ui::Navigator::Context &context) {
+            openPerson(nav.entityId, context.source);
+            return true;
+        });
+    m_navigator->addHandler(QStringLiteral("projects"), QStringLiteral("project"),
+        [this](const NavTarget &nav, const ui::Navigator::Context &context) {
+            const auto target = notificationTargetOf(nav);
+            return target && m_projectsPanel->openLinkedProject(*target, context.url);
+        });
 }
 
 void MainWindow::openPerson(const QString &id, QWidget *source)

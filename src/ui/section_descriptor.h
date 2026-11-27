@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/link_resolvers.h"
 #include "ui/glyphs.h"
 #include "ui/section.h"
 
@@ -15,6 +16,7 @@ struct SectionDescriptor {
     QString railCaption;                             // shorter rail caption; empty means title
     Glyph icon = Glyph::Chat;
     std::function<Section *(const SectionContext &)> create;
+    std::function<void(LinkResolvers &)> registerLinks;   // portal URLs the section recognises; optional
 };
 
 } // namespace bx::ui

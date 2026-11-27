@@ -29,6 +29,11 @@ add_library(bxcore STATIC
     src/core/tunables.h
     src/core/origin_guard.h
     src/core/origin_guard.cpp
+    src/core/link_resolvers.h
+    src/core/link_resolvers.cpp
+    src/core/link_resolver.h
+    src/core/function_link_resolver.h
+    src/core/nav_target.h
     src/core/demo_backend.h
     src/core/demo_backend.cpp
     src/core/demo_backend_media.cpp
@@ -180,6 +185,8 @@ add_library(bxwidgets STATIC
     src/ui/section_descriptor.h
     src/ui/section_host.h
     src/ui/section_registry.cpp
+    src/ui/navigator.h
+    src/ui/navigator.cpp
     src/ui/legacy_section_host.h
     src/ui/chat_section.cpp
     src/ui/projects_section.cpp
