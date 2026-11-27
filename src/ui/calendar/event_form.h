@@ -22,13 +22,17 @@ class QVBoxLayout;
 namespace bx::ui {
 
 class EntityPicker;
+class RecurrenceEditor;
+class RecurrenceScopeChoice;
 class TaskDescriptionEditor;
 
 // Form to create an event or change one: name, start and end or the whole day, the time zone (one, or
 // separate zones of the start and the end), calendar, colour, attendees (the shared EntityPicker),
 // place as text or a meeting room, reminders, importance, privacy, meeting options and the description
-// (the task description editor). The recurrence rule is only shown here; its editor comes later.
-// A change of a recurring event asks "это / это и следующие / все" inside the form. A refusal of the
+// (the task description editor). The recurrence rule is shown as text and changed in the editor under
+// «Изменить повторение» (RecurrenceEditor). A change of a recurring event asks "это / это и следующие /
+// все" inside the form (RecurrenceScopeChoice); a changed rule is not offered for "только это", and a
+// series with days changed on their own warns that "все" resets them. A refusal of the
 // portal (busy attendee, busy room…) is shown in the form, which stays open for another try; success
 // closes it. The window goes into the shared dialog frame (DialogChrome), like the task card.
 class EventForm final : public QDialog {
@@ -53,6 +57,8 @@ public:
     static QVector<bx::CalendarSection> writableCalendars(const QVector<bx::CalendarSection> &calendars);
 
     void setPeopleSearch(PeopleSearch search);
+    // The events the calendar has loaded: an exception of the edited series among them makes «Все» warn.
+    void setLoadedEvents(const QVector<CalendarEvent> &events);
     void setPeopleResults(const QString &requestId, const QVector<Person> &people);
 
     bool isEditing() const { return m_editing; }
@@ -62,6 +68,10 @@ public:
     CalendarEvent collect() const;
     QString errorText() const;
     bool isChoosingScope() const;
+    // While the scope is asked: the scopes offered, and the warning shown under them (empty — none).
+    QVector<RecurrenceScope> offeredScopes() const;
+    QString scopeWarning() const;
+    RecurrenceEditor *recurrenceEditor() const { return m_ruleEditor; }
     bool isSaving() const { return !m_request.isEmpty(); }
     // «Сохранить»: checks the fields, then creates, changes, or asks the scope of a recurring change.
     void save();
@@ -82,6 +92,7 @@ private:
     void updateAllDay();
     void updateRoom();
     void shiftEnd();
+    void updateRecurrenceText();
     void renderReminders();
     void addReminder();
     QString validate(const CalendarEvent &event) const;
@@ -99,6 +110,7 @@ private:
     QVector<CalendarReminder> m_reminders;
     QString m_request;
     QDateTime m_lastStart; // wall time of the start fields, for moving the end along with the start
+    bool m_hasExceptions = false; // the edited series has days changed on their own
 
     QLineEdit *m_name = nullptr;
     QCheckBox *m_allDay = nullptr;
@@ -128,10 +140,14 @@ private:
     QCheckBox *m_allowInvite = nullptr;
     QCheckBox *m_reinvite = nullptr;
     QLabel *m_recurrence = nullptr;
+    QPushButton *m_editRule = nullptr;
+    RecurrenceEditor *m_ruleEditor = nullptr;
     TaskDescriptionEditor *m_description = nullptr;
     QLabel *m_error = nullptr;
     QLabel *m_status = nullptr;
     QWidget *m_scope = nullptr;
+    QVBoxLayout *m_scopeLayout = nullptr;
+    RecurrenceScopeChoice *m_scopeChoice = nullptr;
     QPushButton *m_save = nullptr;
     QPushButton *m_cancel = nullptr;
 };

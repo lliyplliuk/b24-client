@@ -53,6 +53,46 @@ TimeGrid::TimeGrid(QWidget *parent)
     connect(m_header, &TimeGridHeader::createRequested, this, [this](const QDate &day) {
         emit createRequested(m_state.zone.isValid() ? day.startOfDay(m_state.zone) : day.startOfDay(), true);
     });
+    connect(m_canvas, &TimeGridCanvas::moveRequested, this,
+            [this](int item, const QDateTime &start, const QDateTime &end) {
+                if (item < 0 || item >= m_state.items.size())
+                    return;
+                const QString key = m_state.items.at(item).key; // the owner may replace the items meanwhile
+                emit itemMoveRequested(key, start, end);
+            });
+    const auto menu = [this](int item, const QPoint &globalPos) {
+        if (item < 0 || item >= m_state.items.size())
+            return;
+        const QString key = m_state.items.at(item).key;
+        emit itemMenuRequested(key, globalPos);
+    };
+    connect(m_canvas, &TimeGridCanvas::menuRequested, this, menu);
+    connect(m_header, &TimeGridHeader::menuRequested, this, menu);
+}
+
+bool TimeGrid::isDragging() const
+{
+    return m_canvas->isDragging();
+}
+
+bool TimeGrid::isMovePending() const
+{
+    return m_canvas->isMovePending();
+}
+
+TimeGridItem TimeGrid::ghost() const
+{
+    return m_canvas->ghost();
+}
+
+void TimeGrid::cancelDrag()
+{
+    m_canvas->cancelDrag();
+}
+
+void TimeGrid::endMove()
+{
+    m_canvas->endMove();
 }
 
 void TimeGrid::setDays(const QVector<QDate> &days, const QTimeZone &zone)
@@ -140,6 +180,7 @@ void TimeGrid::relayout()
     m_state.segments = layoutTimed(m_state.items, m_state.days, m_state.zone);
     m_state.spans = layoutAllDay(m_state.items, m_state.days, m_state.zone);
     m_state.stops = navigationStops(m_state.segments, m_state.spans);
+    m_canvas->itemsChanged();
     m_state.current = -1;
     if (!previousKey.isEmpty()) {
         for (int i = 0; i < m_state.stops.size(); ++i) {
@@ -258,6 +299,12 @@ void TimeGrid::keyPressEvent(QKeyEvent *event)
     case Qt::Key_Space:
         if (const auto key = currentKey(); !key.isEmpty())
             emit itemActivated(key);
+        break;
+    case Qt::Key_Escape:
+        // The keyboard is on the grid while the mouse drags in its hours: Esc puts the item back.
+        if (!m_canvas->isDragging())
+            return QWidget::keyPressEvent(event);
+        m_canvas->cancelDrag();
         break;
     default:
         return QWidget::keyPressEvent(event);

@@ -22,6 +22,8 @@ class Navigator;
 // Card of one calendar event: what it is, who is coming, and the answer to an invitation. It needs
 // only the event and CalendarApi (no grid), so any view can open it. The answer to a recurring event
 // asks "only this / all" inside the card; the buttons come back after an error, with a retry.
+// «Удалить» (for whoever may change the event) asks inside the card too: a single event to confirm,
+// a recurring one «только это / это и следующие / все» (RecurrenceScopeChoice); success closes the card.
 class EventCard final : public QDialog {
     Q_OBJECT
 public:
@@ -44,6 +46,7 @@ signals:
 
 private:
     enum class Reply { Idle, ChoosingScope, Sending, Failed };
+    enum class Removal { Idle, Confirming, Sending, Failed };
 
     void build();
     void rebuild();
@@ -61,6 +64,8 @@ private:
     bool canReply() const;
     void chooseReply(AttendeeStatus reply);
     void send(RecurrenceScope scope);
+    void fillRemoval();
+    void remove(RecurrenceScope scope);
     void openLink(const QUrl &url);
 
     CalendarEvent m_event;
@@ -81,6 +86,10 @@ private:
     RecurrenceScope m_scope = RecurrenceScope::This;
     QString m_request;
     QString m_error;
+    QWidget *m_removalBox = nullptr;
+    Removal m_removal = Removal::Idle;
+    QString m_removeRequest;
+    QString m_removeError;
 };
 
 } // namespace bx::ui

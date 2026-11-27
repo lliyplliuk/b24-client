@@ -3,6 +3,8 @@
 #include "core/calendar/calendar_refusal.h"
 #include "ui/calendar/calendar_sidebar.h"
 #include "ui/calendar/event_text.h"
+#include "ui/calendar/recurrence_editor.h"
+#include "ui/calendar/recurrence_scope_choice.h"
 #include "ui/entity_picker.h"
 #include "ui/task_description_editor.h"
 #include "ui/theme.h"
@@ -109,6 +111,7 @@ EventForm::EventForm(CalendarApi &api, const QVector<bx::CalendarSection> &calen
     setWindowTitle(editing ? tr("Изменить событие") : tr("Новое событие"));
     setMinimumWidth(520);
     m_reminders = event.reminders;
+    m_hasExceptions = seriesHasExceptions(event, {});
     buildUi();
     fill();
     connect(&m_api, &CalendarApi::actionFinished, this, [this](const QString &id, CalendarAction action) {
@@ -354,18 +357,27 @@ void EventForm::buildUi()
     layout->addWidget(zoneBlock());
 
     auto *repeat = new QWidget(body);
-    auto *repeatLine = new QHBoxLayout(repeat);
+    auto *repeatLayout = new QVBoxLayout(repeat);
+    repeatLayout->setContentsMargins(0, 0, 0, 0);
+    repeatLayout->setSpacing(6);
+    auto *repeatLine = new QHBoxLayout;
     repeatLine->setContentsMargins(0, 0, 0, 0);
+    // The rule as text (event_text::recurrence): the preview of what the editor below describes.
     m_recurrence = new QLabel(repeat);
     m_recurrence->setObjectName(u"eventFormRecurrence"_s);
     m_recurrence->setTextFormat(Qt::PlainText);
     m_recurrence->setWordWrap(true);
-    // The rule editor is a later step: the button is there and does nothing yet.
-    auto *editRule = textButton(u"eventFormRecurrenceEdit"_s, tr("Изменить повторение"), repeat);
-    editRule->setEnabled(false);
-    editRule->setToolTip(tr("Редактор повторения появится позже"));
+    m_editRule = textButton(u"eventFormRecurrenceEdit"_s, tr("Изменить повторение"), repeat);
+    m_editRule->setCheckable(true);
     repeatLine->addWidget(m_recurrence, 1);
-    repeatLine->addWidget(editRule);
+    repeatLine->addWidget(m_editRule);
+    repeatLayout->addLayout(repeatLine);
+    m_ruleEditor = new RecurrenceEditor(repeat);
+    m_ruleEditor->setObjectName(u"eventFormRuleEditor"_s);
+    m_ruleEditor->hide();
+    repeatLayout->addWidget(m_ruleEditor);
+    connect(m_editRule, &QPushButton::toggled, m_ruleEditor, [this](bool shown) { m_ruleEditor->setVisible(shown); });
+    connect(m_ruleEditor, &RecurrenceEditor::changed, this, &EventForm::updateRecurrenceText);
     layout->addWidget(field(tr("Повторение"), repeat));
 
     m_calendar = new QComboBox(body);
@@ -417,26 +429,11 @@ void EventForm::buildUi()
     m_status->hide();
     footerLayout->addWidget(m_status);
 
+    // The scope choice of a recurring change (RecurrenceScopeChoice) is put here by showScope.
     m_scope = new QWidget(footer);
-    m_scope->setObjectName(u"eventFormScope"_s);
-    auto *scopeLayout = new QVBoxLayout(m_scope);
-    scopeLayout->setContentsMargins(0, 0, 0, 0);
-    auto *scopeTitle = new QLabel(tr("Событие повторяется. Изменить:"), m_scope);
-    scopeLayout->addWidget(scopeTitle);
-    auto *scopeButtons = new QHBoxLayout;
-    scopeButtons->setContentsMargins(0, 0, 0, 0);
-    auto *thisOne = textButton(u"eventFormScopeThis"_s, tr("Только это"), m_scope);
-    auto *following = textButton(u"eventFormScopeFollowing"_s, tr("Это и следующие"), m_scope);
-    auto *all = textButton(u"eventFormScopeAll"_s, tr("Все"), m_scope);
-    auto *back = textButton(u"eventFormScopeCancel"_s, tr("Отмена"), m_scope);
-    connect(thisOne, &QPushButton::clicked, this, [this] { send(RecurrenceScope::This); });
-    connect(following, &QPushButton::clicked, this, [this] { send(RecurrenceScope::ThisAndFollowing); });
-    connect(all, &QPushButton::clicked, this, [this] { send(RecurrenceScope::All); });
-    connect(back, &QPushButton::clicked, this, [this] { showScope(false); });
-    for (auto *choice : {thisOne, following, all, back})
-        scopeButtons->addWidget(choice);
-    scopeButtons->addStretch(1);
-    scopeLayout->addLayout(scopeButtons);
+    m_scope->setObjectName(u"eventFormScopeBox"_s);
+    m_scopeLayout = new QVBoxLayout(m_scope);
+    m_scopeLayout->setContentsMargins(0, 0, 0, 0);
     m_scope->hide();
     footerLayout->addWidget(m_scope);
 
@@ -487,9 +484,8 @@ void EventForm::fill()
     }
     updateAllDay();
 
-    m_recurrence->setText(event.recurrence.isRecurring()
-                              ? event_text::recurrence(event.recurrence, event.start.date())
-                              : tr("Не повторяется"));
+    m_ruleEditor->setRule(event.recurrence, startMoment());
+    updateRecurrenceText();
 
     int calendar = m_calendar->findData(event.sectionId);
     if (calendar < 0 && !event.sectionId.isEmpty()) {
@@ -582,6 +578,33 @@ void EventForm::shiftEnd()
         m_endTime->setTime(end.time());
     }
     m_lastStart = start;
+    // A new rule follows the start (its weekday, its date of the month); the preview names its year.
+    if (m_ruleEditor) {
+        m_ruleEditor->setStart(startMoment());
+        updateRecurrenceText();
+    }
+}
+
+void EventForm::updateRecurrenceText()
+{
+    const auto rule = m_ruleEditor->rule();
+    m_recurrence->setText(rule.isRecurring() ? event_text::recurrence(rule, m_startDate->date())
+                                             : tr("Не повторяется"));
+}
+
+void EventForm::setLoadedEvents(const QVector<CalendarEvent> &events)
+{
+    m_hasExceptions = seriesHasExceptions(m_original, events);
+}
+
+QString EventForm::scopeWarning() const
+{
+    return m_scopeChoice && isChoosingScope() ? m_scopeChoice->warning() : QString();
+}
+
+QVector<RecurrenceScope> EventForm::offeredScopes() const
+{
+    return m_scopeChoice && isChoosingScope() ? m_scopeChoice->scopes() : QVector<RecurrenceScope>();
 }
 
 void EventForm::updateRoom()
@@ -687,6 +710,7 @@ CalendarEvent EventForm::collect() const
     event.attendeeCodes = codes;
     event.isMeeting = !codes.isEmpty();
 
+    event.recurrence = m_ruleEditor->rule();
     event.reminders = m_reminders;
     if (m_important->isChecked())
         event.importance = EventImportance::High;
@@ -758,6 +782,20 @@ void EventForm::showError(const QString &text)
 
 void EventForm::showScope(bool shown)
 {
+    if (shown) {
+        // Built afresh for each save: the options depend on the fields. A changed rule means nothing for
+        // one day of a series («Только это» makes an exception and ignores the rule), so it is not offered.
+        delete m_scopeChoice;
+        const bool ruleChanged = !(m_ruleEditor->rule() == m_original.recurrence);
+        m_scopeChoice = new RecurrenceScopeChoice(u"eventFormScope"_s, tr("Событие повторяется. Изменить:"),
+                                                  RecurrenceScopeChoice::scopeOptions(!ruleChanged), m_scope);
+        // The whole series overwrites the days changed on their own (calendar-live.md, «Повторы»).
+        if (m_hasExceptions)
+            m_scopeChoice->setWarning(RecurrenceScopeChoice::exceptionsWarning());
+        connect(m_scopeChoice, &RecurrenceScopeChoice::chosen, this, &EventForm::send);
+        connect(m_scopeChoice, &RecurrenceScopeChoice::cancelled, this, [this] { showScope(false); });
+        m_scopeLayout->addWidget(m_scopeChoice);
+    }
     m_scope->setHidden(!shown);
     m_save->setEnabled(!shown && !isSaving());
 }

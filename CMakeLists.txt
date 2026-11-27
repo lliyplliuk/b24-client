@@ -369,6 +369,10 @@ add_library(bxwidgets STATIC
     src/ui/worktime_panel.cpp
     src/ui/calendar/event_text.h
     src/ui/calendar/event_text.cpp
+    src/ui/calendar/recurrence_scope_choice.h
+    src/ui/calendar/recurrence_scope_choice.cpp
+    src/ui/calendar/recurrence_editor.h
+    src/ui/calendar/recurrence_editor.cpp
     src/ui/calendar/event_card.h
     src/ui/calendar/event_card.cpp
     src/ui/calendar/event_form.h

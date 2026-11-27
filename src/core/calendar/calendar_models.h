@@ -205,4 +205,10 @@ struct CalendarRange {
 // How far a change of a recurring event reaches: rec_edit_mode / recursionMode this|next|all.
 enum class RecurrenceScope { This, ThisAndFollowing, All };
 
+// Whether occurrence's series has days changed on their own: dates in its EXDATE (here or on a loaded
+// occurrence of the series), or a loaded exception (an event whose recurrenceId is the series). A change
+// of the whole series overwrites them on the portal (calendar-live.md, «Повторы — проверено вживую»).
+// false for an event that does not repeat.
+bool seriesHasExceptions(const CalendarEvent &occurrence, const QVector<CalendarEvent> &loaded);
+
 } // namespace bx

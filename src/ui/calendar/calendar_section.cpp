@@ -53,6 +53,8 @@ CalendarSection::CalendarSection(const SectionContext &context)
         m_invitations = count;
         emit railStateChanged();
     });
+    connect(m_panel, &CalendarPanel::eventEditRequested, this,
+            [this](const CalendarEvent &event) { openForm(event, true); });
 }
 
 QWidget *CalendarSection::widget() const
@@ -148,6 +150,8 @@ void CalendarSection::openForm(const CalendarEvent &event, bool editing)
 {
     auto *form = new EventForm(*m_api, m_panel->calendars(), event, editing, m_panel->window());
     form->setAttribute(Qt::WA_DeleteOnClose);
+    // Exceptions of the series among the loaded events make «Все» warn that they are reset.
+    form->setLoadedEvents(m_panel->events());
     Backend *backend = m_backend;
     form->setPeopleSearch([backend](const QString &id, const QString &query) { backend->searchPeople(id, query); });
     connect(backend, &Backend::peopleFound, form, &EventForm::setPeopleResults);

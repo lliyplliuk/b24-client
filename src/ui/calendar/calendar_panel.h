@@ -4,12 +4,14 @@
 #include "ui/calendar/calendar_period.h"
 
 #include <QDateTime>
+#include <QPointer>
 #include <QWidget>
 
 #include <functional>
 
 class QButtonGroup;
 class QLabel;
+class QMenu;
 class QPushButton;
 class QStackedWidget;
 class QTimer;
@@ -25,6 +27,11 @@ class TimeGrid;
 // CalendarApi and keeps only the answer to its latest request; a failed read shows the reason and
 // «Повторить». The list reads the month's range first, then a month's range more before or after
 // what it has whenever it is scrolled to an edge; each answer joins the list without duplicates.
+// An event the user may change is dragged in the grids (another time, day or end): a recurring one asks
+// «только это / это и следующие / все» in a bar over the views, then CalendarApi::moveEvent; the
+// grid's ghost stays until the moved event is read back, an error puts it back and shows the reason.
+// A right click on an event opens its menu: «Открыть», and «Изменить», «Удалить» when it may be
+// changed; a deletion asks in the same bar (to confirm, or the scope of a recurring event).
 class CalendarPanel final : public QWidget {
     Q_OBJECT
 public:
@@ -58,11 +65,16 @@ public:
     void showDate(const QDate &date);
     MonthGrid *monthGrid() const { return m_month; }
     AgendaList *agenda() const { return m_agenda; }
+    // The bar over the views with the scope choice, a deletion's confirmation or an action's error.
+    QWidget *prompt() const { return m_prompt; }
+    QMenu *itemMenu() const { return m_menu; }
 
 signals:
     // The view mode changed (the switch, «ещё N» opening a day): the section remembers it.
     void viewModeChanged(bx::ui::CalendarViewMode mode);
     void eventOpenRequested(const bx::CalendarEvent &event);
+    // «Изменить» in an event's menu.
+    void eventEditRequested(const bx::CalendarEvent &event);
     // A double click on a free slot or day of a grid (its time), or «Создать» (the next whole hour).
     void eventCreateRequested(const QDateTime &start, bool allDay);
     // The calendars as the panel knows them: read, or changed by setCalendarVisible.
@@ -83,6 +95,20 @@ private:
     void showPeriod();
     void showItems();
     void showError(const QString &detail);
+    const CalendarEvent *findEvent(const QString &key) const;
+    void onMoveRequested(const QString &key, const QDateTime &start, const QDateTime &end);
+    void sendMove(RecurrenceScope scope);
+    void showItemMenu(const QString &key, const QPoint &globalPos);
+    void askDelete(const CalendarEvent &event);
+    void onActionFinished(const QString &requestId);
+    void onActionFailed(const QString &requestId, const QString &detail);
+    void setPrompt(QWidget *content);
+    void setPromptStatus(const QString &text);
+    void showPromptError(const QString &text);
+    void clearPrompt();
+    void endMove();
+    // A new period or account: a pending move and the bar's question go.
+    void dropInteraction();
 
     CalendarApi *m_api;
     CalendarCulture m_culture;
@@ -116,6 +142,15 @@ private:
     MonthGrid *m_month = nullptr;
     AgendaList *m_agenda = nullptr;
     QTimer *m_minute = nullptr;
+    QWidget *m_prompt = nullptr;
+    QPointer<QWidget> m_promptContent;
+    QPointer<QMenu> m_menu;
+
+    CalendarEvent m_moving;   // the event being moved, as it was read
+    QDateTime m_moveStart, m_moveEnd;
+    QString m_moveRequest;
+    bool m_moveLanded = false; // the move is done: the ghost goes when the events are read back
+    QString m_deleteRequest;
 };
 
 } // namespace bx::ui

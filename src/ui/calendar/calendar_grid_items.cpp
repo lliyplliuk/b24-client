@@ -50,6 +50,7 @@ QVector<TimeGridItem> calendarGridItems(const QVector<CalendarEvent> &events,
             color = QColor(calendar->color);
         item.color = color.isValid() ? color : theme::palette().accent;
         item.tentative = event.isInvitation();
+        item.movable = event.canEdit; // only what the user may change is dragged
         QStringList description;
         if (calendar)
             description << QStringLiteral("календарь «%1»").arg(calendar->name);

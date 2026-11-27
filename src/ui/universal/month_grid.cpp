@@ -7,11 +7,14 @@
 #include "ui/universal/time_grid_item_text.h"
 
 #include <QAccessible>
+#include <QApplication>
+#include <QContextMenuEvent>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 
 #include <algorithm>
+#include <utility>
 
 namespace bx::ui {
 
@@ -28,6 +31,14 @@ constexpr int kDotSize = 7;
 QString moreText(int count)
 {
     return QStringLiteral("ещё %1").arg(count);
+}
+
+// The same time of day `days` later: wall time in zone for a timed item, the floating date for an all-day one.
+QDateTime shiftedDays(const QDateTime &moment, const TimeGridItem &item, const QTimeZone &zone, int days)
+{
+    if (item.allDay)
+        return moment.addDays(days);
+    return (zone.isValid() ? moment.toTimeZone(zone) : moment.toLocalTime()).addDays(days);
 }
 
 } // namespace
@@ -157,6 +168,15 @@ void MonthGrid::relayout()
     m_state.rows = std::max(0, int((cellHeight - kNumberHeight - kCellPadding) / kLineHeight));
     m_state.layout = layoutMonth(m_state.items, m_state.days, m_state.zone, m_state.rows);
     m_state.stops = monthStops(m_state.layout);
+    if (m_drag.item >= 0) {
+        // A drag follows its item by key; it stops when the item is gone.
+        const auto found = std::find_if(m_state.items.cbegin(), m_state.items.cend(),
+                                        [&](const TimeGridItem &item) { return item.key == m_drag.key; });
+        if (found == m_state.items.cend())
+            m_drag = {};
+        else
+            m_drag.item = int(found - m_state.items.cbegin());
+    }
     m_state.current = -1;
     for (int i = 0; i < m_state.stops.size(); ++i) {
         const auto &stop = m_state.stops.at(i);
@@ -380,6 +400,59 @@ void MonthGrid::paintEvent(QPaintEvent *)
         if (focusOf.item < 0 && focusStop >= 0 && focusOf.day == day)
             timegrid::paintFocus(p, box);
     }
+
+    // The dragged or pending item on its new day: hollow (the tentative look), the day outlined.
+    const int ghostDayIndex = m_drag.active ? m_drag.target : m_ghost.day;
+    if (ghostDayIndex >= 0 && ghostDayIndex < m_state.days.size()) {
+        auto ghost = m_drag.active ? m_state.items.at(m_drag.item) : m_ghost.item;
+        ghost.tentative = true;
+        timegrid::paintBlock(p, ghostRect(ghostDayIndex), ghost, {});
+        timegrid::paintFocus(p, cellRect(ghostDayIndex));
+    }
+}
+
+int MonthGrid::entryAt(const QPointF &point) const
+{
+    for (int i = 0; i < m_state.layout.entries.size(); ++i)
+        if (entryRect(m_state.layout.entries.at(i)).contains(point))
+            return i;
+    return -1;
+}
+
+int MonthGrid::dayAt(const QPointF &point) const
+{
+    for (int day = 0; day < m_state.days.size(); ++day)
+        if (cellRect(day).contains(point))
+            return day;
+    return -1;
+}
+
+QRectF MonthGrid::ghostRect(int day) const
+{
+    // The first line of the cell, over whatever is drawn there.
+    const auto cell = cellRect(day);
+    return {cell.left() + kCellPadding, cell.top() + kNumberHeight, cell.width() - 2 * kCellPadding,
+            double(kLineHeight - 2)};
+}
+
+QDate MonthGrid::ghostDay() const
+{
+    const int day = m_drag.active ? m_drag.target : m_ghost.day;
+    return day >= 0 && day < m_state.days.size() ? m_state.days.at(day) : QDate();
+}
+
+void MonthGrid::cancelDrag()
+{
+    if (m_drag.item < 0)
+        return;
+    m_drag = {};
+    update();
+}
+
+void MonthGrid::endMove()
+{
+    m_ghost = {};
+    update();
 }
 
 void MonthGrid::mousePressEvent(QMouseEvent *event)
@@ -387,9 +460,17 @@ void MonthGrid::mousePressEvent(QMouseEvent *event)
     if (event->button() != Qt::LeftButton)
         return QWidget::mousePressEvent(event);
     const QPointF point = event->position();
-    for (const auto &entry : std::as_const(m_state.layout.entries)) {
-        if (entryRect(entry).contains(point))
-            return emit itemActivated(m_state.items.at(entry.item).key);
+    m_drag = {};
+    // An item opens on the release, so the press may start a drag instead.
+    if (const int entry = entryAt(point); entry >= 0) {
+        const int item = m_state.layout.entries.at(entry).item;
+        m_drag.item = item;
+        m_drag.key = m_state.items.at(item).key;
+        m_drag.day = dayAt(point);
+        m_drag.target = m_drag.day;
+        m_drag.origin = event->position().toPoint();
+        event->accept();
+        return;
     }
     for (int day = 0; day < m_state.days.size(); ++day) {
         if (moreCount(m_state.days.at(day)) > 0 && moreRectOf(day).contains(point))
@@ -398,6 +479,65 @@ void MonthGrid::mousePressEvent(QMouseEvent *event)
             return emit dayActivated(m_state.days.at(day));
     }
     QWidget::mousePressEvent(event);
+}
+
+void MonthGrid::mouseMoveEvent(QMouseEvent *event)
+{
+    if (m_drag.item >= 0 && (event->buttons() & Qt::LeftButton) && m_state.items.at(m_drag.item).movable
+        && m_ghost.day < 0) {
+        const auto point = event->position().toPoint();
+        if (!m_drag.active && (point - m_drag.origin).manhattanLength() >= QApplication::startDragDistance())
+            m_drag.active = true;
+        if (m_drag.active) {
+            if (const int day = dayAt(event->position()); day >= 0)
+                m_drag.target = day;
+            setCursor(Qt::ClosedHandCursor);
+            update();
+            event->accept();
+            return;
+        }
+    }
+    setCursor(entryAt(event->position()) >= 0 ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    QWidget::mouseMoveEvent(event);
+}
+
+void MonthGrid::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (event->button() != Qt::LeftButton || m_drag.item < 0)
+        return QWidget::mouseReleaseEvent(event);
+    const auto drag = std::exchange(m_drag, {});
+    const auto &item = m_state.items.at(drag.item);
+    if (!drag.active) {
+        // A click: the item under the release is the one pressed.
+        const int entry = entryAt(event->position());
+        if (entry >= 0 && m_state.layout.entries.at(entry).item == drag.item) {
+            const QString key = item.key;
+            emit itemActivated(key);
+        }
+        return;
+    }
+    update();
+    if (drag.target < 0 || drag.day < 0 || drag.target == drag.day)
+        return;
+    const int days = drag.target - drag.day; // the days are consecutive
+    const auto start = shiftedDays(item.start, item, m_state.zone, days);
+    const auto end = shiftedDays(item.end, item, m_state.zone, days);
+    const QString key = item.key; // the owner may replace the items while it handles the request
+    m_ghost.day = drag.target;
+    m_ghost.item = item;
+    m_ghost.item.start = start;
+    m_ghost.item.end = end;
+    emit itemMoveRequested(key, start, end);
+}
+
+void MonthGrid::contextMenuEvent(QContextMenuEvent *event)
+{
+    const int entry = entryAt(event->pos());
+    if (entry < 0 || m_drag.active)
+        return QWidget::contextMenuEvent(event);
+    const QString key = m_state.items.at(m_state.layout.entries.at(entry).item).key;
+    emit itemMenuRequested(key, event->globalPos());
+    event->accept();
 }
 
 void MonthGrid::mouseDoubleClickEvent(QMouseEvent *event)
@@ -430,6 +570,11 @@ void MonthGrid::keyPressEvent(QKeyEvent *event)
     case Qt::Key_Return:
     case Qt::Key_Enter:
     case Qt::Key_Space: activateStop(m_state.current); break;
+    case Qt::Key_Escape:
+        if (!m_drag.active)
+            return QWidget::keyPressEvent(event);
+        cancelDrag();
+        break;
     default: return QWidget::keyPressEvent(event);
     }
     event->accept();

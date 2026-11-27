@@ -4,6 +4,7 @@
 #include "ui/typography.h"
 #include "ui/universal/time_grid_block_painter.h"
 
+#include <QContextMenuEvent>
 #include <QMouseEvent>
 #include <QPainter>
 
@@ -135,6 +136,15 @@ void TimeGridHeader::mouseDoubleClickEvent(QMouseEvent *event)
     const int day = int((point.x() - kGutterWidth) / width);
     if (day >= 0 && day < m_state.days.size())
         emit createRequested(m_state.days.at(day));
+}
+
+void TimeGridHeader::contextMenuEvent(QContextMenuEvent *event)
+{
+    const int span = spanAt(event->pos());
+    if (span < 0)
+        return QWidget::contextMenuEvent(event);
+    emit menuRequested(m_state.spans.at(span).item, event->globalPos());
+    event->accept();
 }
 
 void TimeGridHeader::mouseMoveEvent(QMouseEvent *event)

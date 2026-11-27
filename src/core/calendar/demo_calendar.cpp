@@ -254,8 +254,20 @@ QString DemoCalendar::applyUpdate(const CalendarEvent &occurrence, const Calenda
         return QStringLiteral("Нет прав на изменение события");
     if (!changed.start.isValid() || !changed.end.isValid() || changed.end < changed.start)
         return QStringLiteral("Неверное время события");
+    const bool recurring = m_events[found.first()].recurrence.isRecurring();
+    // As on the portal, a change of the whole series puts the days changed on their own (exceptions)
+    // back into the series: they move from their original place, and lose their own time.
+    const bool reset = recurring && scope == RecurrenceScope::All;
+    const auto base = [reset](const CalendarEvent &event) {
+        return reset && !event.recurrenceId.isEmpty() && event.originalStart.isValid() ? event.originalStart
+                                                                                       : event.start;
+    };
+    const auto editedNow = std::find_if(found.begin(), found.end(), [&](int index) {
+        return m_events[index].instanceKey() == occurrence.instanceKey();
+    });
+    const auto &edited = editedNow != found.end() ? m_events[*editedNow] : occurrence;
     // Every reached occurrence moves by the same amount and gets the new length.
-    const qint64 shift = occurrence.start.secsTo(changed.start);
+    const qint64 shift = base(edited).secsTo(changed.start);
     const qint64 length = changed.start.secsTo(changed.end);
     QVector<CalendarEvent> results;
     for (int index : found) {
@@ -264,6 +276,14 @@ QString DemoCalendar::applyUpdate(const CalendarEvent &occurrence, const Calenda
         updated.id = old.id;
         updated.parentId = old.parentId;
         updated.excludedDates = old.excludedDates;
+        // "Only this" changes one day of a series: it becomes the series' exception (recurrenceId, as the
+        // portal's), and the rule stays the series'. The whole series takes the exceptions back.
+        if (recurring && scope == RecurrenceScope::This) {
+            updated.recurrence = old.recurrence;
+            updated.recurrenceId = old.seriesId();
+        } else {
+            updated.recurrenceId = reset ? QString() : old.recurrenceId;
+        }
         // Answers belong to each occurrence; an edit keeps them for people who stay invited.
         updated.myStatus = old.myStatus;
         for (auto &person : updated.attendees) {
@@ -275,7 +295,7 @@ QString DemoCalendar::applyUpdate(const CalendarEvent &occurrence, const Calenda
         updated.originalStart = old.originalStart.isValid() ? old.originalStart
                                 : old.recurrence.isRecurring() ? old.start
                                                                : QDateTime();
-        updated.start = old.start.addSecs(shift);
+        updated.start = base(old).addSecs(shift);
         updated.end = updated.start.addSecs(length);
         if (roomBusy(updated, occurrence.seriesId())) {
             return calendarRefusalText(QString::fromLatin1(found.size() > 1 ? calendar_refusal::kLocationBusyRecurrence

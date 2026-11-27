@@ -1,5 +1,8 @@
 #include "core/calendar/calendar_refusal.h"
 #include "ui/calendar/event_form.h"
+#include "ui/calendar/event_text.h"
+#include "ui/calendar/recurrence_editor.h"
+#include "ui/calendar/recurrence_scope_choice.h"
 #include "ui/entity_picker.h"
 
 #include <QApplication>
@@ -184,7 +187,8 @@ private slots:
         QVERIFY(child<QCheckBox>(form, "eventFormReinvite")->isHidden()); // only for a change
 
         QCOMPARE(child<QLabel>(form, "eventFormRecurrence")->text(), QStringLiteral("Не повторяется"));
-        QVERIFY(!button(form, "eventFormRecurrenceEdit")->isEnabled()); // the rule editor comes later
+        QVERIFY(button(form, "eventFormRecurrenceEdit")->isEnabled()); // opens the rule editor
+        QVERIFY(child<RecurrenceEditor>(form, "eventFormRuleEditor")->isHidden());
 
         QSignalSpy saved(&form, &EventForm::saved);
         button(form, "eventFormSave")->click();
@@ -308,6 +312,114 @@ private slots:
         // The end moved with the start: still half an hour.
         QCOMPARE(api.updates.first().changed.start, QDateTime(kTuesday, QTime(11, 0), QTimeZone(kMoscow.toUtf8())));
         QCOMPARE(api.updates.first().changed.end, QDateTime(kTuesday, QTime(11, 30), QTimeZone(kMoscow.toUtf8())));
+    }
+
+    void ruleEditorSetsTheRuleAndThePreview()
+    {
+        StubCalendar api;
+        const QDateTime start(kTuesday, QTime(14, 0), QTimeZone(kMoscow.toUtf8()));
+        EventForm form(api, calendars(), EventForm::newDraft(start, false, calendars(), kMoscow), false);
+        form.show();
+        child<QLineEdit>(form, "eventFormName")->setText(QStringLiteral("Созвон"));
+        button(form, "eventFormRecurrenceEdit")->click();
+        auto *editor = child<RecurrenceEditor>(form, "eventFormRuleEditor");
+        QVERIFY(editor->isVisible());
+        choose(child<QComboBox>(form, "recurrenceFrequency"), int(RecurrenceFrequency::Weekly));
+        // A weekly rule starts on the start's weekday; the preview is the card's text of the rule.
+        QVERIFY(child<QPushButton>(form, "recurrenceDay2")->isChecked());
+        child<QPushButton>(form, "recurrenceDay4")->click();
+        child<QSpinBox>(form, "recurrenceInterval")->setValue(2);
+        RecurrenceRule expected;
+        expected.frequency = RecurrenceFrequency::Weekly;
+        expected.interval = 2;
+        expected.byDay = {{Qt::Tuesday, 0}, {Qt::Thursday, 0}};
+        QCOMPARE(editor->rule(), expected);
+        QCOMPARE(child<QLabel>(form, "eventFormRecurrence")->text(), event_text::recurrence(expected, kTuesday));
+
+        // Hiding the editor keeps what it holds; a new event is created at once, no scope asked.
+        button(form, "eventFormRecurrenceEdit")->click();
+        QVERIFY(editor->isHidden());
+        button(form, "eventFormSave")->click();
+        QVERIFY(!form.isChoosingScope());
+        QCOMPARE(api.created.size(), 1);
+        QCOMPARE(api.created.first().recurrence, expected);
+
+        // Back to «Не повторяется».
+        choose(child<QComboBox>(form, "recurrenceFrequency"), int(RecurrenceFrequency::None));
+        QCOMPARE(child<QLabel>(form, "eventFormRecurrence")->text(), QStringLiteral("Не повторяется"));
+        QVERIFY(!form.collect().recurrence.isRecurring());
+    }
+
+    void anUntouchedRuleIsSentAsItCame()
+    {
+        StubCalendar api;
+        auto event = existing();
+        event.recurrence.frequency = RecurrenceFrequency::Monthly;
+        event.recurrence.byMonthDay = {15}; // not shown by the editor: kept while untouched
+        event.recurrence.count = 120;       // more than the count field holds: kept while untouched
+        EventForm form(api, calendars(), event, true);
+        QCOMPARE(form.collect().recurrence, event.recurrence);
+        child<QLineEdit>(form, "eventFormName")->setText(QStringLiteral("Другое имя"));
+        QCOMPARE(form.collect().recurrence, event.recurrence);
+    }
+
+    void aChangedRuleIsNotOfferedForOneDay()
+    {
+        StubCalendar api;
+        auto event = existing();
+        event.recurrence.frequency = RecurrenceFrequency::Weekly;
+        event.recurrence.byDay = {{Qt::Tuesday, 0}};
+        EventForm form(api, calendars(), event, true);
+        form.show();
+        button(form, "eventFormSave")->click();
+        QVERIFY(form.isChoosingScope());
+        QVERIFY(form.offeredScopes()
+                == (QVector<RecurrenceScope>{RecurrenceScope::This, RecurrenceScope::ThisAndFollowing, RecurrenceScope::All}));
+        button(form, "eventFormScopeCancel")->click();
+
+        button(form, "eventFormRecurrenceEdit")->click();
+        child<QSpinBox>(form, "recurrenceInterval")->setValue(2);
+        button(form, "eventFormSave")->click();
+        QVERIFY(form.isChoosingScope());
+        QVERIFY(form.offeredScopes() == (QVector<RecurrenceScope>{RecurrenceScope::ThisAndFollowing, RecurrenceScope::All}));
+        QVERIFY(button(form, "eventFormScopeThis") == nullptr);
+        button(form, "eventFormScopeFollowing")->click();
+        QCOMPARE(api.updates.size(), 1);
+        QCOMPARE(api.updates.first().scope, RecurrenceScope::ThisAndFollowing);
+        QCOMPARE(api.updates.first().changed.recurrence.interval, 2);
+        QCOMPARE(api.updates.first().occurrence.recurrence.interval, 1);
+    }
+
+    void allWarnsWhenTheSeriesHasChangedDays()
+    {
+        auto event = existing();
+        event.recurrence.frequency = RecurrenceFrequency::Daily;
+        auto exception = existing();
+        exception.id = QStringLiteral("18");
+        exception.recurrence = {};
+        exception.recurrenceId = event.id;
+        exception.start = event.start.addDays(1).addSecs(3600);
+        exception.end = exception.start.addSecs(1800);
+
+        const auto warningOf = [&](const CalendarEvent &edited, const QVector<CalendarEvent> &loaded) {
+            StubCalendar api;
+            EventForm form(api, calendars(), edited, true);
+            form.setLoadedEvents(loaded);
+            form.show();
+            button(form, "eventFormSave")->click();
+            const bool choosing = form.isChoosingScope();
+            const auto shown = form.scopeWarning();
+            const auto *label = form.findChild<QLabel *>(QStringLiteral("eventFormScopeWarning"));
+            return choosing && label && label->isVisible() == !shown.isEmpty() ? shown : QStringLiteral("?");
+        };
+        QCOMPARE(warningOf(event, {event}), QString());
+        QCOMPARE(warningOf(event, {event, exception}), RecurrenceScopeChoice::exceptionsWarning());
+        QVERIFY(RecurrenceScopeChoice::exceptionsWarning().contains(
+            QStringLiteral("изменения отдельных дней серии будут сброшены"), Qt::CaseInsensitive));
+        // EXDATE of the series is a changed day too (a removed occurrence).
+        auto excluded = event;
+        excluded.excludedDates = {kTuesday.addDays(2)};
+        QCOMPARE(warningOf(excluded, {}), RecurrenceScopeChoice::exceptionsWarning());
     }
 
     void allDaySwitchesTheFields()

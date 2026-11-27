@@ -1,20 +1,25 @@
 #include "ui/calendar/calendar_panel.h"
 
 #include "ui/calendar/calendar_grid_items.h"
+#include "ui/calendar/recurrence_scope_choice.h"
 #include "ui/universal/agenda_list.h"
 #include "ui/universal/month_grid.h"
+#include "ui/theme.h"
 #include "ui/universal/time_grid.h"
 #include "ui/widget_role.h"
 
+#include <QAction>
 #include <QButtonGroup>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMenu>
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QTimer>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <utility>
 
 namespace bx::ui {
 
@@ -62,6 +67,10 @@ CalendarPanel::CalendarPanel(CalendarApi *api, const CalendarCulture &culture, Q
         if (action == CalendarAction::SetCalendarVisible)
             requestCalendars();
     });
+    connect(m_api, &CalendarApi::actionFinished, this,
+            [this](const QString &id, CalendarAction) { onActionFinished(id); });
+    connect(m_api, &CalendarApi::actionFailed, this,
+            [this](const QString &id, CalendarAction, const QString &detail) { onActionFailed(id, detail); });
     showPeriod();
     refreshClock();
 }
@@ -117,12 +126,16 @@ void CalendarPanel::buildUi()
     m_grid->setNames(m_culture.names);
     connect(m_grid, &TimeGrid::itemActivated, this, open);
     connect(m_grid, &TimeGrid::createRequested, this, &CalendarPanel::eventCreateRequested);
+    connect(m_grid, &TimeGrid::itemMoveRequested, this, &CalendarPanel::onMoveRequested);
+    connect(m_grid, &TimeGrid::itemMenuRequested, this, &CalendarPanel::showItemMenu);
 
     m_month = new MonthGrid(this);
     m_month->setTimeFormat(m_culture.timeFormat);
     m_month->setNames(m_culture.names);
     connect(m_month, &MonthGrid::itemActivated, this, open);
     connect(m_month, &MonthGrid::createRequested, this, &CalendarPanel::eventCreateRequested);
+    connect(m_month, &MonthGrid::itemMoveRequested, this, &CalendarPanel::onMoveRequested);
+    connect(m_month, &MonthGrid::itemMenuRequested, this, &CalendarPanel::showItemMenu);
     connect(m_month, &MonthGrid::dayActivated, this,
             [this](const QDate &day) { setPeriod(CalendarPeriod(CalendarViewMode::Day, day, m_culture)); });
 
@@ -148,6 +161,12 @@ void CalendarPanel::buildUi()
     gridLayout->setContentsMargins(0, 0, 0, 0);
     gridLayout->setSpacing(0);
     gridLayout->addWidget(m_empty);
+    m_prompt = new QWidget(this);
+    m_prompt->setObjectName(QStringLiteral("calendarPrompt"));
+    auto *promptLayout = new QVBoxLayout(m_prompt);
+    promptLayout->setContentsMargins(16, 0, 16, 8);
+    m_prompt->hide();
+    gridLayout->addWidget(m_prompt);
     gridLayout->addWidget(m_views, 1);
 
     auto *errorPage = new QWidget(this);
@@ -196,6 +215,7 @@ void CalendarPanel::reload(bool withCalendars)
 
 void CalendarPanel::resetAccount()
 {
+    dropInteraction();
     m_reading = false;
     m_eventsRequest.clear();
     for (auto &request : m_moreRequest)
@@ -234,6 +254,7 @@ void CalendarPanel::setPeriod(const CalendarPeriod &period)
     if (sameDays)
         return;
     // Another range: the old events are not shown while the new ones load. The list starts over.
+    dropInteraction();
     m_events.clear();
     m_eventsRead = false;
     for (auto &request : m_moreRequest)
@@ -336,6 +357,9 @@ void CalendarPanel::onEventsLoaded(const QString &requestId, const CalendarRange
     m_events = events;
     m_eventsRead = true;
     m_failed = false;
+    // A finished move is read back: the item is at its new place, the ghost goes.
+    if (std::exchange(m_moveLanded, false))
+        endMove();
     const bool firstPortion = isList() && !m_listFrom.isValid();
     if (isList()) {
         m_listFrom = m_requested.from;
@@ -382,9 +406,11 @@ void CalendarPanel::onLoadFailed(const QString &requestId, const QString &detail
 {
     if (requestId.isEmpty())
         return;
-    if (requestId == m_eventsRequest)
+    if (requestId == m_eventsRequest) {
         m_eventsRequest.clear();
-    else if (requestId == m_moreRequest[0])
+        if (std::exchange(m_moveLanded, false))
+            endMove();
+    } else if (requestId == m_moreRequest[0])
         m_moreRequest[0].clear();
     else if (requestId == m_moreRequest[1])
         m_moreRequest[1].clear();
@@ -455,6 +481,183 @@ void CalendarPanel::refreshClock()
         m_minute->start((60 - now.time().second()) * 1000);
     else
         m_minute->stop();
+}
+
+const CalendarEvent *CalendarPanel::findEvent(const QString &key) const
+{
+    for (const auto &event : m_events)
+        if (event.instanceKey() == key)
+            return &event;
+    return nullptr;
+}
+
+void CalendarPanel::onMoveRequested(const QString &key, const QDateTime &start, const QDateTime &end)
+{
+    const auto *event = findEvent(key);
+    // One move at a time, and only of an event the user may change (the grids drag only those).
+    if (!event || !event->canEdit || !m_moveRequest.isEmpty()) {
+        endMove();
+        return;
+    }
+    m_moving = *event;
+    m_moveStart = start;
+    m_moveEnd = end;
+    if (!m_moving.recurrence.isRecurring()) {
+        sendMove(RecurrenceScope::This);
+        return;
+    }
+    // The ghost stays at the new place while the user chooses.
+    auto *choice = new RecurrenceScopeChoice(QStringLiteral("calendarMoveScope"),
+                                             QStringLiteral("Событие повторяется. Перенести:"),
+                                             RecurrenceScopeChoice::scopeOptions(), m_prompt);
+    if (seriesHasExceptions(m_moving, m_events))
+        choice->setWarning(RecurrenceScopeChoice::exceptionsWarning());
+    connect(choice, &RecurrenceScopeChoice::chosen, this, &CalendarPanel::sendMove);
+    connect(choice, &RecurrenceScopeChoice::cancelled, this, [this] {
+        clearPrompt();
+        endMove();
+    });
+    setPrompt(choice);
+}
+
+void CalendarPanel::sendMove(RecurrenceScope scope)
+{
+    clearPrompt();
+    m_moveRequest = m_api->moveEvent(m_moving, m_moveStart, m_moveEnd, scope);
+}
+
+void CalendarPanel::showItemMenu(const QString &key, const QPoint &globalPos)
+{
+    const auto *found = findEvent(key);
+    if (!found)
+        return;
+    const CalendarEvent event = *found;
+    delete m_menu;
+    auto *menu = new QMenu(this);
+    menu->setObjectName(QStringLiteral("calendarItemMenu"));
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    auto *open = menu->addAction(QStringLiteral("Открыть"));
+    connect(open, &QAction::triggered, this, [this, event] { emit eventOpenRequested(event); });
+    if (event.canEdit) {
+        auto *edit = menu->addAction(QStringLiteral("Изменить"));
+        connect(edit, &QAction::triggered, this, [this, event] { emit eventEditRequested(event); });
+        auto *remove = menu->addAction(QStringLiteral("Удалить"));
+        connect(remove, &QAction::triggered, this, [this, event] { askDelete(event); });
+    }
+    m_menu = menu;
+    menu->popup(globalPos);
+}
+
+void CalendarPanel::askDelete(const CalendarEvent &event)
+{
+    if (!m_deleteRequest.isEmpty())
+        return;
+    // The shared question: a single event to confirm, a recurring one its scope.
+    auto *choice = RecurrenceScopeChoice::forDelete(event, QStringLiteral("calendarDeleteScope"), m_prompt);
+    connect(choice, &RecurrenceScopeChoice::chosen, this, [this, event](RecurrenceScope scope) {
+        setPromptStatus(QStringLiteral("Удаляется…"));
+        m_deleteRequest = m_api->deleteEvent(event, scope);
+    });
+    connect(choice, &RecurrenceScopeChoice::cancelled, this, &CalendarPanel::clearPrompt);
+    setPrompt(choice);
+}
+
+void CalendarPanel::onActionFinished(const QString &requestId)
+{
+    if (requestId.isEmpty())
+        return;
+    if (requestId == m_moveRequest) {
+        m_moveRequest.clear();
+        // The ghost stays until the moved event is read back (eventsChanged asks for it).
+        m_moveLanded = true;
+        if (m_eventsRequest.isEmpty())
+            requestEvents();
+    } else if (requestId == m_deleteRequest) {
+        m_deleteRequest.clear();
+        clearPrompt();
+    }
+}
+
+void CalendarPanel::onActionFailed(const QString &requestId, const QString &detail)
+{
+    if (requestId.isEmpty())
+        return;
+    if (requestId == m_moveRequest) {
+        m_moveRequest.clear();
+        endMove(); // back to its place: the event was not moved
+        showPromptError(detail.isEmpty() ? QStringLiteral("Не удалось перенести событие")
+                                         : QStringLiteral("Не удалось перенести событие: %1").arg(detail));
+    } else if (requestId == m_deleteRequest) {
+        m_deleteRequest.clear();
+        showPromptError(detail.isEmpty() ? QStringLiteral("Не удалось удалить событие")
+                                         : QStringLiteral("Не удалось удалить событие: %1").arg(detail));
+    }
+}
+
+void CalendarPanel::setPrompt(QWidget *content)
+{
+    clearPrompt();
+    m_promptContent = content;
+    m_prompt->layout()->addWidget(content);
+    m_prompt->show();
+}
+
+void CalendarPanel::setPromptStatus(const QString &text)
+{
+    auto *status = new QLabel(text, m_prompt);
+    status->setObjectName(QStringLiteral("calendarPromptStatus"));
+    status->setTextFormat(Qt::PlainText);
+    setPrompt(status);
+}
+
+void CalendarPanel::showPromptError(const QString &text)
+{
+    auto *box = new QWidget(m_prompt);
+    auto *line = new QHBoxLayout(box);
+    line->setContentsMargins(0, 0, 0, 0);
+    auto *error = new QLabel(text, box);
+    error->setObjectName(QStringLiteral("calendarPromptError"));
+    error->setTextFormat(Qt::PlainText);
+    error->setWordWrap(true);
+    error->setStyleSheet(theme::expand(QStringLiteral("color: @danger@;")));
+    auto *close = new QPushButton(QStringLiteral("Закрыть"), box);
+    close->setObjectName(QStringLiteral("calendarPromptClose"));
+    close->setAccessibleName(QStringLiteral("Закрыть сообщение"));
+    connect(close, &QPushButton::clicked, this, &CalendarPanel::clearPrompt);
+    line->addWidget(error, 1);
+    line->addWidget(close);
+    setPrompt(box);
+}
+
+void CalendarPanel::clearPrompt()
+{
+    // The content may be the sender of this call: it goes on the next turn of the event loop.
+    if (m_promptContent) {
+        m_promptContent->hide();
+        m_promptContent->setParent(nullptr);
+        m_promptContent->deleteLater();
+        m_promptContent = nullptr;
+    }
+    m_prompt->hide();
+}
+
+void CalendarPanel::endMove()
+{
+    m_grid->endMove();
+    m_month->endMove();
+}
+
+void CalendarPanel::dropInteraction()
+{
+    // An answer to a request made before still arrives, but no longer concerns what is shown.
+    m_moveRequest.clear();
+    m_deleteRequest.clear();
+    m_moveLanded = false;
+    m_grid->cancelDrag();
+    m_month->cancelDrag();
+    endMove();
+    clearPrompt();
+    delete m_menu;
 }
 
 } // namespace bx::ui

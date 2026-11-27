@@ -15,6 +15,10 @@ class TimeGridHeader;
 // Day columns over an hour scale: day names, an all-day strip on top (multi-day spans included),
 // timed items in the hours below with overlaps side by side, and a line at the current time.
 // A click on an item asks to open it; a double click on an empty place asks to create one there.
+// A movable item (TimeGridItem::movable) is dragged to another time or day, or its bottom edge to
+// another end, in the grid's half-hour steps; Esc cancels the drag. The release asks the owner
+// (itemMoveRequested) and leaves a ghost at the new place until endMove(). A right click on an item
+// asks for its menu (itemMenuRequested).
 // Keyboard: Tab enters the grid, arrows move between items (left/right across days, up/down in the
 // day, the all-day strip on top), Enter or Space opens; each item is an accessible child.
 // Shared: the calendar's day and week views; the booking board is the next user.
@@ -29,6 +33,14 @@ public:
     void setTimeFormat(const QString &format);
     void setNames(const QLocale &names);
     void scrollToTime(const QTime &time);
+
+    bool isDragging() const;
+    bool isMovePending() const;
+    // The item with its new start and end while it is dragged or its move is pending; empty key — none.
+    TimeGridItem ghost() const;
+    void cancelDrag();
+    // The owner is done with the move it was asked for: the ghost goes (the item is where setItems puts it).
+    void endMove();
 
     const timegrid::State &state() const { return m_state; }
     // Where an item is drawn, in this widget's coordinates; its first piece; empty when not shown.
@@ -58,6 +70,9 @@ signals:
     void itemActivated(const QString &key);
     // allDay: start.date() is the day; otherwise start is the clicked half hour.
     void createRequested(const QDateTime &start, bool allDay);
+    // A movable item dropped at a new place: its new start and end.
+    void itemMoveRequested(const QString &key, const QDateTime &start, const QDateTime &end);
+    void itemMenuRequested(const QString &key, const QPoint &globalPos);
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;

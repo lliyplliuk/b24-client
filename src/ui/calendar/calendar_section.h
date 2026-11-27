@@ -24,7 +24,7 @@ class SectionRegistry;
 // Section «Календарь»: the calendars sidebar (collapsible) left of the day, week, month and list views
 // over the calendar domain. It opens an event's card (one per event: opening it again raises the card)
 // and remembers the view per portal. «Создать» and a double click in a grid open the event form for a
-// new event at that time; «Изменить» in a card opens it for that event.
+// new event at that time; «Изменить» in a card or in an event's menu opens it for that event.
 class CalendarSection final : public Section {
     Q_OBJECT
 public:

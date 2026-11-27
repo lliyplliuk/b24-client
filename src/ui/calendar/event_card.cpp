@@ -3,6 +3,7 @@
 #include "core/backend.h"
 #include "ui/avatar_badge.h"
 #include "ui/calendar/event_text.h"
+#include "ui/calendar/recurrence_scope_choice.h"
 #include "ui/navigator.h"
 #include "ui/task_description_editor.h"
 #include "ui/theme.h"
@@ -35,6 +36,21 @@ QPushButton *button(const QString &name, const QString &text, QWidget *parent)
     return result;
 }
 
+// Takes every widget and inner layout out of layout; the widgets go away on the next turn of the
+// event loop, so a button may clear the block it sits in.
+void clearLayout(QLayout *layout)
+{
+    while (auto *item = layout->takeAt(0)) {
+        if (auto *widget = item->widget()) {
+            widget->setParent(nullptr);
+            widget->deleteLater();
+        }
+        if (auto *inner = item->layout())
+            clearLayout(inner);
+        delete item;
+    }
+}
+
 } // namespace
 
 EventCard::EventCard(const CalendarEvent &event, CalendarApi &api, const Navigator *navigator, Backend *backend,
@@ -46,6 +62,15 @@ EventCard::EventCard(const CalendarEvent &event, CalendarApi &api, const Navigat
     setMinimumWidth(420);
     m_opener = [](const QUrl &url) { QDesktopServices::openUrl(url); };
     connect(&m_api, &CalendarApi::actionFinished, this, [this](const QString &id, CalendarAction action) {
+        if (!m_removeRequest.isEmpty() && id == m_removeRequest) {
+            // Deleted: the card has nothing more to show.
+            m_removeRequest.clear();
+            m_removal = Removal::Idle;
+            m_deleted = true;
+            rebuild();
+            close();
+            return;
+        }
         if (id != m_request || action != CalendarAction::RespondToInvitation)
             return;
         m_event.myStatus = m_reply;
@@ -55,6 +80,13 @@ EventCard::EventCard(const CalendarEvent &event, CalendarApi &api, const Navigat
     });
     connect(&m_api, &CalendarApi::actionFailed, this,
             [this](const QString &id, CalendarAction action, const QString &detail) {
+                if (!m_removeRequest.isEmpty() && id == m_removeRequest) {
+                    m_removeRequest.clear();
+                    m_removal = Removal::Failed;
+                    m_removeError = detail;
+                    fillRemoval();
+                    return;
+                }
                 if (id != m_request || action != CalendarAction::RespondToInvitation)
                     return;
                 m_state = Reply::Failed;
@@ -202,9 +234,16 @@ void EventCard::rebuild()
     layout->addWidget(links());
     m_response = buildResponse();
     layout->addWidget(m_response);
+    m_removalBox = new QWidget(body);
+    m_removalBox->setObjectName(u"eventDeleteBox"_s);
+    auto *removalLayout = new QVBoxLayout(m_removalBox);
+    removalLayout->setContentsMargins(0, 8, 0, 0);
+    removalLayout->setSpacing(6);
+    layout->addWidget(m_removalBox);
     layout->addStretch(1);
     m_scroll->setWidget(body);
     refreshResponse();
+    fillRemoval();
     if (m_deleted) {
         for (auto *action : body->findChildren<QPushButton *>())
             action->setEnabled(false);
@@ -354,6 +393,15 @@ QWidget *EventCard::links()
         auto *edit = button(u"eventEdit"_s, tr("Изменить"), this);
         connect(edit, &QPushButton::clicked, this, [this] { emit editRequested(m_event); });
         actions->addWidget(edit);
+        // Deleting asks first, inside the card: to confirm, or the scope of a recurring event.
+        auto *remove = button(u"eventDelete"_s, tr("Удалить"), this);
+        connect(remove, &QPushButton::clicked, this, [this] {
+            if (m_removal == Removal::Sending)
+                return;
+            m_removal = Removal::Confirming;
+            fillRemoval();
+        });
+        actions->addWidget(remove);
     }
     actions->addStretch(1);
     layout->addLayout(actions);
@@ -414,22 +462,7 @@ void EventCard::refreshResponse()
 void EventCard::fillResponse()
 {
     auto *layout = m_response->layout();
-    while (auto *item = layout->takeAt(0)) {
-        if (auto *widget = item->widget()) {
-            widget->setParent(nullptr);
-            widget->deleteLater();
-        }
-        if (auto *inner = item->layout()) {
-            while (auto *innerItem = inner->takeAt(0)) {
-                if (auto *widget = innerItem->widget()) {
-                    widget->setParent(nullptr);
-                    widget->deleteLater();
-                }
-                delete innerItem;
-            }
-        }
-        delete item;
-    }
+    clearLayout(layout);
     if (!canReply()) {
         m_response->hide();
         return;
@@ -455,19 +488,17 @@ void EventCard::fillResponse()
     }
     if (m_state == Reply::ChoosingScope) {
         addStatus(tr("Событие повторяется. Ответить на:"), false);
-        auto *thisOne = button(u"eventScopeThis"_s, tr("Только это"), m_response);
-        auto *all = button(u"eventScopeAll"_s, tr("Все"), m_response);
-        auto *cancel = button(u"eventScopeCancel"_s, tr("Отмена"), m_response);
-        connect(thisOne, &QPushButton::clicked, this, [this] { send(RecurrenceScope::This); });
-        connect(all, &QPushButton::clicked, this, [this] { send(RecurrenceScope::All); });
-        connect(cancel, &QPushButton::clicked, this, [this] {
+        // An answer goes to one occurrence or to the whole series; the portal has no "and following" for it.
+        auto *choice = new RecurrenceScopeChoice(u"eventScope"_s, {},
+                                                 {{RecurrenceScope::This, tr("Только это"), u"This"_s},
+                                                  {RecurrenceScope::All, tr("Все"), u"All"_s}},
+                                                 m_response);
+        connect(choice, &RecurrenceScopeChoice::chosen, this, &EventCard::send);
+        connect(choice, &RecurrenceScopeChoice::cancelled, this, [this] {
             m_state = Reply::Idle;
             refreshResponse();
         });
-        row->addWidget(thisOne);
-        row->addWidget(all);
-        row->addWidget(cancel);
-        row->addStretch(1);
+        box->addWidget(choice);
         return;
     }
     if (m_state == Reply::Failed) {
@@ -511,6 +542,54 @@ void EventCard::send(RecurrenceScope scope)
     m_state = Reply::Sending;
     m_request = m_api.respondToInvitation(m_event, m_reply, scope);
     refreshResponse();
+}
+
+} // namespace bx::ui
+
+namespace bx::ui {
+
+void EventCard::fillRemoval()
+{
+    clearLayout(m_removalBox->layout());
+    // A card that lost its event cannot tell what a deletion would apply to.
+    if (m_stale && m_removal != Removal::Sending)
+        m_removal = Removal::Idle;
+    if (m_removal == Removal::Idle || m_deleted) {
+        m_removalBox->hide();
+        return;
+    }
+    m_removalBox->show();
+    auto *layout = static_cast<QVBoxLayout *>(m_removalBox->layout());
+    if (m_removal == Removal::Sending || m_removal == Removal::Failed) {
+        const bool failed = m_removal == Removal::Failed;
+        auto *status = new QLabel(failed ? (m_removeError.isEmpty() ? tr("Не удалось удалить событие") : m_removeError)
+                                         : tr("Удаляется…"),
+                                  m_removalBox);
+        status->setObjectName(u"eventDeleteStatus"_s);
+        status->setWordWrap(true);
+        status->setTextFormat(Qt::PlainText);
+        if (failed)
+            status->setStyleSheet(theme::expand(u"color: @danger@;"_s));
+        layout->addWidget(status);
+        if (!failed)
+            return;
+    }
+    // After an error the same choice comes back: another try, or «Отмена».
+    auto *choice = RecurrenceScopeChoice::forDelete(m_event, u"eventDeleteScope"_s, m_removalBox);
+    connect(choice, &RecurrenceScopeChoice::chosen, this, &EventCard::remove);
+    connect(choice, &RecurrenceScopeChoice::cancelled, this, [this] {
+        m_removal = Removal::Idle;
+        fillRemoval();
+    });
+    layout->addWidget(choice);
+}
+
+void EventCard::remove(RecurrenceScope scope)
+{
+    m_removal = Removal::Sending;
+    m_removeError.clear();
+    m_removeRequest = m_api.deleteEvent(m_event, scope);
+    fillRemoval();
 }
 
 } // namespace bx::ui

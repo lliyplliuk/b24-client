@@ -430,6 +430,84 @@ private slots:
         QCOMPARE(after[1].originalStart, target.start);
     }
 
+    void changingOneOccurrenceMakesAnExceptionThatTheWholeSeriesResets()
+    {
+        DemoCalendar calendar(kToday, kPeople);
+        const auto wide = CalendarRange{kWeek.from.addDays(-60), kWeek.to.addDays(60)};
+        const auto recurring = series(load(calendar, wide), firstRecurring(load(calendar, kWeek)).seriesId());
+        QVERIFY(recurring.size() >= 3);
+        QVERIFY(!seriesHasExceptions(recurring.first(), recurring));
+
+        // «Только это»: the occurrence moves on its own and becomes the series' exception; a rule sent
+        // with it does not change the series.
+        auto changed = recurring.at(1);
+        changed.start = changed.start.addSecs(3600);
+        changed.end = changed.end.addSecs(3600);
+        changed.recurrence.frequency = RecurrenceFrequency::Daily;
+        QSignalSpy done(&calendar, &CalendarApi::actionFinished);
+        QVERIFY(finished(done, calendar.updateEvent(recurring.at(1), changed, RecurrenceScope::This),
+                         CalendarAction::Update));
+        auto after = series(load(calendar, wide), recurring.first().seriesId());
+        QCOMPARE(after.size(), recurring.size());
+        QCOMPARE(after.at(1).recurrenceId, recurring.first().seriesId());
+        QCOMPARE(after.at(1).recurrence, recurring.at(1).recurrence);
+        QCOMPARE(after.at(1).start, recurring.at(1).start.addSecs(3600));
+        QCOMPARE(after.at(1).identityKey(), recurring.at(1).identityKey());
+        QVERIFY(after.at(0).recurrenceId.isEmpty());
+        QVERIFY(seriesHasExceptions(after.first(), after));
+
+        // «Все» from another occurrence, half an hour later: every occurrence, the exception included,
+        // is half an hour after its original place; the exception is gone.
+        auto all = after.at(2);
+        all.start = all.start.addSecs(1800);
+        all.end = all.end.addSecs(1800);
+        done.clear();
+        QVERIFY(finished(done, calendar.updateEvent(after.at(2), all, RecurrenceScope::All), CalendarAction::Update));
+        after = series(load(calendar, wide), recurring.first().seriesId());
+        QCOMPARE(after.size(), recurring.size());
+        for (int i = 0; i < after.size(); ++i) {
+            QCOMPARE(after[i].start, recurring[i].start.addSecs(1800));
+            QVERIFY(after[i].recurrenceId.isEmpty());
+        }
+        QVERIFY(!seriesHasExceptions(after.first(), after));
+    }
+
+    void deletingThisAndFollowingKeepsEarlierOccurrences()
+    {
+        DemoCalendar calendar(kToday, kPeople);
+        const auto wide = CalendarRange{kWeek.from.addDays(-60), kWeek.to.addDays(60)};
+        const auto recurring = series(load(calendar, wide), firstRecurring(load(calendar, kWeek)).seriesId());
+        QVERIFY(recurring.size() >= 3);
+        const auto pivot = recurring.at(1);
+        QSignalSpy done(&calendar, &CalendarApi::actionFinished);
+        QSignalSpy removed(&calendar, &CalendarApi::eventsRemoved);
+        QVERIFY(finished(done, calendar.deleteEvent(pivot, RecurrenceScope::ThisAndFollowing), CalendarAction::Delete));
+        const auto after = series(load(calendar, wide), pivot.seriesId());
+        QCOMPARE(after.size(), 1);
+        QCOMPARE(after.first().instanceKey(), recurring.first().instanceKey());
+        QCOMPARE(removed.count(), 1);
+        QCOMPARE(removed.first().value(0).toStringList().size(), recurring.size() - 1);
+        QVERIFY(removed.first().value(0).toStringList().contains(pivot.identityKey()));
+    }
+
+    void movingTheWholeSeries()
+    {
+        DemoCalendar calendar(kToday, kPeople);
+        const auto wide = CalendarRange{kWeek.from.addDays(-60), kWeek.to.addDays(60)};
+        const auto recurring = series(load(calendar, wide), firstRecurring(load(calendar, kWeek)).seriesId());
+        const auto target = recurring.at(1);
+        QSignalSpy done(&calendar, &CalendarApi::actionFinished);
+        QVERIFY(finished(done, calendar.moveEvent(target, target.start.addSecs(1800), target.end.addSecs(3600),
+                                                  RecurrenceScope::All),
+                         CalendarAction::Move));
+        const auto after = series(load(calendar, wide), target.seriesId());
+        QCOMPARE(after.size(), recurring.size());
+        for (int i = 0; i < after.size(); ++i) {
+            QCOMPARE(after[i].start, recurring[i].start.addSecs(1800));
+            QCOMPARE(after[i].end, recurring[i].end.addSecs(3600));
+        }
+    }
+
     void invalidRangeFailsTheRead()
     {
         DemoCalendar calendar(kToday, kPeople);

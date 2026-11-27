@@ -21,6 +21,9 @@ struct TimeGridItem {
     QDate lastDay;   // all-day: the last day, inclusive
     QColor color;
     bool tentative = false; // not confirmed yet (an unanswered invitation): drawn hollow
+    // The owner may change its time: TimeGrid lets it be dragged to another time or day and its end be
+    // dragged, MonthGrid lets it be dragged to another day.
+    bool movable = false;
 };
 
 } // namespace bx::ui

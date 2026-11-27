@@ -250,6 +250,42 @@ private slots:
     {
         QCOMPARE(roomLocationId(QStringLiteral("4")), QStringLiteral("calendar_4"));
     }
+
+    void seriesExceptionsComeFromExdateOrLoadedExceptions()
+    {
+        auto occurrence = timed(QStringLiteral("900"), {}, utc(27, 7), 30);
+        occurrence.recurrence.frequency = RecurrenceFrequency::Daily;
+        auto sibling = timed(QStringLiteral("900"), {}, utc(28, 7), 30);
+        sibling.recurrence = occurrence.recurrence;
+        auto other = timed(QStringLiteral("777"), {}, utc(27, 9), 30);
+        QVERIFY(!seriesHasExceptions(occurrence, {occurrence, sibling, other}));
+
+        // EXDATE of the occurrence itself, or of another loaded occurrence of the series.
+        auto excluded = occurrence;
+        excluded.excludedDates = {QDate(2026, 11, 29)};
+        QVERIFY(seriesHasExceptions(excluded, {}));
+        auto excludedSibling = sibling;
+        excludedSibling.excludedDates = {QDate(2026, 11, 29)};
+        QVERIFY(seriesHasExceptions(occurrence, {occurrence, excludedSibling}));
+
+        // An exception: an event of its own whose RECURRENCE_ID is the series.
+        auto exception = timed(QStringLiteral("901"), {}, utc(29, 12), 30);
+        exception.recurrenceId = QStringLiteral("900");
+        exception.originalStart = utc(29, 7);
+        QVERIFY(seriesHasExceptions(occurrence, {occurrence, exception}));
+        // An attendee's copy names the series by PARENT_ID.
+        auto copy = timed(QStringLiteral("950"), QStringLiteral("900"), utc(27, 7), 30);
+        copy.recurrence = occurrence.recurrence;
+        QVERIFY(seriesHasExceptions(copy, {exception}));
+        // Another series' exception does not count.
+        exception.recurrenceId = QStringLiteral("777");
+        QVERIFY(!seriesHasExceptions(occurrence, {occurrence, exception}));
+
+        // An event that does not repeat has no exceptions.
+        auto single = timed(QStringLiteral("900"), {}, utc(27, 7), 30);
+        single.excludedDates = {QDate(2026, 11, 29)};
+        QVERIFY(!seriesHasExceptions(single, {exception}));
+    }
 };
 
 QTEST_GUILESS_MAIN(CalendarModelsTest)

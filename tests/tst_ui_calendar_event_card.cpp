@@ -32,7 +32,11 @@ public:
     }
     QString createEvent(const CalendarEvent &) override { return nextRequestId(); }
     QString updateEvent(const CalendarEvent &, const CalendarEvent &, RecurrenceScope) override { return nextRequestId(); }
-    QString deleteEvent(const CalendarEvent &, RecurrenceScope) override { return nextRequestId(); }
+    QString deleteEvent(const CalendarEvent &event, RecurrenceScope scope) override
+    {
+        deletes.append({event.id, scope});
+        return lastDelete = nextRequestId();
+    }
     QString moveEvent(const CalendarEvent &, const QDateTime &, const QDateTime &, RecurrenceScope) override
     {
         return nextRequestId();
@@ -40,6 +44,13 @@ public:
     QString setCalendarVisible(const QString &, bool) override { return nextRequestId(); }
     QString trackUserCalendars(const QString &) override { return nextRequestId(); }
     QString untrackCalendar(const QString &) override { return nextRequestId(); }
+
+    struct Delete {
+        QString eventId;
+        RecurrenceScope scope;
+    };
+    QVector<Delete> deletes;
+    QString lastDelete;
 
     struct Answer {
         QString eventId;
@@ -516,6 +527,93 @@ private slots:
         QVERIFY(find(card, "eventAccept") == nullptr);
         emit api.actionFinished(api.lastId, CalendarAction::RespondToInvitation);
         QTRY_VERIFY(find(card, "eventAccept") && !find(card, "eventAccept")->isEnabled());
+    }
+
+    void deletingASingleEventAsksToConfirm()
+    {
+        StubCalendar api;
+        auto event = invitation();
+        event.canEdit = true;
+        EventCard card(event, api, nullptr);
+        card.show();
+        QVERIFY(find(card, "eventDeleteScopeConfirm") == nullptr);
+        QTest::mouseClick(find(card, "eventDelete"), Qt::LeftButton);
+        QVERIFY(find(card, "eventDeleteScopeConfirm") != nullptr);
+        QVERIFY(find(card, "eventDeleteScopeThis") == nullptr); // nothing to choose for a single event
+        QVERIFY(api.deletes.isEmpty());
+
+        // «Отмена» puts the card back; the next «Удалить» asks again.
+        QTest::mouseClick(find(card, "eventDeleteScopeCancel"), Qt::LeftButton);
+        QVERIFY(find(card, "eventDeleteScopeConfirm") == nullptr);
+        QVERIFY(api.deletes.isEmpty());
+        QTest::mouseClick(find(card, "eventDelete"), Qt::LeftButton);
+        QTest::mouseClick(find(card, "eventDeleteScopeConfirm"), Qt::LeftButton);
+        QCOMPARE(api.deletes.size(), 1);
+        QCOMPARE(api.deletes.first().eventId, event.id);
+        QCOMPARE(api.deletes.first().scope, RecurrenceScope::This);
+        QCOMPARE(card.findChild<QLabel *>(QStringLiteral("eventDeleteStatus"))->text(), QStringLiteral("Удаляется…"));
+        QVERIFY(find(card, "eventDeleteScopeConfirm") == nullptr);
+
+        // Another request's answer is not ours; ours closes the card.
+        emit api.actionFinished(QStringLiteral("other"), CalendarAction::Delete);
+        QVERIFY(card.isVisible());
+        emit api.actionFinished(api.lastDelete, CalendarAction::Delete);
+        QVERIFY(!card.isVisible());
+    }
+
+    void deletingARecurringEventAsksTheScope_data()
+    {
+        QTest::addColumn<QString>("choice");
+        QTest::addColumn<int>("scope");
+        QTest::newRow("this") << QStringLiteral("eventDeleteScopeThis") << int(RecurrenceScope::This);
+        QTest::newRow("this and following") << QStringLiteral("eventDeleteScopeFollowing")
+                                            << int(RecurrenceScope::ThisAndFollowing);
+        QTest::newRow("all") << QStringLiteral("eventDeleteScopeAll") << int(RecurrenceScope::All);
+    }
+
+    void deletingARecurringEventAsksTheScope()
+    {
+        QFETCH(QString, choice);
+        QFETCH(int, scope);
+        StubCalendar api;
+        auto event = invitation();
+        event.canEdit = true;
+        event.recurrence = weekly(1, {{Qt::Monday}});
+        EventCard card(event, api, nullptr);
+        card.show();
+        QTest::mouseClick(find(card, "eventDelete"), Qt::LeftButton);
+        QVERIFY(find(card, "eventDeleteScopeConfirm") == nullptr);
+        auto *button = card.findChild<QPushButton *>(choice);
+        QVERIFY(button);
+        QTest::mouseClick(button, Qt::LeftButton);
+        QCOMPARE(api.deletes.size(), 1);
+        QCOMPARE(int(api.deletes.first().scope), scope);
+    }
+
+    void aFailedDeletionShowsTheReasonAndAsksAgain()
+    {
+        StubCalendar api;
+        auto event = invitation();
+        event.canEdit = true;
+        EventCard card(event, api, nullptr);
+        card.show();
+        QTest::mouseClick(find(card, "eventDelete"), Qt::LeftButton);
+        QTest::mouseClick(find(card, "eventDeleteScopeConfirm"), Qt::LeftButton);
+        emit api.actionFailed(api.lastDelete, CalendarAction::Delete, QStringLiteral("Нет прав"));
+        QVERIFY(card.isVisible());
+        QCOMPARE(card.findChild<QLabel *>(QStringLiteral("eventDeleteStatus"))->text(), QStringLiteral("Нет прав"));
+        QVERIFY(find(card, "eventDeleteScopeConfirm") != nullptr);
+        QTest::mouseClick(find(card, "eventDeleteScopeConfirm"), Qt::LeftButton);
+        QCOMPARE(api.deletes.size(), 2);
+        // The answer to an invitation is not mixed up with the deletion.
+        QVERIFY(api.answers.isEmpty());
+    }
+
+    void noDeletionForWhoCannotChangeTheEvent()
+    {
+        StubCalendar api;
+        EventCard card(invitation(), api, nullptr); // canEdit false
+        QVERIFY(find(card, "eventDelete") == nullptr);
     }
 
     void joinOpensVideoCallLink()

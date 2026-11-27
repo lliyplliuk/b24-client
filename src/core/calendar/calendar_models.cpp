@@ -183,4 +183,20 @@ bool CalendarRange::overlaps(const CalendarEvent &event) const
     return event.end > rangeStart || event.start >= rangeStart;
 }
 
+bool seriesHasExceptions(const CalendarEvent &occurrence, const QVector<CalendarEvent> &loaded)
+{
+    if (!occurrence.recurrence.isRecurring())
+        return false;
+    if (!occurrence.excludedDates.isEmpty())
+        return true;
+    const auto series = occurrence.seriesId();
+    for (const auto &event : loaded) {
+        if (!event.recurrenceId.isEmpty() && (event.recurrenceId == series || event.recurrenceId == occurrence.id))
+            return true;
+        if (event.seriesId() == series && !event.excludedDates.isEmpty())
+            return true;
+    }
+    return false;
+}
+
 } // namespace bx
