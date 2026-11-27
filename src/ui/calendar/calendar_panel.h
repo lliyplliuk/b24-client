@@ -43,6 +43,8 @@ public:
     // Reads the visible range again; calendars too when withCalendars or not read yet.
     void reload(bool withCalendars = false);
     void resetAccount();
+    // The portal answered with another culture: formats, zone and first day change, the range is read again.
+    void setCulture(const CalendarCulture &culture);
     void setActive(bool active);
     // Moves the current-time line to now and runs its minute timer only while the panel is the
     // active section of a visible, not minimized window (Section::windowStateChanged).

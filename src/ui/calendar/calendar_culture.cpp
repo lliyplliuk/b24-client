@@ -2,13 +2,20 @@
 
 namespace bx::ui {
 
+CalendarCulture CalendarCulture::from(const PortalCulture &portal)
+{
+    CalendarCulture culture;
+    culture.firstDayOfWeek = portal.firstDayOfWeek();
+    culture.timeFormat = QLocale::system().timeFormat(QLocale::ShortFormat);
+    culture.zone = portal.zone;
+    if (portal.workdayStart.isValid())
+        culture.workdayStart = portal.workdayStart;
+    return culture;
+}
+
 CalendarCulture CalendarCulture::system()
 {
-    const QLocale locale = QLocale::system();
-    CalendarCulture culture;
-    culture.firstDayOfWeek = locale.firstDayOfWeek();
-    culture.timeFormat = locale.timeFormat(QLocale::ShortFormat);
-    return culture;
+    return from(PortalCulture{});
 }
 
 } // namespace bx::ui

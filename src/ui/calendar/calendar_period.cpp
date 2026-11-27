@@ -109,6 +109,11 @@ CalendarPeriod CalendarPeriod::at(const QDate &date) const
     return {m_mode, date, m_culture};
 }
 
+CalendarPeriod CalendarPeriod::withCulture(const CalendarCulture &culture) const
+{
+    return {m_mode, m_anchor, culture};
+}
+
 QString CalendarPeriod::title() const
 {
     const auto &names = m_culture.names;

@@ -28,7 +28,7 @@ CalendarSection::CalendarSection(const SectionContext &context)
     , m_host(context.host)
     , m_api(context.backend->domains().get<CalendarApi>())
     , m_root(new QWidget(context.parent))
-    , m_culture(CalendarCulture::system())
+    , m_culture(CalendarCulture::from(context.backend->portalCulture()))
 {
     const auto culture = m_culture;
     m_sidebar = new CalendarSidebar(m_api, culture, m_root);
@@ -44,6 +44,12 @@ CalendarSection::CalendarSection(const SectionContext &context)
     Backend *backend = context.backend;
     m_sidebar->setPeopleSearch([backend](const QString &id, const QString &query) { backend->searchPeople(id, query); });
     connect(backend, &Backend::peopleFound, m_sidebar, &CalendarSidebar::setPeopleResults);
+    // The portal's culture arrives after the section is built (and goes back with the account).
+    connect(backend, &Backend::portalCultureChanged, this, [this, backend] {
+        m_culture = CalendarCulture::from(backend->portalCulture());
+        m_sidebar->setCulture(m_culture);
+        m_panel->setCulture(m_culture);
+    });
     restoreView();
     connect(m_panel, &CalendarPanel::viewModeChanged, this, &CalendarSection::saveView);
     connect(m_panel, &CalendarPanel::eventOpenRequested, this, &CalendarSection::openEvent);

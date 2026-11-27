@@ -1,3 +1,4 @@
+#include "core/portal_culture.h"
 #include "ui/calendar/calendar_grid_items.h"
 #include "ui/calendar/calendar_period.h"
 #include "ui/theme.h"
@@ -151,6 +152,39 @@ private slots:
         const auto system = CalendarCulture::system();
         QCOMPARE(system.firstDayOfWeek, QLocale::system().firstDayOfWeek());
         QCOMPARE(system.timeFormat, QLocale::system().timeFormat(QLocale::ShortFormat));
+    }
+
+    void portalCultureSetsTheFirstDayOfTheMonthGrid()
+    {
+        PortalCulture portal;
+        portal.firstDay = Qt::Sunday;
+        portal.zone = QTimeZone(3 * 3600);
+        portal.workdayStart = QTime(8, 30);
+        const auto sunday = CalendarCulture::from(portal);
+        QCOMPARE(sunday.firstDayOfWeek, Qt::Sunday);
+        QCOMPARE(sunday.zone, QTimeZone(3 * 3600));
+        QCOMPARE(sunday.workdayStart, QTime(8, 30));
+        // November 2026 starts on Sunday: its first week row starts on the 1st with a Sunday culture and on
+        // Monday 26 October with a Monday one.
+        const QDate november(2026, 11, 12);
+        const CalendarPeriod bySunday(CalendarViewMode::Month, november, sunday);
+        QCOMPARE(bySunday.days().first(), QDate(2026, 11, 1));
+        portal.firstDay = Qt::Monday;
+        const CalendarPeriod byMonday(CalendarViewMode::Month, november, CalendarCulture::from(portal));
+        QCOMPARE(byMonday.days().first(), QDate(2026, 10, 26));
+        // A period moves to the culture the portal sent without losing its mode and anchor.
+        const auto moved = byMonday.withCulture(sunday);
+        QCOMPARE(moved.mode(), CalendarViewMode::Month);
+        QCOMPARE(moved.anchor(), november);
+        QCOMPARE(moved.days().first(), QDate(2026, 11, 1));
+    }
+
+    void unknownPortalKeepsTheClientDefaults()
+    {
+        const auto defaults = CalendarCulture::from(PortalCulture());
+        QVERIFY(defaults == CalendarCulture::system());
+        QCOMPARE(defaults.workdayStart, QTime(9, 0));
+        QVERIFY(!defaults.zone.isValid());
     }
 
     void eventsBecomeGridItems()

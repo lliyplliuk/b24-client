@@ -524,7 +524,7 @@ void CloudWorktime::changeWorkdayAt(WorkdayAction action, const QDate &date, con
         return;
     }
 
-    const auto localDate = date.toString(u"dd.MM.yyyy"_s);
+    const auto localDate = m_host.culture().date(date);
     const auto seconds = time.hour() * 3600 + time.minute() * 60;
     const bool reportForm = finishing && status.requiresTimeReason && m_workday.value(u"REPORT_REQ").toString() != u"A";
     if (!reportForm && seconds == 0) {
@@ -570,8 +570,8 @@ void CloudWorktime::loadSheet(const QDate &month)
     query.addQueryItem(u"ncc"_s, u"1"_s);
     query.addQueryItem(u"apply_filter"_s, u"Y"_s);
     query.addQueryItem(u"REPORT_PERIOD_datesel"_s, u"RANGE"_s);
-    query.addQueryItem(u"REPORT_PERIOD_from"_s, month.toString(u"dd.MM.yyyy"_s) + u" 00:00:00"_s);
-    query.addQueryItem(u"REPORT_PERIOD_to"_s, month.addMonths(1).addDays(-1).toString(u"dd.MM.yyyy"_s) + u" 00:00:00"_s);
+    query.addQueryItem(u"REPORT_PERIOD_from"_s, m_host.culture().date(month) + u" 00:00:00"_s);
+    query.addQueryItem(u"REPORT_PERIOD_to"_s, m_host.culture().date(month.addMonths(1).addDays(-1)) + u" 00:00:00"_s);
     url.setQuery(query);
     if (m_exportMonth == month) {
         m_exportMonth = {};

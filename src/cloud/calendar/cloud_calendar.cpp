@@ -46,14 +46,11 @@ constexpr OperationSpec kChangeOp(QLatin1String("calendar-change:"), 1, RequestP
 // id: the CalendarApi request id, so every planner read is its own (the form keeps only its latest).
 constexpr OperationSpec kPlannerOp(QLatin1String("calendar-planner:"), 1, RequestPolicy::Optional,
                                    OperationAccess::Read, true, false, kModule, nullptr);
-constexpr OperationSpec kSettingsOp(QLatin1String("calendar-settings"), 0, RequestPolicy::Optional,
-                                    OperationAccess::Read, true, false, kModule, nullptr);
 // id: the CalendarApi request id.
 constexpr OperationSpec kChatMeetingOp(QLatin1String("calendar-chat-meeting:"), 1, RequestPolicy::Optional,
                                        OperationAccess::Read, true, false, kModule, nullptr);
 
 const QString kPlannerAction = u"calendar.api.calendarajax.updatePlanner"_s;
-const QString kSettingsPath = u"/rest/calendar.settings.get.json"_s;
 const QString kChatMeetingPath = u"/rest/im.chat.calendar.prepare.json"_s;
 const QString kSectionListAction = u"calendar.api.calendarajax.getSectionList"_s;
 const QString kLoadEntriesAction = u"calendar.api.calendarentryajax.loadEntries"_s;
@@ -71,34 +68,7 @@ const QString kDeleteSectionAction = u"calendar.api.calendarajax.deleteCalendarS
 // The portal writes this date into RRULE.UNTIL of a series without an end (calendar-live.md 4).
 const QDate kOpenEndedUntil(2038, 1, 1);
 
-// Dates in the portal culture (ru, calendar-live.md 3): "29.11.2026", "29.11.2026 10:00:00".
-// TODO(И9): take the date format from PortalCulture once it exists; until then the ru format is fixed
-// here, as in CloudWorktime.
-QString siteDateFormat()
-{
-    return u"dd.MM.yyyy"_s;
-}
-
-QString siteDate(const QDate &date)
-{
-    return date.toString(siteDateFormat());
-}
-
-QDate parseSiteDate(const QString &value)
-{
-    return QDate::fromString(value.trimmed().left(10), siteDateFormat());
-}
-
-QTime parseSiteTime(const QString &value)
-{
-    const auto rest = value.trimmed().mid(10).trimmed();
-    if (rest.isEmpty())
-        return {};
-    auto time = QTime::fromString(rest, u"HH:mm:ss"_s);
-    if (!time.isValid())
-        time = QTime::fromString(rest, u"HH:mm"_s);
-    return time;
-}
+// Dates are in the portal culture (PortalCulture; ru by default, calendar-live.md 3): "29.11.2026", "29.11.2026 10:00:00".
 
 QString text(const QJsonValue &value)
 {
@@ -203,7 +173,7 @@ void appendByDay(RecurrenceRule &rule, const QJsonValue &value)
 }
 
 // RRULE: "" or an object {FREQ, INTERVAL, COUNT?, UNTIL, ~UNTIL, UNTIL_TS}; UNTIL is filled even with COUNT.
-RecurrenceRule decodeRule(const QJsonValue &value, const QTimeZone &zone)
+RecurrenceRule decodeRule(const QJsonValue &value, const QTimeZone &zone, const PortalCulture &culture)
 {
     RecurrenceRule rule;
     QJsonObject object;
@@ -225,14 +195,14 @@ RecurrenceRule decodeRule(const QJsonValue &value, const QTimeZone &zone)
     appendByDay(rule, object.value(u"BYDAY"));
     rule.count = qMax(0, number(object.value(u"COUNT")));
     if (rule.count == 0) {
-        const auto until = parseSiteDate(text(object.value(u"UNTIL")));
+        const auto until = culture.parseDate(text(object.value(u"UNTIL")));
         if (until.isValid() && until < kOpenEndedUntil)
             rule.until = moment(until, QTime(23, 59, 59), zone);
     }
     return rule;
 }
 
-QVector<CalendarReminder> decodeReminders(const QJsonValue &value, const QTimeZone &zone)
+QVector<CalendarReminder> decodeReminders(const QJsonValue &value, const QTimeZone &zone, const PortalCulture &culture)
 {
     QVector<CalendarReminder> reminders;
     for (const auto &item : value.toArray()) {
@@ -254,7 +224,7 @@ QVector<CalendarReminder> decodeReminders(const QJsonValue &value, const QTimeZo
         } else if (type == u"date"_s) {
             const auto at = text(row.value(u"value"));
             reminder.kind = CalendarReminder::Kind::AtDate;
-            reminder.moment = moment(parseSiteDate(at), parseSiteTime(at), zone);
+            reminder.moment = moment(culture.parseDate(at), culture.parseTime(at), zone);
             if (!reminder.moment.isValid())
                 continue;
         } else {
@@ -318,7 +288,8 @@ QString scopeCode(RecurrenceScope scope)
 
 // One row of loadEntries.entries / editEntry.eventList / pull fields (calendar-live.md 2). The time of an
 // occurrence is DATE_FROM in TZ_FROM: DATE_FROM_TS_UTC of a recurring row is the start of the series.
-CalendarEvent decodeEvent(const QJsonObject &row, const QJsonObject &users, const QHash<QString, QString> &rooms)
+CalendarEvent decodeEvent(const QJsonObject &row, const QJsonObject &users, const QHash<QString, QString> &rooms,
+                         const PortalCulture &culture)
 {
     CalendarEvent event;
     event.id = text(row.value(u"ID"));
@@ -334,20 +305,20 @@ CalendarEvent decodeEvent(const QJsonObject &row, const QJsonObject &users, cons
 
     const auto fromText = text(row.value(u"DATE_FROM"));
     const auto toText = text(row.value(u"DATE_TO"));
-    const auto startDate = parseSiteDate(fromText);
+    const auto startDate = culture.parseDate(fromText);
     const qint64 length = text(row.value(u"DT_LENGTH")).toLongLong();
     const auto zone = eventZone(event.timeZone, row.value(u"TZ_OFFSET_FROM"));
     if (event.allDay) {
         event.start = moment(startDate, {}, {});
-        auto last = parseSiteDate(toText);
+        auto last = culture.parseDate(toText);
         if (!last.isValid() || last < startDate)
             last = startDate.addDays(qMax<qint64>(0, length / 86400 - 1));
         event.end = moment(last, {}, {});
     } else {
         const auto endZone = eventZone(event.endTimeZone.isEmpty() ? event.timeZone : event.endTimeZone,
                                        row.value(u"TZ_OFFSET_TO"));
-        event.start = moment(startDate, parseSiteTime(fromText), zone);
-        event.end = moment(parseSiteDate(toText), parseSiteTime(toText), endZone);
+        event.start = moment(startDate, culture.parseTime(fromText), zone);
+        event.end = moment(culture.parseDate(toText), culture.parseTime(toText), endZone);
         if (!event.end.isValid() || event.end < event.start)
             event.end = event.start.addSecs(qMax<qint64>(0, length));
     }
@@ -356,15 +327,15 @@ CalendarEvent decodeEvent(const QJsonObject &row, const QJsonObject &users, cons
         event.recurrenceId = recurrence;
     const auto original = text(row.value(u"ORIGINAL_DATE_FROM"));
     if (!original.isEmpty())
-        event.originalStart = event.allDay ? moment(parseSiteDate(original), {}, {})
-                                           : moment(parseSiteDate(original), parseSiteTime(original), zone);
+        event.originalStart = event.allDay ? moment(culture.parseDate(original), {}, {})
+                                           : moment(culture.parseDate(original), culture.parseTime(original), zone);
 
-    event.recurrence = decodeRule(row.value(u"RRULE"), zone);
+    event.recurrence = decodeRule(row.value(u"RRULE"), zone, culture);
     if (const auto index = text(row.value(u"RINDEX")); !index.isEmpty())
         event.occurrenceIndex = index.toInt();
     const auto excluded = text(row.value(u"EXDATE")).split(u';', Qt::SkipEmptyParts);
     for (const auto &value : excluded) {
-        const auto date = parseSiteDate(value);
+        const auto date = culture.parseDate(value);
         if (date.isValid())
             event.excludedDates.append(date);
     }
@@ -412,7 +383,7 @@ CalendarEvent decodeEvent(const QJsonObject &row, const QJsonObject &users, cons
         event.attendees.append(person);
     }
     event.myStatus = attendeeStatusFromCode(text(row.value(u"MEETING_STATUS")));
-    event.reminders = decodeReminders(row.value(u"REMIND"), zone);
+    event.reminders = decodeReminders(row.value(u"REMIND"), zone, culture);
     event.isPrivate = flag(row.value(u"PRIVATE_EVENT"));
     event.canEdit = flag(row.value(u"permissions").toObject().value(u"edit"));
     // The event has no separate video call link (calendar-live.md 4b): videoCallUrl stays empty.
@@ -435,7 +406,7 @@ QString zoneOf(const QString &zoneId)
     return zoneId.isEmpty() ? QString::fromUtf8(QTimeZone::systemTimeZoneId()) : zoneId;
 }
 
-void appendReminders(PortalHttp::Fields &fields, const QVector<CalendarReminder> &reminders)
+void appendReminders(PortalHttp::Fields &fields, const QVector<CalendarReminder> &reminders, const PortalCulture &culture)
 {
     // Without reminder[] the portal sets none (calendar-live.md 3–4). Array form: research 3.4.
     for (int i = 0; i < reminders.size(); ++i) {
@@ -461,13 +432,13 @@ void appendReminders(PortalHttp::Fields &fields, const QVector<CalendarReminder>
         case CalendarReminder::Kind::AtDate:
             // Not checked on the portal: value in the site date-time format.
             fields.append({prefix + u"[type]"_s, u"date"_s});
-            fields.append({prefix + u"[value]"_s, reminder.moment.toString(u"dd.MM.yyyy HH:mm"_s)});
+            fields.append({prefix + u"[value]"_s, culture.dateTime(reminder.moment)});
             break;
         }
     }
 }
 
-void appendRule(PortalHttp::Fields &fields, const RecurrenceRule &rule, bool wasRecurring)
+void appendRule(PortalHttp::Fields &fields, const RecurrenceRule &rule, bool wasRecurring, const PortalCulture &culture)
 {
     if (!rule.isRecurring()) {
         // Not checked on the portal: FREQ=NONE turns a series into a single event.
@@ -485,7 +456,7 @@ void appendRule(PortalHttp::Fields &fields, const RecurrenceRule &rule, bool was
         fields.append({u"EVENT_RRULE[COUNT]"_s, QString::number(rule.count)});
         fields.append({u"rrule_endson"_s, u"count"_s});
     } else if (rule.until.isValid()) {
-        fields.append({u"EVENT_RRULE[UNTIL]"_s, siteDate(rule.until.date())});
+        fields.append({u"EVENT_RRULE[UNTIL]"_s, culture.date(rule.until.date())});
         fields.append({u"rrule_endson"_s, u"until"_s});
     } else {
         fields.append({u"rrule_endson"_s, u"never"_s});
@@ -524,7 +495,7 @@ void appendAttendees(PortalHttp::Fields &fields, const CalendarEvent &event, con
 }
 
 // editEntry fields of an event (calendar-live.md 3–4: date_from/time_from in the site format, tz_from).
-PortalHttp::Fields entryFields(const CalendarEvent &event, const QString &me)
+PortalHttp::Fields entryFields(const CalendarEvent &event, const QString &me, const PortalCulture &culture)
 {
     PortalHttp::Fields fields;
     fields.append({u"name"_s, event.name});
@@ -533,16 +504,16 @@ PortalHttp::Fields entryFields(const CalendarEvent &event, const QString &me)
     const auto endZone = event.endTimeZone.isEmpty() ? zone : event.endTimeZone;
     if (event.allDay) {
         const auto last = event.end.date() < event.start.date() ? event.start.date() : event.end.date();
-        fields.append({u"date_from"_s, siteDate(event.start.date())});
-        fields.append({u"date_to"_s, siteDate(last)});
+        fields.append({u"date_from"_s, culture.date(event.start.date())});
+        fields.append({u"date_to"_s, culture.date(last)});
         fields.append({u"skip_time"_s, u"Y"_s});
     } else {
         const QTimeZone from(zone.toUtf8());
         const QTimeZone to(endZone.toUtf8());
         const auto start = from.isValid() ? event.start.toTimeZone(from) : event.start;
         const auto end = to.isValid() ? event.end.toTimeZone(to) : event.end;
-        fields.append({u"date_from"_s, siteDate(start.date())});
-        fields.append({u"date_to"_s, siteDate(end.date())});
+        fields.append({u"date_from"_s, culture.date(start.date())});
+        fields.append({u"date_to"_s, culture.date(end.date())});
         fields.append({u"time_from"_s, start.time().toString(u"HH:mm"_s)});
         fields.append({u"time_to"_s, end.time().toString(u"HH:mm"_s)});
         fields.append({u"skip_time"_s, u"N"_s});
@@ -558,7 +529,7 @@ PortalHttp::Fields entryFields(const CalendarEvent &event, const QString &me)
     const auto location = event.locationId.isEmpty() ? event.location : event.locationId;
     if (!location.isEmpty())
         fields.append({u"location"_s, location});
-    appendReminders(fields, event.reminders);
+    appendReminders(fields, event.reminders, culture);
     appendAttendees(fields, event, me);
     fields.append({u"meeting_host"_s, event.organizerId.isEmpty() ? me : event.organizerId});
     fields.append({u"meeting_notify"_s, yesNo(event.meeting.notify)});
@@ -594,45 +565,17 @@ int invitationValue(const QJsonValue &data)
     return qMax(0, number(value));
 }
 
-// work_time_start / work_time_end of calendar.settings.get: whole hours (9, "9"), half hours written
-// as "9.30" (CCalendar::GetSettings, web/calendar.php). Invalid — absent or not a time of day.
-QTime workTime(const QJsonValue &value)
-{
-    int hours = -1;
-    int minutes = 0;
-    if (value.isDouble()) {
-        const double raw = value.toDouble();
-        hours = int(raw);
-        minutes = qRound((raw - hours) * 100);
-    } else {
-        const auto parts = value.toString().trimmed().split(u'.');
-        bool ok = false;
-        hours = parts.value(0).toInt(&ok);
-        if (!ok)
-            return {};
-        if (parts.size() > 1) {
-            const auto fraction = parts.at(1).left(2).leftJustified(2, u'0');
-            minutes = fraction.toInt(&ok);
-            if (!ok)
-                return {};
-        }
-    }
-    if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59)
-        return {};
-    return QTime(hours, minutes);
-}
-
 // A planner time (dateFrom / dateTo) in the site format, in the viewer's zone (calendar_planner.php
 // formats them in the current user's zone). A full-day row names its last day, inclusive.
 // TODO(проверить на портале): the format, the zone and the inclusive last day.
-QDateTime plannerMoment(const QString &value, const QTimeZone &zone, bool fullDay, bool end)
+QDateTime plannerMoment(const QString &value, const QTimeZone &zone, bool fullDay, bool end, const PortalCulture &culture)
 {
-    const auto date = parseSiteDate(value);
+    const auto date = culture.parseDate(value);
     if (!date.isValid())
         return {};
     if (fullDay)
         return moment(end ? date.addDays(1) : date, QTime(0, 0), zone);
-    return moment(date, parseSiteTime(value), zone);
+    return moment(date, culture.parseTime(value), zone);
 }
 
 // isVacation is a leave; the accessibility of the event, when the row carries it, tells "under
@@ -651,21 +594,21 @@ BusyKind plannerKind(const QJsonObject &row)
 
 // updatePlanner data: entries [{type: user|room, id, name}], accessibility {<user id | room key>: [rows]}
 // (PHP sends an empty accessibility as []), plannerLimitExceeded, maxPlannerUsers.
-CalendarBusy decodePlanner(const QJsonObject &data, const CalendarBusyQuery &query)
+CalendarBusy decodePlanner(const QJsonObject &data, const CalendarBusyQuery &query, const PortalCulture &culture)
 {
     const QTimeZone zone(zoneOf(query.zone).toUtf8());
     CalendarBusy busy;
     busy.maxPlannerUsers = qMax(0, number(data.value(u"maxPlannerUsers")));
     busy.limitExceeded = flag(data.value(u"plannerLimitExceeded"));
     const auto accessibility = data.value(u"accessibility").toObject();
-    const auto intervalsOf = [&accessibility, &zone](const QString &key) {
+    const auto intervalsOf = [&accessibility, &zone, &culture](const QString &key) {
         QVector<BusyInterval> intervals;
         for (const auto &item : accessibility.value(key).toArray()) {
             const auto row = item.toObject();
             const bool fullDay = flag(row.value(u"isFullDay"));
             BusyInterval interval;
-            interval.start = plannerMoment(text(row.value(u"dateFrom")), zone, fullDay, false);
-            interval.end = plannerMoment(text(row.value(u"dateTo")), zone, fullDay, true);
+            interval.start = plannerMoment(text(row.value(u"dateFrom")), zone, fullDay, false, culture);
+            interval.end = plannerMoment(text(row.value(u"dateTo")), zone, fullDay, true, culture);
             interval.kind = plannerKind(row);
             interval.title = row.value(u"name").toString();
             if (interval.start.isValid() && interval.end.isValid() && interval.start < interval.end)
@@ -738,7 +681,7 @@ CloudCalendar::~CloudCalendar()
 void CloudCalendar::registerOperations(OperationCatalog &catalog)
 {
     for (const auto *spec : {&kSectionsOp, &kEventsOp, &kTrackingOp, &kCountersOp, &kChangeOp, &kPlannerOp,
-                             &kSettingsOp, &kChatMeetingOp})
+                             &kChatMeetingOp})
         catalog.add(*spec);
 }
 
@@ -762,10 +705,6 @@ void CloudCalendar::reset()
     m_hidden.clear();
     m_ownRequests.clear();
     m_known.clear();
-    m_workDayKnown = false;
-    m_workDayStart = {};
-    m_workDayEnd = {};
-    m_workDayWaiters.clear(); // their reads belong to the old account
     // The badge of the old account clears at once.
     if (m_invitations != 0) {
         m_invitations = 0;
@@ -920,7 +859,7 @@ void CloudCalendar::loadEntries(const QString &request, const CalendarRange &ran
                 QVector<CalendarEvent> events;
                 QSet<QString> seen;
                 for (const auto &item : rows.toArray()) {
-                    const auto event = decodeEvent(item.toObject(), users, rooms);
+                    const auto event = decodeEvent(item.toObject(), users, rooms, m_host.culture());
                     if (event.id.isEmpty() || !event.start.isValid() || !range.overlaps(event))
                         continue;
                     // The same copy can come from two requested calendars.
@@ -1158,7 +1097,7 @@ QString CloudCalendar::submitEntry(CalendarAction action, const CalendarEvent *o
                 sectionId = own->id;
         }
         Fields fields{{u"id"_s, edited ? edited->id : u"0"_s}, {u"section"_s, sectionId}};
-        fields += entryFields(changed, me);
+        fields += entryFields(changed, me, m_host.culture());
         // A meeting from a chat is linked to it once, when it is created (research §1 #19).
         // TODO(проверить на портале): chat_id and the chat's own «meeting created» message.
         // An existing event's CHAT_ID is its own meeting chat and is never sent back.
@@ -1166,7 +1105,7 @@ QString CloudCalendar::submitEntry(CalendarAction action, const CalendarEvent *o
             fields.append({u"chat_id"_s, changed.chatId});
         const bool seriesEdit = edited && edited->recurrence.isRecurring();
         if (!seriesEdit) {
-            appendRule(fields, changed.recurrence, false);
+            appendRule(fields, changed.recurrence, false, m_host.culture());
         } else {
             // calendar-live.md, «Повторы — проверено вживую»: date_from (entryFields) is the edited
             // occurrence with its new time, and current_date_from is ALWAYS the original date of that same
@@ -1176,9 +1115,9 @@ QString CloudCalendar::submitEntry(CalendarAction action, const CalendarEvent *o
             // rule does not matter there. "This and following" is one editEntry with rec_edit_mode=next.
             // Note: an edit of the whole series overwrites the own times of its exceptions.
             if (scope != RecurrenceScope::This && !(changed.recurrence == edited->recurrence))
-                appendRule(fields, changed.recurrence, true);
+                appendRule(fields, changed.recurrence, true, m_host.culture());
             fields.append({u"rec_edit_mode"_s, scopeCode(scope)});
-            fields.append({u"current_date_from"_s, siteDate(occurrenceDate(*edited))});
+            fields.append({u"current_date_from"_s, m_host.culture().date(occurrenceDate(*edited))});
         }
         fields.append({u"requestUid"_s, QString::number(nextRequestUid())});
         saveEntry(request, action, std::move(fields));
@@ -1220,14 +1159,14 @@ QString CloudCalendar::deleteEvent(const CalendarEvent &occurrence, RecurrenceSc
     if (recurring && scope == RecurrenceScope::This) {
         // Only this occurrence (calendar-live.md, Удаление): its date goes to EXDATE.
         change(request, action, kExcludeDateAction,
-               {{u"entryId"_s, occurrence.id}, {u"excludeDate"_s, siteDate(occurrenceDate(occurrence))}}, done);
+               {{u"entryId"_s, occurrence.id}, {u"excludeDate"_s, m_host.culture().date(occurrenceDate(occurrence))}}, done);
     } else if (recurring && scope == RecurrenceScope::ThisAndFollowing && occurrence.occurrenceIndex != 0) {
         // This and the following from a later occurrence: the series ends the day before (checked live).
         // From the first one changeRecurciveEntryUntil answers true and deletes nothing, so that case is
         // the whole series below; deleteCalendarEntry with recursionMode=next is never sent (it deletes
         // the whole series whatever the date).
         change(request, action, kEntryUntilAction,
-               {{u"entryId"_s, occurrence.id}, {u"untilDate"_s, siteDate(occurrenceDate(occurrence).addDays(-1))}},
+               {{u"entryId"_s, occurrence.id}, {u"untilDate"_s, m_host.culture().date(occurrenceDate(occurrence).addDays(-1))}},
                done);
     } else {
         // The whole series is recursionMode=all (also "this and following" from the first occurrence);
@@ -1251,7 +1190,7 @@ QString CloudCalendar::respondToInvitation(const CalendarEvent &event, AttendeeS
     // calendar-live.md 8a: entryId, entryParentId, status, recursionMode, currentDateFrom.
     change(request, action, kMeetingStatusAction,
            {{u"entryId"_s, event.id}, {u"entryParentId"_s, event.seriesId()}, {u"status"_s, attendeeStatusCode(reply)},
-            {u"recursionMode"_s, scopeCode(scope)}, {u"currentDateFrom"_s, siteDate(occurrenceDate(event))}},
+            {u"recursionMode"_s, scopeCode(scope)}, {u"currentDateFrom"_s, m_host.culture().date(occurrenceDate(event))}},
            [this, request, action](const QJsonValue &data) {
                applyCounters(data);
                finishEvents(request, action);
@@ -1439,7 +1378,7 @@ void CloudCalendar::handlePull(const PullEvent &event)
     if (command == u"edit_event"_s) {
         emit eventsChanged();
     } else if (command == u"delete_event"_s) {
-        const auto deleted = decodeEvent(fields, {}, {});
+        const auto deleted = decodeEvent(fields, {}, {}, m_host.culture());
         if (!deleted.id.isEmpty() || !deleted.parentId.isEmpty()) {
             // A deleted row of a series takes every remembered occurrence of it.
             const auto removed = removalKeys(deleted, RecurrenceScope::All);
@@ -1469,29 +1408,12 @@ void CloudCalendar::handlePull(const PullEvent &event)
 
 void CloudCalendar::withWorkDay(std::function<void()> then)
 {
-    if (m_workDayKnown) {
-        then();
-        return;
-    }
-    m_workDayWaiters.append(std::move(then));
-    if (m_workDayWaiters.size() > 1)
-        return; // the settings are on their way
+    // The working day is part of the portal culture: read once per account with the rest of it.
     const auto revision = m_revision;
-    const auto finish = [this, revision](const QJsonValue &result) {
-        if (revision != m_revision)
-            return;
-        const auto settings = result.toObject();
-        m_workDayStart = workTime(settings.value(u"work_time_start"));
-        m_workDayEnd = workTime(settings.value(u"work_time_end"));
-        m_workDayKnown = true;
-        const auto waiters = std::exchange(m_workDayWaiters, {});
-        for (const auto &waiter : waiters)
-            waiter();
-    };
-    const auto url = OriginGuard(m_host.context().portalOrigin()).resolve(kSettingsPath);
-    // Without the settings the planner still works: «first free time» then looks through the whole day.
-    m_host.http().webRequest(url, {}, OperationCatalog::key(kSettingsOp), u"result"_s,
-        PortalHttp::Handler(finish, [finish](const QString &) { finish(QJsonValue()); }));
+    m_host.whenCultureLoaded([this, revision, then = std::move(then)] {
+        if (revision == m_revision)
+            then();
+    });
 }
 
 QString CloudCalendar::requestBusy(const CalendarBusyQuery &query)
@@ -1518,8 +1440,8 @@ void CloudCalendar::loadPlanner(const QString &request, const CalendarBusyQuery 
     // range ends at its midnight. TODO(проверить на портале).
     const auto lastDate = to.time() == QTime(0, 0) ? to.date() : to.date().addDays(1);
     Fields fields{{u"entryId"_s, query.eventId.isEmpty() ? u"0"_s : query.eventId},
-                  {u"dateFrom"_s, siteDate(local(query.from).date())},
-                  {u"dateTo"_s, siteDate(lastDate)},
+                  {u"dateFrom"_s, m_host.culture().date(local(query.from).date())},
+                  {u"dateTo"_s, m_host.culture().date(lastDate)},
                   {u"timezone"_s, zoneOf(query.zone)},
                   // Exactly the people asked for: without it the portal adds the host and the current user.
                   {u"attendeesProvided"_s, u"Y"_s}};
@@ -1540,9 +1462,9 @@ void CloudCalendar::loadPlanner(const QString &request, const CalendarBusyQuery 
                 failLoad(request, u"Портал вернул занятость в другом формате"_s);
                 return;
             }
-            auto busy = decodePlanner(data.toObject(), query);
-            busy.workDayStart = m_workDayStart;
-            busy.workDayEnd = m_workDayEnd;
+            auto busy = decodePlanner(data.toObject(), query, m_host.culture());
+            busy.workDayStart = m_host.culture().workdayStart;
+            busy.workDayEnd = m_host.culture().workdayEnd;
             emit busyLoaded(request, busy);
         }, [this, request, revision](const QString &detail) {
             if (revision == m_revision)

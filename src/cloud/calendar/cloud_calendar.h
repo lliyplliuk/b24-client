@@ -104,7 +104,7 @@ private:
     qint64 nextRequestUid();
     bool isOwnEcho(const QJsonObject &params) const;
     void applyCounters(const QJsonValue &data);
-    // Runs then() once the working day is known (or known to be unknown): calendar.settings.get, once.
+    // Runs then() once the working day is known (or known to be unknown): the portal culture, read once.
     void withWorkDay(std::function<void()> then);
     void loadPlanner(const QString &request, const CalendarBusyQuery &query);
     void handlePull(const PullEvent &event);
@@ -121,10 +121,6 @@ private:
     QHash<QString, QVector<KnownOccurrence>> m_known;  // by series id
     QList<QPointer<QNetworkReply>> m_rawReplies;
     int m_invitations = 0;
-    bool m_workDayKnown = false; // calendar.settings.get answered (even without a working day)
-    QTime m_workDayStart;        // invalid — the portal did not say
-    QTime m_workDayEnd;
-    QVector<std::function<void()>> m_workDayWaiters;
 };
 
 } // namespace bx

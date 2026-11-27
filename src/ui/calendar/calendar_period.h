@@ -37,6 +37,7 @@ public:
     CalendarPeriod previous() const;
     CalendarPeriod withMode(CalendarViewMode mode) const;
     CalendarPeriod at(const QDate &date) const;
+    CalendarPeriod withCulture(const CalendarCulture &culture) const; // the same mode and anchor, another first day
 
     // «четверг, 26 ноября 2026», «23 – 29 ноября 2026», «30 ноября – 6 декабря 2026», «ноябрь 2026».
     QString title() const;

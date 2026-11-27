@@ -108,6 +108,13 @@ QStringList CalendarSidebar::colorChoices()
     return colors;
 }
 
+void CalendarSidebar::setCulture(const CalendarCulture &culture)
+{
+    m_culture = culture;
+    m_mini->setLocale(culture.names);
+    m_mini->setFirstDayOfWeek(culture.firstDayOfWeek);
+}
+
 CalendarSidebar::CalendarSidebar(CalendarApi *api, const CalendarCulture &culture, QWidget *parent)
     : QWidget(parent), m_api(api), m_culture(culture)
 {

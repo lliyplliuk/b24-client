@@ -2,6 +2,7 @@
 
 #include "cloud/cloud_module.h"
 #include "cloud/cloud_module_host.h"
+#include "cloud/cloud_portal_culture.h"
 #include "cloud/notifications_service.h"
 #include "cloud/operation_dispatcher.h"
 #include "cloud/projects_service.h"
@@ -48,6 +49,7 @@ public:
     ~CloudBackend() override;
 
     QString displayName() const override;
+    PortalCulture portalCulture() const override;
     bool isDemo() const override { return false; }
     QUrl portalOrigin() const override { return m_session.origin; }
     bool portalSendByEnter() const override { return m_notices.sendByEnter(); }
@@ -200,6 +202,8 @@ private:
     CloudServiceContext &context() override { return *this; }
     const QSet<QString> &visibleAreas() const override { return m_visibleAreas; }
     PullWatches &watches() override { return m_watches; }
+    const PortalCulture &culture() const override;
+    void whenCultureLoaded(std::function<void()> then) override;
     bool areaVisible(QLatin1String area) const { return m_visibleAreas.contains(area); }
 
     using Fields = PortalHttp::Fields;
@@ -376,6 +380,7 @@ private:
     PullWatches m_watches;
     PullChannel m_pull;
     std::vector<std::unique_ptr<CloudModule>> m_modules;
+    CloudPortalCulture *m_culture = nullptr; // owned by m_modules
     QTimer m_refresh;
     QTimer m_historyCatchup;
     QTimer m_sessionKeepalive;

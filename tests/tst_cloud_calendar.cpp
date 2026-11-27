@@ -201,6 +201,8 @@ private slots:
     void decodesBusyFromUpdatePlannerWithTheWorkingDay();
     void preparesAMeetingFromAChat();
     void aMeetingFromAChatIsCreatedWithItsChatId();
+    void portalCultureComesWithTheSessionAndGoesWithTheAccount();
+    void plannerDatesFollowThePortalDateFormat();
 };
 
 void TestCloudCalendar::registersTheCalendarDomain()
@@ -1155,6 +1157,50 @@ void TestCloudCalendar::aMeetingFromAChatIsCreatedWithItsChatId()
     saved = fixture.requestsFor(kEditAction);
     QCOMPARE(saved.size(), 2);
     QVERIFY(!saved.last().form.hasQueryItem(QStringLiteral("chat_id")));
+}
+
+void TestCloudCalendar::portalCultureComesWithTheSessionAndGoesWithTheAccount()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    routeCalendar(fixture);
+    fixture.route(kSettingsPath, QByteArray(R"({"result":{"FORMAT_DATE":"DD/MM/YYYY","week_start":"SU","timezone":"Europe/Moscow",
+        "work_time_start":"8","work_time_end":"17.30"}})"));
+    CloudBackend backend(fixture.session(), true);
+    // Nothing is known of the portal yet: the hardcoded values the client always had.
+    QCOMPARE(backend.portalCulture(), PortalCulture());
+    QSignalSpy changed(&backend, &Backend::portalCultureChanged);
+    QVERIFY(startBackend(backend));
+    QTRY_COMPARE(changed.size(), 1);
+    const auto culture = backend.portalCulture();
+    QCOMPARE(culture.dateFormat, QStringLiteral("dd/MM/yyyy"));
+    QCOMPARE(culture.firstDayOfWeek(), Qt::Sunday);
+    QCOMPARE(culture.zone, moscow());
+    QCOMPARE(culture.workdayStart, QTime(8, 0));
+    QCOMPARE(culture.workdayEnd, QTime(17, 30));
+    QCOMPARE(fixture.requestsFor(kSettingsPath).size(), 1);
+
+    CloudTestAccess::resetAccount(backend);
+    QCOMPARE(backend.portalCulture(), PortalCulture());
+    QCOMPARE(changed.size(), 2);
+}
+
+void TestCloudCalendar::plannerDatesFollowThePortalDateFormat()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    routeCalendar(fixture);
+    fixture.route(kPlannerAction, ajaxResult(kPlanner));
+    fixture.route(kSettingsPath, QByteArray(R"({"result":{"FORMAT_DATE":"MM/DD/YYYY"}})"));
+    CloudBackend backend(fixture.session(), true);
+    QVERIFY(startBackend(backend));
+    auto *calendar = calendarOf(backend);
+    calendar->requestBusy(tuesdayQuery());
+    QTRY_COMPARE(fixture.requestsFor(kPlannerAction).size(), 1);
+    const auto asked = fixture.requestsFor(kPlannerAction);
+    const auto &planner = asked.first();
+    QCOMPARE(planner.field(QStringLiteral("dateFrom")), QStringLiteral("11/24/2026"));
+    QCOMPARE(planner.field(QStringLiteral("dateTo")), QStringLiteral("11/25/2026"));
 }
 
 QTEST_GUILESS_MAIN(TestCloudCalendar)

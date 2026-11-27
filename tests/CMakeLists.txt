@@ -6,6 +6,7 @@ function(bx_add_test name)
 endfunction()
 
 bx_add_test(tst_operations)
+bx_add_test(tst_portal_culture)
 bx_add_test(tst_domain_registry)
 bx_add_test(tst_calendar_models)
 bx_add_test(tst_calendar_busy)

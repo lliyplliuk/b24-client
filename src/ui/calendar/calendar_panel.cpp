@@ -213,6 +213,27 @@ void CalendarPanel::reload(bool withCalendars)
     }
 }
 
+void CalendarPanel::setCulture(const CalendarCulture &culture)
+{
+    if (culture == m_culture)
+        return;
+    m_culture = culture;
+    m_grid->setTimeFormat(culture.timeFormat);
+    m_grid->setNames(culture.names);
+    m_month->setTimeFormat(culture.timeFormat);
+    m_month->setNames(culture.names);
+    m_agenda->setZone(culture.zone);
+    m_agenda->setTimeFormat(culture.timeFormat);
+    m_agenda->setNames(culture.names);
+    m_period = m_period.withCulture(culture);
+    dropInteraction();
+    showPeriod();
+    if (m_reading || m_eventsRead)
+        reload(); // the days and their zone changed: the range is read again
+    else
+        showItems();
+}
+
 void CalendarPanel::resetAccount()
 {
     dropInteraction();

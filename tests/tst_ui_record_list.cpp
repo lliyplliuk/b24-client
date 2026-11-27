@@ -285,6 +285,27 @@ private slots:
         QCOMPARE(FieldCellRenderer::text(created, value, vladivostok), QStringLiteral("21.11.2026  06:30"));
     }
 
+    void cellsWriteDatesInThePortalCulture()
+    {
+        const EntitySchema schema = demoRecordSchema();
+        const QVector<Record> records = demoRecords(schema);
+        const FieldDescriptor &created = *schema.field(QStringLiteral("createdAt"));
+        const FieldValue moment = demoRecord(records, QStringLiteral("2")).value(QStringLiteral("createdAt"));
+        PortalCulture portal;
+        portal.dateFormat = QStringLiteral("MM/dd/yyyy");
+        portal.zone = QTimeZone(0);
+        const FieldCellCulture culture = FieldCellCulture::from(portal);
+        QCOMPARE(FieldCellRenderer::text(created, moment, culture), QStringLiteral("11/20/2026  20:30"));
+        FieldDescriptor dateField = created;
+        dateField.type = FieldType::Date;
+        QCOMPARE(FieldCellRenderer::text(dateField, FieldValue::date(QDate(2026, 11, 29)), culture),
+                 QStringLiteral("11/29/2026"));
+        // Nothing known of the portal: the format the cells always had.
+        QCOMPARE(FieldCellRenderer::text(dateField, FieldValue::date(QDate(2026, 11, 29)), FieldCellCulture{}),
+                 QStringLiteral("29.11.2026"));
+        QCOMPARE(FieldCellCulture::from(PortalCulture()).dateFormat, FieldCellCulture().dateFormat);
+    }
+
     void modelCellsCarryTextAndAccessibleNames()
     {
         const EntitySchema schema = demoRecordSchema();

@@ -142,6 +142,7 @@ private slots:
     void exportDownloadSendsCookieOnlyToThePortal();
     void readsAndChangesWorkdayByOfficialActions();
     void changesSelectedTimeAndKeepsReasonSeparateFromDailyReport();
+    void writesTheWorkdayDateInThePortalCulture();
     void customTimeRespectsRightsAndRepairsExpiredDay();
     void usesServerDisplayStartAndConfirmedDuration();
     void refusesUnknownAndHandlesPortalErrors();
@@ -377,6 +378,44 @@ void TestCloudWorktime::changesSelectedTimeAndKeepsReasonSeparateFromDailyReport
     QCOMPARE(finish.queryItemValue(u"REPORT"_s, QUrl::FullyDecoded), u"Daily report"_s);
     QCOMPARE(finish.queryItemValue(u"report"_s, QUrl::FullyDecoded), u"Reason & finish"_s);
     QVERIFY(!finish.hasQueryItem(u"timestamp"_s));
+}
+
+void TestCloudWorktime::writesTheWorkdayDateInThePortalCulture()
+{
+    Fixture fixture;
+    QList<Request> writes;
+    fixture.respond = [&](const Request &request) -> Response {
+        if (request.url.path() == u"/rest/calendar.settings.get.json")
+            return {R"({"result":{"FORMAT_DATE":"MM/DD/YYYY","FORMAT_DATETIME":"MM/DD/YYYY HH:MI:SS"}})"};
+        if (request.url.path() != u"/bitrix/tools/timeman.php")
+            return {"{}", "text/html"};
+        const auto action = QUrlQuery(request.url).queryItemValue(u"action"_s);
+        if (action == u"update")
+            return {"{'STATE':'CLOSED','CAN_OPEN':'OPEN','CAN_EDIT':'Y','REPORT_REQ':'A','TM_FREE':false}"};
+        writes.append(request);
+        return {"{'ID':'91','STATE':'OPENED','CAN_EDIT':'Y','REPORT_REQ':'Y','TM_FREE':false,'INFO':{}}"};
+    };
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    auto &worktime = *backend.domains().get<WorktimeApi>();
+    QVector<WorkdayStatus> loaded;
+    QVector<WorkdayStatus> changed;
+    connect(&worktime, &WorktimeApi::workdayLoaded, this, [&](const WorkdayStatus &s) { loaded.append(s); });
+    connect(&worktime, &WorktimeApi::workdayChanged, this, [&](const WorkdayStatus &s) { changed.append(s); });
+    // Defaults until the portal answers.
+    QCOMPARE(backend.portalCulture().dateFormat, u"dd.MM.yyyy"_s);
+    backend.start();
+    QTRY_COMPARE(backend.portalCulture().dateFormat, u"MM/dd/yyyy"_s);
+    worktime.requestWorkday();
+    QTRY_COMPARE(loaded.size(), 1);
+    worktime.changeWorkdayAt(WorkdayAction::Start, QDate(2026, 4, 15), QTime(8, 10), u"Reason"_s);
+    QTRY_COMPARE(changed.size(), 1);
+    QCOMPARE(writes.size(), 1);
+    QCOMPARE(writes.at(0).form.queryItemValue(u"customUserDate"_s), u"04/15/2026"_s);
+
+    // The account goes: the culture goes back to the defaults.
+    CloudTestAccess::resetAccount(backend);
+    QCOMPARE(backend.portalCulture().dateFormat, u"dd.MM.yyyy"_s);
 }
 
 void TestCloudWorktime::customTimeRespectsRightsAndRepairsExpiredDay()

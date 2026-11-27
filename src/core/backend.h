@@ -2,6 +2,7 @@
 
 #include "core/operations.h"
 #include "core/models.h"
+#include "core/portal_culture.h"
 #include "core/domain_registry.h"
 
 #include <QByteArray>
@@ -43,6 +44,8 @@ public:
     virtual QUrl messageMediaOrigin() const { return portalOrigin(); }
     virtual bool portalSendByEnter() const { return true; }
     virtual QString settingsScope() const { return {}; }
+    // Date formats, zone and first day of the week of the portal; the defaults until it answers.
+    virtual PortalCulture portalCulture() const { return {}; }
     static QString reactionOperationKey(const QString &dialogId, const QString &messageId, const QString &code)
     {
         return operationKey(OperationKind::MessageReaction, dialogId, messageId, code);
@@ -327,6 +330,7 @@ signals:
     void failed(const QString &operation, const QString &reason);
     void connectionChanged(bool online);
     void accountScopeChanged();
+    void portalCultureChanged();
 
 private:
     DomainRegistry m_domains;

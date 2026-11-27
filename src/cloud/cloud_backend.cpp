@@ -59,6 +59,12 @@ CloudBackend::CloudBackend(Session session, bool allowLoopback, QObject *parent)
     addModule(std::make_unique<NotificationsModule>(m_notices));
     // Module resets are independent of their order: each module drops only its own state, and a
     // reply aborted by a module untracks itself before PortalHttp::reset() goes over the snapshot.
+    {
+        auto culture = std::make_unique<CloudPortalCulture>(static_cast<CloudModuleHost &>(*this),
+                                                            [this] { emit portalCultureChanged(); });
+        m_culture = culture.get();
+        addModule(std::move(culture));
+    }
     addModule(std::make_unique<CloudWorktime>(static_cast<CloudModuleHost &>(*this)));
     addModule(std::make_unique<CloudCalendar>(static_cast<CloudModuleHost &>(*this)));
     connect(&m_notices, &NotificationsService::notificationsLoaded, this, &Backend::notificationsLoaded);
@@ -208,6 +214,21 @@ QString CloudBackend::displayName() const
     return m_session.origin.host();
 }
 
+PortalCulture CloudBackend::portalCulture() const
+{
+    return m_culture->culture();
+}
+
+const PortalCulture &CloudBackend::culture() const
+{
+    return m_culture->culture();
+}
+
+void CloudBackend::whenCultureLoaded(std::function<void()> then)
+{
+    m_culture->whenLoaded(std::move(then));
+}
+
 void CloudBackend::start()
 {
     if (m_started)
@@ -222,6 +243,7 @@ void CloudBackend::start()
     }
     m_initialPortalStatusPending = true;
     m_pull.connectPull();
+    m_culture->load();
     loadChatBadges();
     updateHistoryCatchup();
     m_sessionKeepalive.start();
@@ -661,6 +683,7 @@ void CloudBackend::rememberCurrentUser(const QString &id)
     if (accountChanged) {
         ++m_sessionRevision;
         resetAccountScopedState();
+        m_culture->load(); // the new account's own culture; the old one is gone with the reset
         m_pull.scheduleReconnect(true);
     }
     bindPortalStatusIdentity(accountChanged);

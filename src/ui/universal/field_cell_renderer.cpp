@@ -9,17 +9,10 @@ namespace bx::ui {
 
 namespace {
 
-// The client's date formats (task card, gantt, notifications write dates the same way).
-const QString &dateFormat()
+// A moment of a cell: the culture's date, two spaces, the time.
+QString momentFormat(const FieldCellCulture &culture)
 {
-    static const QString format = QStringLiteral("dd.MM.yyyy");
-    return format;
-}
-
-const QString &momentFormat()
-{
-    static const QString format = QStringLiteral("dd.MM.yyyy  HH:mm");
-    return format;
+    return culture.dateFormat + QStringLiteral("  HH:mm");
 }
 
 using Renderer = void (*)(const FieldDescriptor &, const FieldValue &, const FieldCellCulture &, FieldCell &);
@@ -42,7 +35,7 @@ QDateTime inZone(const QDateTime &moment, const QTimeZone &zone)
 
 QString momentText(const QDateTime &moment, const FieldCellCulture &culture)
 {
-    return moment.isValid() ? inZone(moment, culture.zone).toString(momentFormat()) : QString();
+    return moment.isValid() ? inZone(moment, culture.zone).toString(momentFormat(culture)) : QString();
 }
 
 // Groups the digits of a whole part by three with a no-break space, as the client's locale does.
@@ -139,11 +132,11 @@ void booleanText(const FieldDescriptor &, const FieldValue &value, const FieldCe
     cell.text = listed(parts);
 }
 
-void dateText(const FieldDescriptor &, const FieldValue &value, const FieldCellCulture &, FieldCell &cell)
+void dateText(const FieldDescriptor &, const FieldValue &value, const FieldCellCulture &culture, FieldCell &cell)
 {
     QStringList parts;
     for (int index = 0; index < value.count(); ++index)
-        parts << value.toDate(index).toString(dateFormat());
+        parts << value.toDate(index).toString(culture.dateFormat);
     cell.text = listed(parts);
 }
 
@@ -238,7 +231,7 @@ void bookingText(const FieldDescriptor &, const FieldValue &value, const FieldCe
             const QDateTime end = inZone(slot.end, culture.zone);
             text += start.isValid() && start.date() == end.date()
                 ? QStringLiteral("–") + end.toString(QStringLiteral("HH:mm"))
-                : QStringLiteral(" – ") + end.toString(momentFormat());
+                : QStringLiteral(" – ") + end.toString(momentFormat(culture));
         }
         if (!slot.service.isEmpty())
             text += QStringLiteral(", ") + slot.service;

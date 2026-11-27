@@ -43,6 +43,7 @@ public:
     void setPeopleResults(const QString &requestId, const QVector<Person> &people);
     bool showPeopleError(const QString &requestId);
     void setSelectedDate(const QDate &date);
+    void setCulture(const CalendarCulture &culture); // the mini calendar's names and first day
 
     bool isCollapsed() const { return m_collapsed; }
     void setCollapsed(bool collapsed);

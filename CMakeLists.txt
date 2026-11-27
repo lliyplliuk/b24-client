@@ -22,6 +22,8 @@ add_library(bxcore STATIC
     src/core/keyboard_buttons.cpp
     src/core/message_markup.cpp
     src/core/worktime.h
+    src/core/portal_culture.h
+    src/core/portal_culture.cpp
     src/core/domain_api.h
     src/core/domain_api.cpp
     src/core/domain_registry.h
@@ -170,6 +172,8 @@ add_library(bxcloud STATIC
     src/cloud/calendar/cloud_calendar.cpp
     src/cloud/cloud_module.h
     src/cloud/cloud_module_host.h
+    src/cloud/cloud_portal_culture.h
+    src/cloud/cloud_portal_culture.cpp
     src/cloud/chats_module.h
     src/cloud/chats_module.cpp
     src/cloud/tasks_module.h
