@@ -262,10 +262,11 @@ public:
         if (type == QEvent::Polish && (dialog->objectName() == QLatin1String("taskCardDialog") ||
                                      dialog->objectName() == QLatin1String("chatPhotoViewer"))) {
             if (auto *layout = dialog->layout(); layout && !layout->menuBar()) {
-                // On Wayland the platform decoration is outside the painted client frame.
-                dialog->setWindowFlag(Qt::FramelessWindowHint);
-                // The title bar shows a maximize button; the window manager needs the hint to honour it.
-                dialog->setWindowFlag(Qt::WindowMaximizeButtonHint);
+                // On Wayland the platform decoration is outside the painted client frame. The title bar
+                // shows a maximize button: Mutter (GNOME, also under XWayland) ignores maximize requests for
+                // dialog-type windows, so the dialog becomes a normal window, still transient for its parent.
+                dialog->setWindowFlags((dialog->windowFlags() & ~Qt::WindowType_Mask) | Qt::Window
+                                       | Qt::FramelessWindowHint | Qt::WindowMaximizeButtonHint);
                 layout->setMenuBar(new DialogTitleBar(*dialog));
             }
             return false;

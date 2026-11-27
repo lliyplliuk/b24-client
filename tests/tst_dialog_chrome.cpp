@@ -19,6 +19,7 @@
 #include <QSignalSpy>
 #include <QTest>
 #include <QToolButton>
+#include <QWindow>
 #include <QVBoxLayout>
 
 using bx::ui::installDialogChrome;
@@ -179,7 +180,7 @@ private slots:
         QVERIFY(!dialog.isVisible());
     }
 
-    void chromeAddsMaximizeHintToAPlainDialog()
+    void chromeMakesAPlainDialogMaximizable()
     {
         QWidget workspace;
         workspace.show();
@@ -191,7 +192,11 @@ private slots:
         dialog.show();
         QVERIFY(QTest::qWaitForWindowExposed(&dialog));
         QVERIFY(dialog.windowFlags().testFlag(Qt::WindowMaximizeButtonHint));
-        QCOMPARE(dialog.windowType(), Qt::Dialog);
+        // Mutter (GNOME, also under XWayland) refuses to maximize dialog-type windows; a normal window
+        // that stays transient for its parent is maximized by every window manager.
+        QCOMPARE(dialog.windowType(), Qt::Window);
+        QVERIFY(dialog.windowFlags().testFlag(Qt::FramelessWindowHint));
+        QCOMPARE(dialog.windowHandle()->transientParent(), workspace.windowHandle());
         auto *bar = dialog.layout()->menuBar();
         QVERIFY(bar);
         auto *maximize = bar->findChild<QToolButton *>(QStringLiteral("dialogWindowMaximize"));
@@ -216,6 +221,8 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(viewer));
 
         QVERIFY(viewer->windowFlags().testFlag(Qt::WindowMaximizeButtonHint));
+        QCOMPARE(viewer->windowType(), Qt::Window);
+        QCOMPARE(viewer->windowHandle()->transientParent(), workspace.windowHandle());
         QCOMPARE(viewer->maximumSize(), QSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX));
         auto *bar = viewer->layout()->menuBar();
         QVERIFY(bar);
@@ -243,7 +250,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(viewer));
 
         QVERIFY(viewer->windowFlags().testFlag(Qt::FramelessWindowHint));
-        QCOMPARE(viewer->windowType(), Qt::Dialog);
+        QCOMPARE(viewer->windowType(), Qt::Window);
         QCOMPARE(viewer->windowModality(), Qt::NonModal);
         auto *bar = viewer->layout()->menuBar();
         QVERIFY(bar);
