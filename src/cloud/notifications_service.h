@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QQueue>
+#include <QTimer>
 #include <QUrlQuery>
 
 namespace bx {
@@ -83,6 +84,7 @@ private:
         quint64 generation = 0;
         CallPresentation presentation = CallPresentation::Queued;
         bool answered = false;
+        QTimer *safety = nullptr;
     };
     QHash<QString, PendingCall> m_pendingCalls;
     quint64 m_nextCallGeneration = 0;

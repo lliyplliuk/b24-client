@@ -2,6 +2,7 @@
 
 #include <QSignalSpy>
 #include <QTest>
+#include <QTimer>
 
 using namespace bx;
 using namespace cloud_test;
@@ -12,6 +13,7 @@ class TestCloudPull : public CloudTestCase {
 private slots:
     void handlesIncomingCallLifecycle();
     void disconnectSilencesCallAndResumeProcessesFinish();
+    void lostFinishEndsCallAfterSafetyLimit();
     void onlyListedCommandsAreCallEvents();
     void ownAnswerStopsRingingWithoutMissedCallOthersDoNot();
     void unknownOwnIdStillShowsInvite();
@@ -90,6 +92,38 @@ void TestCloudPull::handlesIncomingCallLifecycle()
     QVERIFY(!ends.at(2).at(1).toBool());
     QCOMPARE(ends.back().front().toString(), QStringLiteral("85"));
     QVERIFY(ends.back().at(1).toBool());
+}
+
+void TestCloudPull::lostFinishEndsCallAfterSafetyLimit()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy invite(&backend, &Backend::incomingCall);
+    QSignalSpy hidden(&backend, &Backend::incomingCallEnded);
+    QSignalSpy notices(&backend, &Backend::notificationsLoaded);
+    QSignalSpy connected(&backend, &Backend::connectionChanged);
+    backend.start();
+    QTRY_COMPARE(connected.size(), 1);
+    fixture.pushIm("lost-finish", "Call::incoming", {{"callId", 90}, {"senderId", 22}});
+    QTRY_COMPARE(invite.size(), 1);
+    auto *timer = backend.findChild<QTimer *>(QStringLiteral("call-safety-timer"));
+    QVERIFY(timer);
+    QVERIFY(timer->isActive());
+    QCOMPARE(timer->interval(), 60000);
+    QVERIFY(hidden.isEmpty());
+    QVERIFY(QMetaObject::invokeMethod(timer, "timeout"));
+    QCOMPARE(hidden.size(), 1);
+    QCOMPARE(hidden.front().front().toString(), QStringLiteral("90"));
+    QCOMPARE(notices.size(), 1);
+    const auto rows = notices.front().front().value<QVector<Notification>>();
+    QCOMPARE(rows.size(), 1);
+    QCOMPARE(rows.front().title, QStringLiteral("Пропущенный звонок"));
+    // A real finish that arrives later adds neither a second row nor a second hide.
+    fixture.pushIm("late-finish", "Call::finish", {{"callId", 90}});
+    QVERIFY(fixture.waitForPullDelivery());
+    QCOMPARE(hidden.size(), 1);
+    QCOMPARE(notices.size(), 1);
 }
 
 void TestCloudPull::onlyListedCommandsAreCallEvents()

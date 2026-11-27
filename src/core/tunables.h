@@ -27,4 +27,9 @@ inline constexpr int kReconnectMaxAttempts = 10;
 inline constexpr int kReconnectBaseDelayMs = 1000;
 inline constexpr int kReconnectMaxDelayMs = 30000;
 
+// Incoming call safety limit: the ring is dropped if no end event arrives (approved by owner 2026-11-27).
+inline constexpr int kIncomingCallSafetyMs = 60000;
+// Ringtone repeats after a player that played at least this long (approved by owner 2026-11-27).
+inline constexpr int kIncomingCallRepeatMinPlayMs = 500;
+
 } // namespace bx::tunables

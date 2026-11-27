@@ -107,6 +107,26 @@ private slots:
         QTRY_VERIFY(!process);
     }
 
+    void longPlayerIsRepeatedUntilStop()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto previousPath = qgetenv("PATH");
+        const auto cleanup = qScopeGuard([&] { qputenv("PATH", previousPath); });
+        // The player lasts longer than the repeat threshold (real time, 0.6 s vs 500 ms).
+        QVERIFY(!writePlayer(directory, QStringLiteral("canberra-gtk-play"), "/bin/sleep 0.6\n").isEmpty());
+        qputenv("PATH", directory.path().toLocal8Bit());
+        desktop::IncomingCallSound sound;
+        QObject banner;
+        sound.setRinging(&banner, true);
+        QTRY_VERIFY_WITH_TIMEOUT(runs(directory, QStringLiteral("canberra-gtk-play")) >= 2, 5000);
+        sound.setRinging(&banner, false);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        const auto stopped = runs(directory, QStringLiteral("canberra-gtk-play"));
+        QTest::qWait(900);
+        QCOMPARE(runs(directory, QStringLiteral("canberra-gtk-play")), stopped);
+    }
+
     void failingPlayersFallBackInOrderThenSingleBell()
     {
         QTemporaryDir directory;

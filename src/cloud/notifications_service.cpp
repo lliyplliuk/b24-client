@@ -4,6 +4,7 @@
 #include "cloud/cloud_rows.h"
 #include "core/notification_targets.h"
 #include "core/origin_guard.h"
+#include "core/tunables.h"
 
 #include <QSet>
 #include <algorithm>
@@ -104,6 +105,14 @@ void NotificationsService::handleCallInvite(const IncomingCall &call)
         identified.callerName = m_host.recentTitle(call.callerId, QStringLiteral("Неизвестный абонент"));
     const auto generation = ++m_nextCallGeneration;
     m_pendingCalls.insert(call.id, {identified, generation});
+    // Safety net when the end event is lost; an approved limit (see core/tunables.h).
+    auto *safety = new QTimer(this);
+    safety->setObjectName(QStringLiteral("call-safety-timer"));
+    safety->setSingleShot(true);
+    safety->setInterval(tunables::kIncomingCallSafetyMs);
+    connect(safety, &QTimer::timeout, this, [this, id = call.id] { handleCallEnd(id, true); });
+    m_pendingCalls[call.id].safety = safety;
+    safety->start();
     // A replay may contain both invite and finish in the same Pull batch.
     QMetaObject::invokeMethod(this, [this, id = call.id, generation] {
         auto it = m_pendingCalls.find(id);
@@ -124,6 +133,8 @@ void NotificationsService::dismissCall(const QString &id, bool answeredInBrowser
     }
     // The user took the call in the browser, so a finish that follows a lost answer is not a miss.
     it->answered = it->answered || answeredInBrowser;
+    if (it->safety)
+        it->safety->stop();
     if (std::exchange(it->presentation, CallPresentation::Dismissed) == CallPresentation::Visible)
         emit incomingCallEnded(id);
 }
@@ -133,6 +144,7 @@ void NotificationsService::handleCallEnd(const QString &id, bool missed)
     const auto pending = m_pendingCalls.take(id);
     if (pending.call.id.isEmpty())
         return;
+    if (pending.safety) pending.safety->deleteLater();
     if (pending.presentation == CallPresentation::Visible)
         emit incomingCallEnded(id);
     if (!missed || pending.answered || std::any_of(m_notifications.cbegin(), m_notifications.cend(), [&id](const Notification &entry) {
@@ -203,9 +215,11 @@ void NotificationsService::reset()
     m_portalCallNoticeId.clear();
     m_portalMissedCallId.clear();
     const auto pendingCalls = std::exchange(m_pendingCalls, {});
-    for (const auto &pending : pendingCalls)
+    for (const auto &pending : pendingCalls) {
+        if (pending.safety) pending.safety->deleteLater();
         if (pending.presentation == CallPresentation::Visible)
             emit incomingCallEnded(pending.call.id);
+    }
     m_notifications.clear();
     m_notificationSearchRows.clear();
     m_notificationSearchQuery.clear();

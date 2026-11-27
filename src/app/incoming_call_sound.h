@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QHash>
+#include <QElapsedTimer>
 #include <QObject>
 #include <QStringList>
 
@@ -22,6 +23,7 @@ private:
 #ifdef Q_OS_LINUX
     void tryNextPlayer();
     QProcess *m_player = nullptr;
+    QElapsedTimer m_playStarted;
     QStringList m_remainingPlayers;
 #endif
 };

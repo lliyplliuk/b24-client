@@ -1,5 +1,7 @@
 #include "app/incoming_call_sound.h"
 
+#include "core/tunables.h"
+
 #include <QApplication>
 #include <utility>
 
@@ -26,7 +28,7 @@ void setSystemRingtone(bool enabled)
         QLibrary::resolve(QStringLiteral("winmm"), "PlaySoundW"));
     if (play)
         play(enabled ? L"SystemNotification" : nullptr, nullptr,
-             enabled ? SND_ALIAS | SND_ASYNC | SND_SYSTEM : 0);
+             enabled ? SND_ALIAS | SND_ASYNC | SND_LOOP | SND_SYSTEM : 0);
 }
 
 } // namespace
@@ -62,10 +64,14 @@ void IncomingCallSound::start()
 #elif defined(Q_OS_LINUX)
     m_remainingPlayers = {QStringLiteral("canberra-gtk-play"), QStringLiteral("paplay"), QStringLiteral("pw-play")};
     m_player = new QProcess(this);
-    // A player that exits with success is never restarted: an instant exit would spin the CPU.
+    // The melody repeats only after a player that really played; an instant exit would spin the CPU.
     connect(m_player, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
         if (code != 0 || status != QProcess::NormalExit)
             tryNextPlayer();
+        else if (m_playStarted.isValid() && m_playStarted.elapsed() >= bx::tunables::kIncomingCallRepeatMinPlayMs) {
+            m_playStarted.start();
+            m_player->start();
+        }
     });
     connect(m_player, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart)
@@ -96,6 +102,7 @@ void IncomingCallSound::tryNextPlayer()
         }
         m_player->setProgram(program);
         m_player->setArguments(args);
+        m_playStarted.start();
         m_player->start();
         return;
     }
