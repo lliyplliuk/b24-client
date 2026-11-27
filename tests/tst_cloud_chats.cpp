@@ -64,6 +64,9 @@ private slots:
     void refreshesConfirmedReactions();
     void decodesFullReactionCatalog();
     void createsPrivateGroupAndChangesMembers();
+    void createsUnnamedGroupOnceAndAllowsRetryAfterFailure_data();
+    void createsUnnamedGroupOnceAndAllowsRetryAfterFailure();
+    void discardsPendingGroupCreationWhenAccountChanges();
     void loadsBoundedScopedMediaAndLinks();
     void sendsAndReceivesScopedTypingActivity();
 };
@@ -953,6 +956,85 @@ void TestCloudChats::decodesFullReactionCatalog()
     }
 }
 
+void TestCloudChats::createsUnnamedGroupOnceAndAllowsRetryAfterFailure_data()
+{
+    QTest::addColumn<QByteArray>("reply");
+    QTest::newRow("result-chat-id") << QByteArray(R"({"result":{"chatId":93}})");
+    QTest::newRow("result-number") << QByteArray(R"({"result":93})");
+    QTest::newRow("ajax-result-number") << ajaxResult(R"({"result":93})");
+}
+
+void TestCloudChats::createsUnnamedGroupOnceAndAllowsRetryAfterFailure()
+{
+    CloudFixture fixture;
+    fixture.chatActionsFixture = true;
+    fixture.refuseChatAction = true;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy created(&backend, &Backend::groupChatCreated);
+    QSignalSpy failed(&backend, &Backend::failed);
+    backend.start();
+    const auto operation = operationKey(OperationKind::CreateChat);
+    const auto action = QStringLiteral("im.v2.Chat.add");
+    const QStringList members{QStringLiteral("33"), QStringLiteral("44")};
+
+    backend.createGroupChat({}, members);
+    backend.createGroupChat({}, members);
+    QTRY_COMPARE(failed.size(), 1);
+    QCOMPARE(failed.first().first().toString(), operation);
+    QVERIFY(!failed.first().at(1).toString().isEmpty());
+    QCOMPARE(fixture.requestsFor(action).size(), 1);
+    QVERIFY(created.isEmpty());
+
+    fixture.refuseChatAction = false;
+    QFETCH(QByteArray, reply);
+    fixture.createChatResponse = reply;
+    backend.createGroupChat(QStringLiteral("  "), members);
+    backend.createGroupChat(QStringLiteral("  "), members);
+    QTRY_COMPARE(created.size(), 1);
+    QCOMPARE(created.first().first().toString(), QStringLiteral("chat93"));
+    QCOMPARE(fixture.requestsFor(action).size(), 2);
+    QVERIFY(!fixture.requestsFor(action).last().form.hasQueryItem(QStringLiteral("fields[title]")));
+    QCOMPARE(failed.size(), 1);
+}
+
+void TestCloudChats::discardsPendingGroupCreationWhenAccountChanges()
+{
+    CloudFixture fixture;
+    fixture.chatActionsFixture = true;
+    fixture.ordinaryRecentBadgeFixture = R"({"userId":11,"recentItems":[],"chats":[]})";
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy accounts(&backend, &Backend::accountScopeChanged);
+    QSignalSpy created(&backend, &Backend::groupChatCreated);
+    QSignalSpy failures(&backend, &Backend::failed);
+    backend.start();
+    backend.requestRecentChats();
+    QTRY_COMPARE(accounts.size(), 1);
+
+    const auto action = QStringLiteral("im.v2.Chat.add");
+    const QStringList members{QStringLiteral("33"), QStringLiteral("44")};
+    fixture.holdNextReadResponse = action;
+    backend.createGroupChat({}, members);
+    QTRY_VERIFY(fixture.holdNextReadResponse.isEmpty());
+    const auto previousReply = CloudTestAccess::pendingReplyForRoute(backend, action);
+    QVERIFY(previousReply);
+    fixture.ordinaryRecentBadgeFixture = R"({"userId":22,"recentItems":[],"chats":[]})";
+    backend.requestRecentChats();
+    QTRY_COMPARE(accounts.size(), 2);
+
+    fixture.createChatResponse = ajaxResult(R"({"chatId":94})");
+    backend.createGroupChat({}, members);
+    fixture.releaseHeldReadResponse();
+    QTRY_VERIFY(previousReply.isNull());
+    QTRY_COMPARE(created.size(), 1);
+    QCOMPARE(created.first().first().toString(), QStringLiteral("chat94"));
+    QCOMPARE(fixture.requestsFor(action).size(), 2);
+    QVERIFY(std::none_of(failures.cbegin(), failures.cend(), [](const auto &failure) {
+        return failure.first().toString() == operationKey(OperationKind::CreateChat);
+    }));
+}
+
 void TestCloudChats::createsPrivateGroupAndChangesMembers()
 {
     CloudFixture fixture;
@@ -968,9 +1050,10 @@ void TestCloudChats::createsPrivateGroupAndChangesMembers()
     QTRY_COMPARE(created.size(), 1);
     const auto dialog = created.first().first().toString();
     QCOMPARE(dialog, QStringLiteral("chat93"));
-    const auto group = fixture.requestsFor(QStringLiteral("/rest/im.v2.Chat.add.json")).value(0);
+    const auto group = fixture.requestsFor(QStringLiteral("im.v2.Chat.add")).value(0);
+    QCOMPARE(group.url.path(), ajaxPath);
     QCOMPARE(group.field(QStringLiteral("fields[type]")), QStringLiteral("CHAT"));
-    QCOMPARE(group.field(QStringLiteral("fields[searchable]")), QStringLiteral("N"));
+    QCOMPARE(group.field(QStringLiteral("fields[title]")), QStringLiteral("Команда"));
     QCOMPARE(group.field(QStringLiteral("fields[users][0]")), QStringLiteral("33"));
     QCOMPARE(group.field(QStringLiteral("fields[users][1]")), QStringLiteral("44"));
 

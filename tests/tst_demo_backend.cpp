@@ -18,6 +18,8 @@ private slots:
     void notificationsLoaded();
     void sendMessageReportsId();
     void sentMessageAppearsInTheChatAndItsPreview();
+    void personalChatUsesEmployeeIdAndAcceptsFirstMessage();
+    void createsOneWritableGroupWhilePending();
     void emptyMessageRejected();
     void editsTasksAndStagesInTheirProject();
     void createsTasksAndSubtasksWithSelectedRequisites();
@@ -135,6 +137,54 @@ void TestDemoBackend::sentMessageAppearsInTheChatAndItsPreview()
     QCOMPARE(tasks.first().at(1).value<QVector<Message>>().constLast().text, latest);
     QCOMPARE(previews.first().first().value<QVector<Chat>>().first().lastMessage, latest);
     QCOMPARE(taskPreviews.first().first().value<QVector<Chat>>().first().lastMessage, latest);
+}
+
+void TestDemoBackend::personalChatUsesEmployeeIdAndAcceptsFirstMessage()
+{
+    DemoBackend backend;
+    QSignalSpy histories(&backend, &Backend::chatMessagesLoaded);
+    QSignalSpy recent(&backend, &Backend::recentChatsLoaded);
+    backend.requestChatMessages(QStringLiteral("2"));
+    backend.requestChatMessages(QStringLiteral("3"));
+    QTRY_COMPARE(histories.size(), 2);
+    QVERIFY(!histories.at(0).at(1).value<QVector<Message>>().isEmpty());
+    QVERIFY(histories.at(1).at(1).value<QVector<Message>>().isEmpty());
+
+    const auto text = QStringLiteral("Первое сообщение");
+    backend.sendChatMessage(QStringLiteral("3"), text);
+    QTRY_COMPARE(recent.size(), 1);
+    const auto chats = recent.last().first().value<QVector<Chat>>();
+    QCOMPARE(chats.last().id, QStringLiteral("3"));
+    QCOMPARE(chats.last().title, QStringLiteral("Тимлид"));
+    QCOMPARE(chats.last().lastMessage, text);
+    QCOMPARE(histories.last().at(1).value<QVector<Message>>().first().text, text);
+}
+
+void TestDemoBackend::createsOneWritableGroupWhilePending()
+{
+    DemoBackend backend;
+    QSignalSpy groups(&backend, &Backend::groupChatCreated);
+    QSignalSpy recent(&backend, &Backend::recentChatsLoaded);
+    QSignalSpy histories(&backend, &Backend::chatMessagesLoaded);
+    const QStringList members{QStringLiteral("2"), QStringLiteral("3")};
+    backend.createGroupChat({}, members);
+    backend.createGroupChat({}, members);
+    backend.requestRecentChats();
+    QTRY_VERIFY(!recent.isEmpty());
+    QCOMPARE(groups.size(), 1);
+    const auto id = groups.first().first().toString();
+    const auto chats = recent.last().first().value<QVector<Chat>>();
+    QCOMPARE(chats.last().id, id);
+    QVERIFY(!chats.last().title.isEmpty());
+
+    backend.sendChatMessage(id, QStringLiteral("Добрый день"));
+    QTRY_COMPARE(histories.size(), 1);
+    QCOMPARE(histories.first().at(1).value<QVector<Message>>().size(), 1);
+    backend.createGroupChat(QStringLiteral("Обсуждение"), members);
+    QTRY_COMPARE(groups.size(), 2);
+    QVERIFY(groups.last().first().toString() != id);
+    backend.requestRecentChats();
+    QTRY_COMPARE(recent.last().first().value<QVector<Chat>>().last().title, QStringLiteral("Обсуждение"));
 }
 
 void TestDemoBackend::emptyMessageRejected() {

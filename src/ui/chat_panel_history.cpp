@@ -195,9 +195,14 @@ void ChatPanel::closeCurrentChat(bool scopeChanged)
 
 void ChatPanel::openLinkedChat(const NotificationTarget &target)
 {
+    openLinkedChat(target, {});
+}
+
+void ChatPanel::openLinkedChat(const NotificationTarget &target, Chat linkedChat)
+{
     int scope = target.taskChat ? 1 : 0;
-    Chat linkedChat;
-    for (int candidate = 0; candidate < 2; ++candidate) {
+    const int scopesToSearch = linkedChat.id.isEmpty() ? 2 : 1;
+    for (int candidate = 0; candidate < scopesToSearch; ++candidate) {
         const auto &directory = m_chatDirectories[candidate];
         for (const auto *list : {&directory.recent, &directory.found}) {
             const auto match = std::find_if(list->cbegin(), list->cend(), [&target](const Chat &chat) {

@@ -64,16 +64,16 @@ QString demoPersonName(const QString &id)
     return person == people.cend() ? QString() : person->name;
 }
 
-std::optional<QVector<TaskPerson>> demoObservers(const QStringList &ids)
+std::optional<QVector<TaskPerson>> demoPeopleByIds(const QStringList &ids)
 {
-    QVector<TaskPerson> observers;
+    QVector<TaskPerson> people;
     for (const auto &id : ids) {
         const auto name = demoPersonName(id);
         if (name.isEmpty())
             return std::nullopt;
-        observers.append({id, name});
+        people.append({id, name});
     }
-    return observers;
+    return people;
 }
 
 void setDemoObservers(Task &task, QVector<TaskPerson> observers)
@@ -137,7 +137,7 @@ DemoBackend::DemoBackend(QObject *parent) : Backend(parent)
                 QStringLiteral("Клиент просит счёт"), ago(3)},
                {QStringLiteral("c-2"), QStringLiteral("Разработка"), QStringLiteral("group"), 0,
                 QStringLiteral("Сборка прошла успешно"), ago(28)},
-               {QStringLiteral("c-3"), QStringLiteral("Ирина Соколова"), QStringLiteral("im"), 1,
+               {QStringLiteral("2"), demoPersonName(QStringLiteral("2")), QStringLiteral("im"), 1,
                 QStringLiteral("Посмотри, пожалуйста, ТЗ"), ago(95)}};
     const QVector<Message> chatMessages{
         {QStringLiteral("m-1"), QStringLiteral("Ирина Соколова"),
@@ -180,6 +180,34 @@ void DemoBackend::stop() {
 
 void DemoBackend::requestRecentChats() {
     emitLater([this] { emit recentChatsLoaded(latest(m_chats, tunables::kPageSizeChats)); });
+}
+
+void DemoBackend::createGroupChat(const QString &title, const QStringList &members)
+{
+    if (m_creatingGroupChat)
+        return;
+    m_creatingGroupChat = true;
+    emitLater([this, title, members] {
+        m_creatingGroupChat = false;
+        auto ids = members;
+        ids.removeDuplicates();
+        const auto people = demoPeopleByIds(ids);
+        if (!people || people->size() < 2) {
+            emit failed(operationKey(OperationKind::CreateChat), QStringLiteral("Выберите нескольких сотрудников"));
+            return;
+        }
+        auto name = title.trimmed();
+        if (name.isEmpty()) {
+            QStringList names;
+            for (const auto &person : *people)
+                names.append(person.name);
+            name = names.join(QStringLiteral(", "));
+        }
+        const auto id = QStringLiteral("chat%1").arg(++m_nextGroupId);
+        m_chats.append({id, name, QStringLiteral("group"), 0, {}, QDateTime::currentDateTimeUtc()});
+        m_chatMessages.insert(id, {});
+        emit groupChatCreated(id);
+    });
 }
 
 void DemoBackend::requestTaskChats()
@@ -304,13 +332,27 @@ Task *DemoBackend::findTask(const QString &taskId)
     return nullptr;
 }
 
+bool DemoBackend::ensureWritableHistory(const QString &dialog, bool task)
+{
+    if (task)
+        return m_taskMessages.contains(dialog);
+    if (m_chatMessages.contains(dialog))
+        return true;
+    const auto name = demoPersonName(dialog);
+    if (name.isEmpty())
+        return false;
+    m_chats.append({dialog, name, QStringLiteral("im"), 0, {}, QDateTime::currentDateTimeUtc()});
+    m_chatMessages.insert(dialog, {});
+    return true;
+}
+
 void DemoBackend::sendMessage(const QString &scopeId, const QString &text, bool task)
 {
     emitLater([this, scopeId, text, task] {
         const bool taskChat = task || m_taskMessages.contains(scopeId);
         auto &history = taskChat ? m_taskMessages : m_chatMessages;
         const auto scope = operationKey(task ? OperationKind::Task : OperationKind::Chat, scopeId);
-        if (text.trimmed().isEmpty() || !history.contains(scopeId)) {
+        if (text.trimmed().isEmpty() || !ensureWritableHistory(scopeId, taskChat)) {
             emit failed(operationKey(task ? OperationKind::SendTask : OperationKind::SendChat, scopeId), QStringLiteral("Сообщение не отправлено"));
             return;
         }
@@ -364,7 +406,7 @@ void DemoBackend::updateTask(const QString &taskId, const TaskEdit &edit)
             emit failed(operation, QStringLiteral("Реквизит задачи недоступен"));
             return;
         }
-        auto observers = demoObservers(edit.observerIds.value_or(QStringList()));
+        auto observers = demoPeopleByIds(edit.observerIds.value_or(QStringList()));
         if (!observers) {
             emit failed(operation, QStringLiteral("Наблюдатель не найден"));
             return;
@@ -501,7 +543,7 @@ void DemoBackend::createTaskInBoard(const QString &projectId, const QString &par
         task.assigneeId = edit.assigneeId.value_or(currentUser);
         task.createdBy = demoPersonName(task.creatorId);
         task.assignee = demoPersonName(task.assigneeId);
-        auto observers = demoObservers(edit.observerIds.value_or(QStringList()));
+        auto observers = demoPeopleByIds(edit.observerIds.value_or(QStringList()));
         if (task.createdBy.isEmpty() || task.assignee.isEmpty() || !observers) {
             emit failed(operation, QStringLiteral("Участник задачи не найден"));
             return;
@@ -769,7 +811,7 @@ void DemoBackend::uploadChatAttachment(const QString &scopeId, const QString &lo
         Q_UNUSED(temporaryDirectory);
         auto &history = task ? m_taskMessages : m_chatMessages;
         const QFileInfo file(localPath);
-        if (!file.isFile() || !file.isReadable() || !history.contains(scopeId)) {
+        if (!file.isFile() || !file.isReadable() || !ensureWritableHistory(scopeId, task)) {
             emit failed(operationKey(task ? OperationKind::UploadTaskChat : OperationKind::UploadChat, scopeId),
                         QStringLiteral("Файл или чат недоступен"));
             return;

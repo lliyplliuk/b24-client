@@ -1,4 +1,5 @@
 #include "ui/chat_panel.h"
+#include <QAction>
 #include "ui/chat_widgets.h"
 #include "ui/history_surface.h"
 #include <QPushButton>
@@ -57,6 +58,8 @@ void ChatPanel::onSendChat()
 
 void ChatPanel::updateComposers()
 {
+    m_newChatAction->setEnabled(writable() && !m_pendingGroupTitle);
+    m_newChatButton->setEnabled(m_newChatAction->isEnabled());
     const auto wire = m_chatComposer->wireText();
     const auto text = wire.trimmed();
     const bool enabled = writable() && !m_currentChatId.isEmpty();

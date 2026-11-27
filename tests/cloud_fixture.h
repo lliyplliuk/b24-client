@@ -116,6 +116,7 @@ public:
     bool richMessagesFixture = false;
     bool replyPreviewFixture = false;
     bool chatActionsFixture = false;
+    QByteArray createChatResponse = ajaxResult(R"({"result":{"chatId":93}})");
     QByteArray taskShareResult;
     mutable bool taskSharedInSource = false;
     bool refuseChatAction = false;

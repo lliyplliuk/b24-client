@@ -1,4 +1,5 @@
 #include "ui/chat_panel.h"
+#include "ui/new_chat_dialog.h"
 #include "ui/history_surface.h"
 #include "ui/chat_widgets.h"
 #include "ui/task_dialogs.h"
@@ -20,6 +21,9 @@ using ui::showEmpty;
 
 void ChatPanel::resetAccount()
 {
+    if (m_newChatDialog)
+        m_newChatDialog->reject();
+    m_pendingGroupTitle.reset();
     m_chatSendController.reset();
     m_historySearch.reset();
     for (auto &directory : m_chatDirectories)
@@ -196,7 +200,16 @@ void ChatPanel::connectBackend()
         if (auto *card = m_workspace.card(); card && card->taskChatDialogId() == dialog)
             static_cast<ui::HistoryList *>(card->messageList())->confirmMessageReaction(id, code, present);
     });
-    connect(m_backend, &Backend::groupChatCreated, this, [this](const QString &) {
+    connect(m_backend, &Backend::groupChatCreated, this, [this](const QString &id) {
+        if (!m_pendingGroupTitle)
+            return;
+        Chat chat;
+        chat.id = id;
+        chat.title = *m_pendingGroupTitle;
+        chat.kind = QStringLiteral("chat");
+        m_pendingGroupTitle.reset();
+        openChosenChat(chat);
+        updateComposers();
         if (m_active && m_chatScope == 0)
             m_backend->requestRecentChats();
         emit statusChanged(QStringLiteral("Групповой чат создан"));
@@ -222,6 +235,13 @@ bool ChatPanel::handleFailure(const QString &operation, OperationKind kind, cons
         || (kind == OperationKind::Chats && (!m_active || m_chatScope != 0))))
         return true;
     switch (kind) {
+    case OperationKind::CreateChat:
+        if (!m_pendingGroupTitle)
+            return true;
+        m_pendingGroupTitle.reset();
+        updateComposers();
+        emit statusChanged(reason);
+        return true;
     case OperationKind::SearchPeople:
         m_chatComposer->setMentionSearchError(ids.value(0));
         break;

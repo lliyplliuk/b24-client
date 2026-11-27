@@ -36,7 +36,7 @@ private slots:
             {K::Chats, "chats", 0, P::Required},
             {K::Checklist, "checklist:", 1, P::Required},
             {K::ChecklistWrite, "checklist-write:", 1, P::Required},
-            {K::CreateChat, "create-chat", 0, P::Required},
+            {K::CreateChat, "create-chat", 0, P::AccountScoped},
             {K::CreateProject, "create-project", 0, P::NotifyAccountChange},
             {K::CreateSubtask, "create-subtask:", 1, P::AccountScoped},
             {K::CreateTask, "create-task:", 1, P::AccountScoped},

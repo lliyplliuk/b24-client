@@ -174,6 +174,7 @@ add_library(bxwidgets STATIC
     src/ui/composer_send_controller.cpp
     src/ui/chat_panel.h
     src/ui/chat_panel.cpp
+    src/ui/new_chat_dialog.cpp
     src/ui/chat_panel_directory.cpp
     src/ui/chat_panel_history.cpp
     src/ui/chat_panel_search.cpp

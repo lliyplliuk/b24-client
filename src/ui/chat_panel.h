@@ -8,6 +8,7 @@
 #include <QPointer>
 #include <QWidget>
 
+class QAction;
 class QAbstractItemModel;
 class QDialog;
 class QLineEdit;
@@ -23,7 +24,7 @@ class QLabel;
 
 namespace bx {
 class WorkspaceMessagePreviews;
-namespace ui { class MessageFiles; class TaskCardDialog; class AvatarBadge; class GlyphButton; class HistoryList; class PinnedMessageBar; }
+namespace ui { class NewChatDialog; class MessageFiles; class TaskCardDialog; class AvatarBadge; class GlyphButton; class HistoryList; class PinnedMessageBar; }
 
 class ChatPanel final : public QWidget {
     Q_OBJECT
@@ -129,7 +130,9 @@ private:
                                                               const QString &dialog);
     void recordConfirmedReaction(const QString &dialog, const QString &id, const QString &code);
     void showChatAssets(const QString &dialog, QWidget *parent);
-    void promptGroupChat();
+    void promptNewChat();
+    void openChosenChat(const Chat &chat);
+    void openLinkedChat(const NotificationTarget &target, Chat fallback);
     void promptChatMember(const QString &dialog, bool add);
     void showSearchResponse(const QString &scopeId, const QString &query, const QVector<Message> &messages);
     void chatSearchFailed(const QString &scope, const QString &query, const QString &reason);
@@ -169,7 +172,10 @@ private:
     QLineEdit *m_chatSearch = nullptr;
     QLabel *m_chatSearchProgress = nullptr;
     QPushButton *m_chatSearchClear = nullptr;
-    QPushButton *m_createGroupChat = nullptr;
+    QAction *m_newChatAction = nullptr;
+    QPushButton *m_newChatButton = nullptr;
+    QPointer<ui::NewChatDialog> m_newChatDialog;
+    std::optional<QString> m_pendingGroupTitle;
     ui::GlyphButton *m_unreadOnlyButton = nullptr;
     bool m_unreadOnlyChats = false;
     QVector<Chat> m_chatSource;

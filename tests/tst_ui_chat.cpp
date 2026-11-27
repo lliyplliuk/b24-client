@@ -1,4 +1,5 @@
 #include "pilot_fixture.h"
+#include "ui/chat_panel.h"
 
 using namespace bx;
 using namespace bx::test;
@@ -7,6 +8,186 @@ class UiChatTest : public PilotFixture {
     Q_OBJECT
 
 private slots:
+    void newChatOpensSelectedPeople_data()
+    {
+        QTest::addColumn<bool>("existing");
+        QTest::addColumn<bool>("group");
+        QTest::addColumn<QString>("groupName");
+        QTest::addColumn<bool>("failure");
+        QTest::newRow("empty-personal") << false << false << QString() << false;
+        QTest::newRow("existing-personal") << true << false << QString() << false;
+        QTest::newRow("untitled-group") << false << true << QString() << false;
+        QTest::newRow("group-error") << false << true << QStringLiteral("Команда") << true;
+    }
+
+    void newChatOpensSelectedPeople()
+    {
+        QFETCH(bool, existing);
+        QFETCH(bool, group);
+        QFETCH(QString, groupName);
+        QFETCH(bool, failure);
+        struct BackendWithCreation : FixtureBackend {
+            QStringList members;
+            QString title;
+            int calls = 0;
+            void createGroupChat(const QString &name, const QStringList &ids) override
+            {
+                members = ids;
+                title = name;
+                ++calls;
+            }
+        } backend;
+        backend.people = {{QStringLiteral("42"), QStringLiteral("Ирина"), {}, {}},
+                          {QStringLiteral("37"), QStringLiteral("Иван"), {}, {}}};
+        if (existing)
+            backend.chats = {{QStringLiteral("42"), QStringLiteral("Ирина")}};
+        MainWindow window(&backend);
+        window.show();
+        auto *panel = window.findChild<ChatPanel *>();
+        auto *button = findAccessible<QPushButton>(&window, QStringLiteral("Новый чат"));
+        QVERIFY(panel && button && button->isVisible());
+        if (group) {
+            auto *sections = window.findChild<QListWidget *>(QStringLiteral("sections"));
+            QVERIFY(sections);
+            QApplication::setActiveWindow(&window);
+            sections->setFocus();
+            QTest::keyClick(sections, Qt::Key_N, Qt::ControlModifier);
+        } else if (existing) {
+            auto *rows = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
+            QVERIFY(rows && rows->currentItem());
+            emit rows->customContextMenuRequested(rows->visualItemRect(rows->currentItem()).center());
+            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            QVERIFY(menu);
+            auto *action = menu->actions().first();
+            QCOMPARE(action->text(), QStringLiteral("Новый чат"));
+            menu->close();
+            action->trigger();
+        } else {
+            button->click();
+        }
+        QTRY_VERIFY(QApplication::activeModalWidget());
+        auto *dialog = QApplication::activeModalWidget();
+        auto *list = findAccessible<QListWidget>(dialog, QStringLiteral("Найденные сотрудники"));
+        auto *title = findAccessible<QLineEdit>(dialog, QStringLiteral("Название группы"));
+        auto *submit = findAccessible<QPushButton>(dialog, QStringLiteral("Открыть чат"));
+        QVERIFY(list && title && submit);
+        QVERIFY(!submit->isEnabled());
+        QTRY_COMPARE(list->count(), 2);
+        const auto selectPerson = [list](int row) {
+            QTest::mouseClick(list->viewport(), Qt::LeftButton, {}, list->visualItemRect(list->item(row)).center());
+        };
+        selectPerson(0);
+        QVERIFY(!title->isVisible());
+        QVERIFY(submit->isEnabled());
+        if (group) {
+            selectPerson(1);
+            QVERIFY(title->isVisible());
+            title->setText(groupName);
+        }
+        submit->click();
+        if (group) {
+            QCOMPARE(backend.calls, 1);
+            QCOMPARE(backend.members, QStringList({QStringLiteral("42"), QStringLiteral("37")}));
+            QCOMPARE(backend.title, groupName);
+            button->click();
+            QVERIFY(!button->isEnabled());
+            if (failure) {
+                QSignalSpy status(panel, &ChatPanel::statusChanged);
+                const auto reason = QStringLiteral("Нет доступа к созданию чатов");
+                emit backend.failed(operationKey(OperationKind::CreateChat), reason);
+                QVERIFY(!status.isEmpty());
+                QCOMPARE(status.last().first().toString(), reason);
+                QVERIFY(button->isEnabled());
+                QVERIFY(panel->currentDialog().isEmpty());
+                return;
+            }
+            emit backend.groupChatCreated(QStringLiteral("chat501"));
+        }
+        const auto id = group ? QStringLiteral("chat501") : QStringLiteral("42");
+        QCOMPARE(panel->currentDialog(), id);
+        QVERIFY(backend.chatRefreshCalls.contains(id));
+        QVERIFY(panel->composer()->isVisible());
+        QCOMPARE(backend.calls, group ? 1 : 0);
+        if (!group) {
+            auto *rows = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
+            QVERIFY(rows);
+            QCOMPARE(rows->count(), 1);
+            QCOMPARE(rows->currentItem()->data(workspace::Id).toString(), id);
+            auto *input = panel->composer()->input();
+            input->setPlainText(QStringLiteral("Привет"));
+            QTest::keyClick(input, Qt::Key_Return);
+            QCOMPARE(backend.sentChat, QStringLiteral("Привет"));
+        }
+    }
+
+    void newChatShortcutSwitchesFromProjects()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        MainWindow window(backend.get());
+        window.show();
+        auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
+        auto *tabs = window.findChild<QTabBar *>(QStringLiteral("chatScopeTabs"));
+        QVERIFY(sections && tabs);
+        tabs->setCurrentIndex(1);
+        sections->setCurrentRow(1);
+        auto *projects = findAccessible<QListWidget>(&window, QStringLiteral("Проекты"));
+        QVERIFY(projects && projects->isVisible());
+        QApplication::setActiveWindow(&window);
+        projects->setFocus();
+        QTest::keyClick(projects, Qt::Key_N, Qt::ControlModifier);
+        QCOMPARE(sections->currentRow(), 0);
+        QCOMPARE(tabs->currentIndex(), 0);
+        QTRY_VERIFY(QApplication::activeModalWidget());
+        QCOMPARE(QApplication::activeModalWidget()->windowTitle(), QStringLiteral("Новый чат"));
+    }
+
+    void accountChangeCancelsNewChat_data()
+    {
+        QTest::addColumn<bool>("submitted");
+        QTest::newRow("dialog-open") << false;
+        QTest::newRow("creation-pending") << true;
+    }
+
+    void accountChangeCancelsNewChat()
+    {
+        QFETCH(bool, submitted);
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->accountScope = QStringLiteral("fixture/old-chat-account");
+        backend->people = {{QStringLiteral("42"), QStringLiteral("Ирина"), {}, {}},
+                           {QStringLiteral("37"), QStringLiteral("Иван"), {}, {}}};
+        MainWindow window(backend.get());
+        window.show();
+        auto *panel = window.findChild<ChatPanel *>();
+        auto *button = findAccessible<QPushButton>(&window, QStringLiteral("Новый чат"));
+        QVERIFY(panel && button);
+        button->click();
+        QTRY_VERIFY(QApplication::activeModalWidget());
+        QPointer<QWidget> dialog = QApplication::activeModalWidget();
+        if (submitted) {
+            auto *list = findAccessible<QListWidget>(dialog, QStringLiteral("Найденные сотрудники"));
+            QVERIFY(list);
+            QTRY_COMPARE(list->count(), 2);
+            for (int row = 0; row < list->count(); ++row)
+                QTest::mouseClick(list->viewport(), Qt::LeftButton, {}, list->visualItemRect(list->item(row)).center());
+            auto *create = findAccessible<QPushButton>(dialog, QStringLiteral("Создать чат"));
+            QVERIFY(create && create->isEnabled());
+            create->click();
+            QVERIFY(!button->isEnabled());
+        }
+        backend->accountScope = QStringLiteral("fixture/new-chat-account");
+        emit backend->accountScopeChanged();
+        QVERIFY(!dialog || !dialog->isVisible());
+        QVERIFY(button->isEnabled());
+        if (submitted) {
+            QSignalSpy status(panel, &ChatPanel::statusChanged);
+            backend->chatRefreshCalls.clear();
+            emit backend->groupChatCreated(QStringLiteral("chat501"));
+            QVERIFY(status.isEmpty());
+            QVERIFY(backend->chatRefreshCalls.isEmpty());
+            QVERIFY(panel->currentDialog().isEmpty());
+        }
+    }
+
     void showsSeparateUnreadBadgesOnChatTabs()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
@@ -366,7 +547,7 @@ private slots:
         QApplication::setActiveWindow(&window);
         auto *tabs = findAccessible<QTabBar>(&window, QStringLiteral("Список чатов"));
         auto *query = findAccessible<QLineEdit>(&window, QStringLiteral("Поиск чатов"));
-        auto *create = findAccessible<QPushButton>(&window, QStringLiteral("Создать групповой чат"));
+        auto *create = findAccessible<QPushButton>(&window, QStringLiteral("Новый чат"));
         QVERIFY(tabs && query && create);
         QVERIFY(create->isVisible());
         tabs->setCurrentIndex(1);

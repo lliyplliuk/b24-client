@@ -22,6 +22,7 @@ public:
 
     void requestRecentChats() override;
     void requestTaskChats() override;
+    void createGroupChat(const QString &title, const QStringList &members) override;
     void requestTaskChatBadges() override { requestTaskChats(); }
     void requestChatMessages(const QString &chatId) override;
     void requestProjects() override;
@@ -62,6 +63,9 @@ private:
     Task *findTask(const QString &taskId);
     void createTaskInBoard(const QString &projectId, const QString &parentId, const TaskEdit &edit);
     void sendMessage(const QString &scopeId, const QString &text, bool task);
+    bool ensureWritableHistory(const QString &dialog, bool task);
+    bool m_creatingGroupChat = false;
+    int m_nextGroupId = 0;
     int m_nextMessageId = 1000;
     int m_nextProjectId = 1000;
     int m_nextTaskId = 1000;

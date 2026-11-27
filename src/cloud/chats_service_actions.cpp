@@ -209,14 +209,20 @@ void ChatsService::forwardMessage(const QString &source, const QString &id, cons
 void ChatsService::createGroupChat(const QString &title, const QStringList &members)
 {
     const auto op = operationKey(OperationKind::CreateChat);
+    if (m_portalHttp.contains(m_portalHttp.scopedRequestKey(op, defaultRequestPolicy(OperationKind::CreateChat))))
+        return;
     const auto name = title.trimmed();
-    if (name.isEmpty() || name.size() > 255 || members.isEmpty() || members.size() > 50) {
-        emit failed(op, QStringLiteral("Укажите название и от 1 до 50 участников"));
+    if (name.size() > 255) {
+        emit failed(op, QStringLiteral("Название чата должно быть не длиннее 255 символов"));
         return;
     }
-    const auto url = OriginGuard(m_session.portalOrigin()).resolve(QStringLiteral("/rest/im.v2.Chat.add.json"));
-    Fields fields{{QStringLiteral("fields[title]"), name}, {QStringLiteral("fields[type]"), QStringLiteral("CHAT")},
-                  {QStringLiteral("fields[searchable]"), QStringLiteral("N")}};
+    if (members.isEmpty() || members.size() > 50) {
+        emit failed(op, QStringLiteral("Выберите от 1 до 50 участников"));
+        return;
+    }
+    Fields fields{{QStringLiteral("fields[type]"), QStringLiteral("CHAT")}};
+    if (!name.isEmpty())
+        fields.append({QStringLiteral("fields[title]"), name});
     QSet<QString> seen;
     for (const auto &member : members) {
         const auto id = portalId(member);
@@ -229,8 +235,10 @@ void ChatsService::createGroupChat(const QString &title, const QStringList &memb
         seen.insert(id);
         fields.append({QStringLiteral("fields[users][%1]").arg(seen.size() - 1), id});
     }
-    m_portalHttp.webRequest(url, fields, op, QStringLiteral("result"), [this, op](const QJsonValue &value) {
-        const auto id = jsonId(value.toObject().value(QStringLiteral("chatId")));
+    m_portalHttp.ajax(QStringLiteral("im.v2.Chat.add"), std::move(fields), op, [this, op](const QJsonValue &data) {
+        const auto wrapped = data.toObject().value(QStringLiteral("result"));
+        const auto result = wrapped.isUndefined() ? data : wrapped;
+        const auto id = jsonId(result.isObject() ? result.toObject().value(QStringLiteral("chatId")) : result);
         if (id.isEmpty()) {
             emit failed(op, QStringLiteral("Портал не подтвердил создание чата"));
             return;

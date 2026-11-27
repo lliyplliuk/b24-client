@@ -386,10 +386,14 @@ void PortalHttp::webRequestRaw(QUrl url, QIODevice *body, const Headers &headers
         const auto object = document.object();
         const auto location = reply->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();
         const bool denied = signin::isAuthorizationRejection(status, object, reply->url(), location);
-        const auto result = object.value(envelope);
+        // Chat creation also accepts a top-level result when no AJAX status or data is present.
+        const auto ajaxStatus = object.value(QStringLiteral("status"));
+        const bool bareCreateResult = kind == OperationKind::CreateChat && envelope == QLatin1String("data")
+            && ajaxStatus.isUndefined() && !object.contains(envelope) && object.contains(QStringLiteral("result"));
+        const auto result = object.value(bareCreateResult ? QStringLiteral("result") : envelope);
         const auto errors = object.value(QStringLiteral("errors"));
         const bool ajaxRejected = envelope == QLatin1String("data")
-            && (object.value(QStringLiteral("status")) != QLatin1String("success")
+            && ((!bareCreateResult && ajaxStatus != QLatin1String("success"))
                 || (!errors.isUndefined() && !errors.isNull() && (!errors.isArray() || !errors.toArray().isEmpty())));
         const bool failed = reply->error() != QNetworkReply::NoError || redirect || !document.isObject()
             || object.contains(QStringLiteral("error")) || ajaxRejected || result.isUndefined();

@@ -4,7 +4,8 @@
 #include "ui/workspace_presentation.h"
 #include "ui/workspace_directory.h"
 #include <QInputDialog>
-#include <QRegularExpression>
+#include "ui/new_chat_dialog.h"
+#include <QAction>
 #include <QLineEdit>
 #include <QMenu>
 #include <QPushButton>
@@ -90,12 +91,17 @@ QWidget *ChatPanel::createDirectory(QWidget *splitter)
     chatSearchRow->addWidget(m_chatSearch, 1);
     m_chatSearchClear = new ui::GlyphButton(ui::Glyph::Close, QStringLiteral("Очистить поиск чатов"), side);
     chatSearchRow->addWidget(m_chatSearchClear);
-    m_createGroupChat = ui::button(QStringLiteral("+"), QStringLiteral("Создать групповой чат"), side);
-    m_createGroupChat->setToolTip(QStringLiteral("Создать групповой чат"));
-    if (m_readOnly || m_backend->isDemo())
-        m_createGroupChat->hide();
-    connect(m_createGroupChat, &QPushButton::clicked, this, &ChatPanel::promptGroupChat);
-    chatSearchRow->addWidget(m_createGroupChat);
+    const auto newChat = QStringLiteral("Новый чат");
+    m_newChatAction = new QAction(newChat, this);
+    m_newChatAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_N));
+    m_newChatAction->setVisible(!m_readOnly);
+    window()->addAction(m_newChatAction);
+    connect(m_newChatAction, &QAction::triggered, this, &ChatPanel::promptNewChat);
+    m_newChatButton = ui::button(newChat, newChat, side);
+    m_newChatButton->setToolTip(QStringLiteral("Новый чат (Ctrl+N)"));
+    m_newChatButton->setVisible(!m_readOnly);
+    connect(m_newChatButton, &QPushButton::clicked, m_newChatAction, &QAction::trigger);
+    chatSearchRow->addWidget(m_newChatButton);
     sideLayout->insertLayout(1, chatSearchRow);
     m_chatSearchProgress = label({}, "quiet", side);
     m_chatSearchProgress->setAccessibleName(QStringLiteral("Состояние поиска чатов"));
@@ -240,7 +246,7 @@ void ChatPanel::onChatScopeChanged(int scope)
     const auto searchLabel = scope == 0 ? QStringLiteral("Поиск чатов") : QStringLiteral("Поиск чатов задач");
     m_chatSearch->setAccessibleName(searchLabel);
     m_chatSearch->setPlaceholderText(scope == 0 ? searchLabel : QStringLiteral("Название или номер задачи"));
-    m_createGroupChat->setVisible(scope == 0 && !m_readOnly && !m_backend->isDemo());
+    m_newChatButton->setVisible(scope == 0 && !m_readOnly);
     m_chats->setAccessibleName(scope == 0 ? QStringLiteral("Недавние чаты") : QStringLiteral("Чаты задач"));
     emit statusChanged({});
     if (!directory.query.isEmpty()) {
@@ -393,11 +399,16 @@ void ChatPanel::showChatResults(const QVector<Chat> &chats, bool useSearchMode, 
 void ChatPanel::showChatPinMenu(QListWidget *list, const QPoint &point)
 {
     const auto *item = list->itemAt(point);
-    if (!item)
+    const auto id = item ? item->data(workspace::Id).toString() : QString();
+    if (id.isEmpty()) {
+        if (m_newChatButton->isVisible()) {
+            auto *menu = new QMenu(list);
+            connect(menu, &QMenu::aboutToHide, menu, &QObject::deleteLater);
+            menu->addAction(m_newChatAction);
+            menu->popup(list->viewport()->mapToGlobal(point));
+        }
         return;
-    const auto id = item->data(workspace::Id).toString();
-    if (id.isEmpty())
-        return;
+    }
     const auto op = operationKey(OperationKind::ChatPin, id);
     const bool pinned = item->data(workspace::Pinned).toBool();
     auto *menu = ui::directoryPinMenu(window(), pinned, [this, op] {
@@ -407,6 +418,8 @@ void ChatPanel::showChatPinMenu(QListWidget *list, const QPoint &point)
         m_pendingPins.insert(op);
         m_backend->setChatPinned(id, !pinned);
     });
+    if (m_newChatButton->isVisible())
+        menu->insertAction(menu->actions().first(), m_newChatAction);
     if (!m_backend->isDemo()) {
         connect(menu->addAction(QStringLiteral("Медиа, файлы и ссылки")), &QAction::triggered,
                 this, [this, id] { showChatAssets(id, window()); });
@@ -432,21 +445,50 @@ void ChatPanel::setShowDismissedChats(bool show)
     }
 }
 
-void ChatPanel::promptGroupChat()
+void ChatPanel::promptNewChat()
 {
-    if (!writable())
+    if (!writable() || m_pendingGroupTitle || m_newChatDialog)
         return;
-    bool accepted = false;
-    const auto name = QInputDialog::getText(window(), QStringLiteral("Новый групповой чат"),
-                                           QStringLiteral("Название"), QLineEdit::Normal, {}, &accepted).trimmed();
-    if (!accepted || name.isEmpty())
-        return;
-    const auto members = QInputDialog::getText(window(), QStringLiteral("Участники нового чата"),
-        QStringLiteral("ID сотрудников через запятую"), QLineEdit::Normal, {}, &accepted);
-    if (accepted && writable()) {
-        static const QRegularExpression separators(QStringLiteral("[,\\s]+"));
-        m_backend->createGroupChat(name, members.split(separators, Qt::SkipEmptyParts));
-    }
+    m_chatTabs->setCurrentIndex(0);
+    emit sectionRequested();
+    auto *dialog = new ui::NewChatDialog(m_backend, this);
+    m_newChatDialog = dialog;
+    connect(dialog, &QDialog::finished, this, [this, dialog](int result) {
+        m_newChatDialog = nullptr;
+        if (result != QDialog::Accepted || !writable())
+            return;
+        const auto people = dialog->people();
+        if (people.isEmpty())
+            return;
+        if (people.size() == 1) {
+            Chat chat;
+            chat.id = people.first().id;
+            chat.title = people.first().name;
+            chat.kind = QStringLiteral("im");
+            chat.avatarUrl = people.first().avatarUrl;
+            openChosenChat(chat);
+            return;
+        }
+        QStringList ids, names;
+        for (const auto &person : people) {
+            ids.append(person.id);
+            names.append(person.name);
+        }
+        const auto title = dialog->groupTitle();
+        m_pendingGroupTitle = title.isEmpty() ? names.join(QStringLiteral(", ")) : title;
+        updateComposers();
+        m_backend->createGroupChat(title, ids);
+    });
+    dialog->open();
+    dialog->showSuggestions();
+}
+
+void ChatPanel::openChosenChat(const Chat &chat)
+{
+    m_unreadOnlyButton->setChecked(false);
+    NotificationTarget target;
+    target.id = chat.id;
+    openLinkedChat(target, chat);
 }
 
 void ChatPanel::promptChatMember(const QString &dialog, bool add)

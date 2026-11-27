@@ -478,8 +478,9 @@ QByteArray CloudFixture::reply(const Request &request) const
             {"id":2,"chatId":92,"url":{"source":"https://example.com/foreign"}},
             {"id":3,"chatId":91,"url":{"source":"javascript:alert(1)"}},
             {"id":4,"chatId":91,"url":{"source":"https://user@example.com/private"}}]}})json";
-    if (chatActionsFixture && request.url.path() == QStringLiteral("/rest/im.v2.Chat.add.json"))
-        return R"({"result":{"chatId":93}})";
+    if (chatActionsFixture && request.action() == QStringLiteral("im.v2.Chat.add"))
+        return refuseChatAction ? QByteArray(R"({"status":"error","result":93,"errors":[{"code":"WRONG_USER"}]})")
+                                : createChatResponse;
     if (!taskShareResult.isEmpty() && request.url.path() == QStringLiteral("/rest/im.message.share.json")) {
         if (request.field(QStringLiteral("DIALOG_ID")) != QLatin1String("chat91")
             || request.field(QStringLiteral("MESSAGE_ID")) != QLatin1String("701")
