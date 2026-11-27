@@ -147,11 +147,23 @@
 
 ## Ж-11. Звонки
 
-Страница: чат → «Видеозвонок» себе с двумя вкладками. Фильтр: `call.Call`, `webrtc`, вкладка WS.
+Тестовый звонок между двумя учётными записями вашего портала в двух браузерах (Chrome). **Не присылать cookie,
+`sessid`, `callToken`, `userToken`, `roomData`, `username`/`credential` из iceServers — заменить на `<TOKEN>`.**
 
-1. Запросы `call.Call.*`, `call.Conference.*`: Payload/Response (заменить токены).
-2. WS к `*.webrtc.bitrix.info`: URL подключения без токена, первые 5 кадров (тип сообщений).
-3. `chrome://webrtc-internals` открыть до звонка — после звонка скачать дамп не нужно, достаточно строки «signaling»/формата SDP: LiveKit или иное.
+1. До звонка: DevTools → Network → включить Preserve log; фильтр `call.` (ловит `ajax.php?action=call.*`), отдельно `slb.` и `im.v2.Chat`.
+2. **Звонок 1:1 из диалога** (видео): A звонит, B отвечает, A включает демонстрацию экрана, B выключает микрофон, A кладёт трубку.
+   По каждому запросу `call.*` — имя действия, поля формы (Payload) и структура ответа. Для `slb…/v2/join` — тело
+   (особенно `isOneToOne`, `roomType`, `callType`) и поля ответа.
+3. **WS медиасервера:** Network → фильтр **WS** → соединение к `mediaServerUrl` (путь `/rtc…`) → вкладка **Messages**:
+   полный JSON `joinResponse` (структура, значения заменить), по одному примеру сообщений с другими ключами
+   (участники, говорящие, mute, trackPublished, leave, refreshToken) и все ключи, которые шлёт браузер. Хост из `mediaServerUrl`.
+4. **Pull** на стороне B в момент входящего звонка: в Console выполнить `BX.PULL.capturePullEvent()` (или
+   `BX.PULL.enableDebug?.()`), скопировать события с `module_id: "call"` — команду и ключи `params`.
+5. **Шифрование и кодеки:** во время звонка `chrome://webrtc-internals` → PeerConnection: есть ли
+   `encodedInsertableStreams: true`; в статистике `outbound-rtp`/`inbound-rtp` — `codecId` → mimeType (аудио/видео),
+   `scalabilityMode`, число simulcast `rid`. В Sources поиск по всем скриптам (Ctrl+Shift+F): `e2ee`, `encryptionKey`,
+   `insertable`, `livekit`.
+6. Повторить шаг 2 для **видеоконференции** `/video/<alias>`, включая гостя из окна инкогнито.
 
 ---
 
@@ -170,4 +182,4 @@
 
 ## Что приходит в итоге
 
-По каждой проверке: ответы на вопросы, обезличенные Payload и Response, пометка «не нашёл». Ответы Ж-N сохраняются в `tests/data/<домен>/*.json` (по архитектуре, раздел про тесты), так что структуру JSON не менять.
+По каждой проверке: ответы на вопросы, обезличенные Payload и Response, пометка «не нашёл». Присланные ответы в репозиторий не сохраняются (решение владельца): по ним пишутся заглушки для тестов. Структуру JSON не менять — заглушки повторяют её.
