@@ -143,6 +143,14 @@ void TaskDescriptionEditor::setViewOnly()
     m_input->setReadOnly(true);
 }
 
+void TaskDescriptionEditor::setCaption(const QString &accessibleName, const QString &placeholder)
+{
+    m_input->setAccessibleName(accessibleName);
+    m_input->setPlaceholderText(placeholder);
+}
+
+QWidget *TaskDescriptionEditor::inputWidget() const { return m_input; }
+
 QString TaskDescriptionEditor::bbCode() const
 {
     return m_input->document()->isModified() ? m_input->bbCode() : m_original;

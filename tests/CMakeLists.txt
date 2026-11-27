@@ -25,6 +25,7 @@ bx_add_test(tst_month_grid_layout)
 bx_add_test(tst_calendar_view_model)
 bx_add_test(tst_ui_record_list)
 bx_add_test(tst_ui_record_card)
+bx_add_test(tst_ui_field_editors)
 add_library(pilot_fixture STATIC pilot_fixture.cpp pilot_fixture.h)
 target_link_libraries(pilot_fixture PUBLIC bxsections Qt6::Test)
 

@@ -89,6 +89,10 @@ add_library(bxcore STATIC
     src/core/universal/record.h
     src/core/universal/record_patch.cpp
     src/core/universal/record_patch.h
+    src/core/universal/entity_search_hit.h
+    src/core/universal/entity_search.h
+    src/core/universal/unavailable_entity_search.h
+    src/core/universal/unavailable_entity_search.cpp
     src/core/universal/record_query.h
     src/core/universal/record_rights.h
     src/core/universal/record_source.cpp
@@ -326,6 +330,44 @@ add_library(bxwidgets STATIC
     src/ui/universal/card_value_view.cpp
     src/ui/universal/record_card.h
     src/ui/universal/record_card.cpp
+    src/ui/universal/record_card_editing.cpp
+    src/ui/universal/field_editor_context.h
+    src/ui/universal/field_editor.h
+    src/ui/universal/field_editor.cpp
+    src/ui/universal/field_editor_factory.h
+    src/ui/universal/field_editor_factory.cpp
+    src/ui/universal/read_only_field_editor.h
+    src/ui/universal/read_only_field_editor.cpp
+    src/ui/universal/text_line_field_editor.h
+    src/ui/universal/text_line_field_editor.cpp
+    src/ui/universal/rich_text_field_editor.h
+    src/ui/universal/rich_text_field_editor.cpp
+    src/ui/universal/number_field_editor.h
+    src/ui/universal/number_field_editor.cpp
+    src/ui/universal/money_field_editor.h
+    src/ui/universal/money_field_editor.cpp
+    src/ui/universal/date_field_editor.h
+    src/ui/universal/date_field_editor.cpp
+    src/ui/universal/boolean_field_editor.h
+    src/ui/universal/boolean_field_editor.cpp
+    src/ui/universal/choice_field_editor.h
+    src/ui/universal/choice_field_editor.cpp
+    src/ui/universal/people_field_editor.h
+    src/ui/universal/people_field_editor.cpp
+    src/ui/universal/link_field_editor.h
+    src/ui/universal/link_field_editor.cpp
+    src/ui/universal/multifield_field_editor.h
+    src/ui/universal/multifield_field_editor.cpp
+    src/ui/universal/file_field_editor.h
+    src/ui/universal/file_field_editor.cpp
+    src/ui/universal/composite_field_editor.h
+    src/ui/universal/composite_field_editor.cpp
+    src/ui/universal/multiple_field_editor.h
+    src/ui/universal/multiple_field_editor.cpp
+    src/ui/universal/field_error_text.h
+    src/ui/universal/field_error_text.cpp
+    src/ui/nullable_date_time_input.h
+    src/ui/nullable_date_time_input.cpp
     src/ui/stage_manager_dialog.cpp
     src/ui/task_card_actions.cpp
     src/ui/task_card_dialog.cpp

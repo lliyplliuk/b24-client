@@ -5,11 +5,16 @@
 #include "ui/task_description_editor.h"
 #include "ui/universal/card_extension.h"
 #include "ui/universal/card_extension_registry.h"
+#include "ui/universal/choice_field_editor.h"
+#include "ui/universal/number_field_editor.h"
 #include "ui/universal/record_card.h"
+#include "ui/universal/text_line_field_editor.h"
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QLabel>
+#include <QLineEdit>
 #include <QLayout>
 #include <QPushButton>
 #include <QSignalSpy>
@@ -44,7 +49,11 @@ public:
         records.append({beginRequest(), id});
         return records.last().first;
     }
-    quint64 save(const QString &, const RecordPatch &) override { return beginRequest(); }
+    quint64 save(const QString &id, const RecordPatch &patch) override
+    {
+        saves.append({beginRequest(), id, patch});
+        return saves.last().request;
+    }
     quint64 remove(const QString &) override { return beginRequest(); }
     void cancel(quint64 request) override
     {
@@ -83,7 +92,31 @@ public:
         emit failed({request, id, kind, QString()});
     }
     void changed(const QString &id) { emit recordChanged(id); }
+    void answerSave(int index, const Record &record)
+    {
+        const Save &save = saves.at(index);
+        if (settle(save.request))
+            emit recordSaved(save.request, save.id, record);
+    }
+    void rejectSave(int index, const QVector<FieldError> &errors)
+    {
+        const Save &save = saves.at(index);
+        if (settle(save.request))
+            emit saveRejected(save.request, save.id, errors);
+    }
+    void failSave(int index, RecordSourceErrorKind kind)
+    {
+        const Save &save = saves.at(index);
+        if (settle(save.request))
+            emit failed({save.request, save.id, kind, QString()});
+    }
 
+    struct Save {
+        quint64 request = 0;
+        QString id;
+        RecordPatch patch;
+    };
+    QVector<Save> saves;
     QVector<quint64> schemaRequests;
     QVector<QPair<quint64, QString>> records;
     QVector<quint64> cancelled;
@@ -142,6 +175,64 @@ private:
     QString m_anchor;
     ExtensionLog *m_log;
 };
+
+void typeInto(QLineEdit *edit, const QString &text)
+{
+    edit->selectAll();
+    if (text.isEmpty())
+        QTest::keyClick(edit, Qt::Key_Backspace);
+    else
+        QTest::keyClicks(edit, text);
+}
+
+QLineEdit *lineOf(RecordCard &card, const QString &code)
+{
+    if (auto *text = dynamic_cast<TextLineFieldEditor *>(card.fieldEditor(code)))
+        return text->lineEdit();
+    if (auto *number = dynamic_cast<NumberFieldEditor *>(card.fieldEditor(code)))
+        return number->lineEdit();
+    return nullptr;
+}
+
+QComboBox *comboOf(RecordCard &card, const QString &code)
+{
+    auto *choice = dynamic_cast<ChoiceFieldEditor *>(card.fieldEditor(code));
+    return choice ? choice->comboBox() : nullptr;
+}
+
+// A small entity for the form checks: a required title of at most 20 characters, a stage, a close
+// reason required from the stage «Успешна», a count of at least 0.
+EntitySchema formSchema()
+{
+    StaticSchema builder({QStringLiteral("demo"), QStringLiteral("lead"), QString()});
+    {
+        FieldDescriptor &title = builder.add(QStringLiteral("title"), QStringLiteral("Название"), FieldType::String);
+        title.required = FieldRequirement::Always;
+        title.format.maxLength = 20;
+    }
+    builder.add(QStringLiteral("stage"), QStringLiteral("Стадия"), FieldType::Status).options = {
+        {QStringLiteral("NEW"), QStringLiteral("Новая")},
+        {QStringLiteral("WON"), QStringLiteral("Успешна")},
+    };
+    builder.add(QStringLiteral("closeReason"), QStringLiteral("Причина закрытия"), FieldType::String);
+    builder.add(QStringLiteral("count"), QStringLiteral("Количество"), FieldType::Integer).format.minimum = 0;
+    builder.add(QStringLiteral("code"), QStringLiteral("Код"), FieldType::String).immutable = true;
+    builder.addRequirementRule({QStringLiteral("closeReason"), QStringLiteral("stage"), {QStringLiteral("WON")}});
+    builder.setTitleField(QStringLiteral("title"));
+    return builder.schema();
+}
+
+Record formRecord(const EntitySchema &schema)
+{
+    Record record;
+    record.id = QStringLiteral("1");
+    record.rights.update = true;
+    record.set(*schema.field(QStringLiteral("title")), FieldValue::text(QStringLiteral("Звонок"), FieldType::String));
+    record.set(*schema.field(QStringLiteral("stage")), FieldValue::reference(FieldType::Status, QStringLiteral("NEW")));
+    record.set(*schema.field(QStringLiteral("count")), FieldValue::integer(2));
+    record.set(*schema.field(QStringLiteral("code")), FieldValue::text(QStringLiteral("L-1"), FieldType::String));
+    return record;
+}
 
 QStringList texts(const QWidget *view)
 {
@@ -580,6 +671,389 @@ private slots:
         const QStringList parts = texts(value("size"));
         QVERIFY(parts.contains(QStringLiteral("Ширина: 120")));
         QVERIFY(parts.contains(QStringLiteral("Единица: см")));
+    }
+
+    void editSendsOnlyChangedFieldsWithExpect()
+    {
+        const EntitySchema schema = demoRecordSchema();
+        ScriptedSource source(schema);
+        RecordCard card(&source);
+        QSignalSpy editing(&card, &RecordCard::editingChanged);
+        card.open(QStringLiteral("1"));
+        source.answerSchema();
+        const Record record = demoRecord(demoRecords(schema), QStringLiteral("1"));
+        source.answerRecord(0, record);
+        QCOMPARE(card.state(), State::Ready);
+
+        card.editButton()->click();
+        QVERIFY(card.isEditing());
+        QCOMPARE(editing.count(), 1);
+        QVERIFY(card.editButton()->isHidden());
+        QVERIFY(!card.saveButton()->isHidden());
+        QVERIFY(!card.cancelButton()->isHidden());
+        // The title gets its editor in the form; Opaque stays a view.
+        QVERIFY(card.fieldEditor(QStringLiteral("title")));
+        QVERIFY(!card.fieldEditor(QStringLiteral("legacy")));
+        QVERIFY(card.fieldRow(QStringLiteral("legacy"))->property("readOnly").toBool());
+        QVERIFY(card.fieldRow(QStringLiteral("count"))->property("editing").toBool());
+
+        typeInto(lineOf(card, QStringLiteral("count")), QStringLiteral("13"));
+        QVERIFY(card.hasUnsavedChanges());
+        card.saveButton()->click();
+        QCOMPARE(source.saves.size(), 1);
+        const ScriptedSource::Save &sent = source.saves.first();
+        QCOMPARE(sent.id, QStringLiteral("1"));
+        QCOMPARE(sent.patch.changed().keys(), QStringList{QStringLiteral("count")});
+        QCOMPARE(sent.patch.value(QStringLiteral("count")), FieldValue::integer(13));
+        QVERIFY(sent.patch.expected(QStringLiteral("count")).has_value());
+        QCOMPARE(*sent.patch.expected(QStringLiteral("count")), FieldValue::integer(12500));
+        QVERIFY(card.isSaving());
+        QVERIFY(!card.saveButton()->isEnabled());
+        QCOMPARE(card.formMessageLabel()->text(), QStringLiteral("Сохранение…"));
+        // A second click while saving sends nothing.
+        card.save();
+        QCOMPARE(source.saves.size(), 1);
+
+        Record saved = record;
+        saved.set(*schema.field(QStringLiteral("count")), FieldValue::integer(13));
+        source.answerSave(0, saved);
+        QVERIFY(!card.isEditing());
+        QVERIFY(!card.isSaving());
+        QCOMPARE(card.record().value(QStringLiteral("count")), FieldValue::integer(13));
+        QVERIFY(!card.fieldEditor(QStringLiteral("count")));
+        QVERIFY(card.saveButton()->isHidden());
+        QVERIFY(card.formMessageLabel()->isHidden());
+    }
+
+    void saveWithoutChangesOnlyLeavesEditing()
+    {
+        const EntitySchema schema = demoRecordSchema();
+        ScriptedSource source(schema);
+        RecordCard card(&source);
+        card.open(QStringLiteral("1"));
+        source.answerSchema();
+        source.answerRecord(0, demoRecord(demoRecords(schema), QStringLiteral("1")));
+        card.beginEdit();
+        QVERIFY(card.isEditing());
+        QVERIFY(!card.hasUnsavedChanges());
+        card.save();
+        QVERIFY(source.saves.isEmpty());
+        QVERIFY(!card.isEditing());
+    }
+
+    void cancelReturnsValues()
+    {
+        const EntitySchema schema = demoRecordSchema();
+        MemoryRecordSource source(schema, 0);
+        source.seed(demoRecords(schema));
+        RecordCard card(&source);
+        card.open(QStringLiteral("1"));
+        QTRY_COMPARE(card.state(), State::Ready);
+        card.beginEdit();
+        typeInto(lineOf(card, QStringLiteral("count")), QStringLiteral("7"));
+        card.cancelButton()->click();
+        QVERIFY(!card.isEditing());
+        QVERIFY(!card.fieldEditor(QStringLiteral("count")));
+        QCOMPARE(card.record().value(QStringLiteral("count")), FieldValue::integer(12500));
+        QCOMPARE(source.record(QStringLiteral("1"))->value(QStringLiteral("count")), FieldValue::integer(12500));
+        card.beginEdit();
+        QCOMPARE(card.fieldEditor(QStringLiteral("count"))->value(), FieldValue::integer(12500));
+        QCOMPARE(lineOf(card, QStringLiteral("count"))->text(), QStringLiteral("12500"));
+    }
+
+    void errorsStayAtTheirFields()
+    {
+        const EntitySchema schema = formSchema();
+        MemoryRecordSource source(schema, 0);
+        source.seed({formRecord(schema)});
+        RecordCard card(&source);
+        card.open(QStringLiteral("1"));
+        QTRY_COMPARE(card.state(), State::Ready);
+        card.beginEdit();
+        QVERIFY(card.fieldRow(QStringLiteral("title"))->property("required").toBool());
+        QVERIFY(card.fieldRow(QStringLiteral("title"))->findChild<QLabel *>(QStringLiteral("cardFieldTitle"))->text().endsWith(QStringLiteral(" *")));
+
+        typeInto(lineOf(card, QStringLiteral("title")), QString());
+        typeInto(lineOf(card, QStringLiteral("count")), QStringLiteral("12a"));
+        card.save();
+        QVERIFY(!card.isSaving());
+        QVERIFY(card.isEditing());
+        QVERIFY(card.fieldErrors().contains(FieldError{QStringLiteral("title"), FieldErrorKind::Required, QString()}));
+        QVERIFY(card.fieldErrors().contains(FieldError{QStringLiteral("count"), FieldErrorKind::Format, QStringLiteral("Введите целое число")}));
+        QCOMPARE(card.fieldErrorLabel(QStringLiteral("title"))->text(), QStringLiteral("Заполните поле"));
+        QVERIFY(!card.fieldErrorLabel(QStringLiteral("title"))->isHidden());
+        QCOMPARE(card.fieldErrorLabel(QStringLiteral("count"))->text(), QStringLiteral("Введите целое число"));
+        QVERIFY(card.fieldRow(QStringLiteral("title"))->property("invalid").toBool());
+        QCOMPARE(card.fieldEditor(QStringLiteral("title"))->errorText(), QStringLiteral("Заполните поле"));
+        QCOMPARE(lineOf(card, QStringLiteral("title"))->accessibleDescription(), QStringLiteral("Ошибка: Заполните поле"));
+        QVERIFY(card.fieldErrorLabel(QStringLiteral("closeReason"))->isHidden());
+
+        // Format from the schema: too long, below the minimum.
+        typeInto(lineOf(card, QStringLiteral("title")), QStringLiteral("Очень длинное название лида"));
+        QVERIFY(card.fieldErrorLabel(QStringLiteral("title"))->isHidden());
+        typeInto(lineOf(card, QStringLiteral("count")), QStringLiteral("-1"));
+        card.save();
+        QVERIFY(card.fieldErrors().contains(FieldError{QStringLiteral("title"), FieldErrorKind::Format, QString()}));
+        QVERIFY(card.fieldErrors().contains(FieldError{QStringLiteral("count"), FieldErrorKind::Format, QString()}));
+        QCOMPARE(card.fieldErrorLabel(QStringLiteral("title"))->text(), QStringLiteral("Неверный формат значения"));
+        QCOMPARE(source.record(QStringLiteral("1"))->value(QStringLiteral("count")), FieldValue::integer(2));
+
+        // The source refuses a value: its text lands under the field, a record error above the form.
+        typeInto(lineOf(card, QStringLiteral("title")), QStringLiteral("Звонок клиенту"));
+        typeInto(lineOf(card, QStringLiteral("count")), QStringLiteral("3"));
+        source.rejectNextSave({{QStringLiteral("count"), FieldErrorKind::Rejected, QStringLiteral("Слишком много")},
+                               {QString(), FieldErrorKind::Rejected, QStringLiteral("Лид закрыт")}});
+        card.save();
+        QVERIFY(card.isSaving());
+        QTRY_VERIFY(!card.isSaving());
+        QVERIFY(card.isEditing());
+        QCOMPARE(card.fieldErrorLabel(QStringLiteral("count"))->text(), QStringLiteral("Слишком много"));
+        QCOMPARE(card.formMessageLabel()->text(), QStringLiteral("Лид закрыт"));
+        QVERIFY(!card.formMessageLabel()->isHidden());
+        QCOMPARE(source.record(QStringLiteral("1"))->value(QStringLiteral("count")), FieldValue::integer(2));
+
+        // Now it goes through.
+        card.save();
+        QTRY_VERIFY(!card.isEditing());
+        QCOMPARE(source.record(QStringLiteral("1"))->value(QStringLiteral("title")),
+                 FieldValue::text(QStringLiteral("Звонок клиенту"), FieldType::String));
+        QCOMPARE(source.record(QStringLiteral("1"))->value(QStringLiteral("count")), FieldValue::integer(3));
+    }
+
+    void stageRuleRequiresField()
+    {
+        const EntitySchema schema = formSchema();
+        MemoryRecordSource source(schema, 0);
+        source.seed({formRecord(schema)});
+        RecordCard card(&source);
+        card.open(QStringLiteral("1"));
+        QTRY_COMPARE(card.state(), State::Ready);
+        card.beginEdit();
+        QVERIFY(!card.fieldRow(QStringLiteral("closeReason"))->property("required").toBool());
+
+        QComboBox *stage = comboOf(card, QStringLiteral("stage"));
+        QVERIFY(stage);
+        stage->setCurrentIndex(stage->findData(QStringLiteral("WON")));
+        card.save();
+        QVERIFY(!card.isSaving());
+        QCOMPARE(card.fieldErrors().size(), 1);
+        QVERIFY(card.fieldErrors().first() == (FieldError{QStringLiteral("closeReason"), FieldErrorKind::Required, QString()}));
+        QCOMPARE(card.fieldErrorLabel(QStringLiteral("closeReason"))->text(), QStringLiteral("Заполните поле"));
+
+        typeInto(lineOf(card, QStringLiteral("closeReason")), QStringLiteral("Договор подписан"));
+        QVERIFY(card.fieldErrors().isEmpty());
+        card.save();
+        QTRY_VERIFY(!card.isEditing());
+        QCOMPARE(source.record(QStringLiteral("1"))->value(QStringLiteral("stage")).toId(), QStringLiteral("WON"));
+        QCOMPARE(source.record(QStringLiteral("1"))->value(QStringLiteral("closeReason")),
+                 FieldValue::text(QStringLiteral("Договор подписан"), FieldType::String));
+        // Back in the form the reason is now marked required: the stage asks for it.
+        card.beginEdit();
+        QVERIFY(card.fieldRow(QStringLiteral("closeReason"))->property("required").toBool());
+    }
+
+    void conflictAsksToRefresh()
+    {
+        const EntitySchema schema = demoRecordSchema();
+        MemoryRecordSource source(schema, 0);
+        source.seed(demoRecords(schema));
+        RecordCard card(&source);
+        card.open(QStringLiteral("1"));
+        QTRY_COMPARE(card.state(), State::Ready);
+        card.beginEdit();
+        typeInto(lineOf(card, QStringLiteral("count")), QStringLiteral("13"));
+        typeInto(lineOf(card, QStringLiteral("rating")), QStringLiteral("5"));
+
+        // Someone changed the count on the portal; no pull reached the card.
+        Record portal = *source.record(QStringLiteral("1"));
+        portal.set(*schema.field(QStringLiteral("count")), FieldValue::integer(99));
+        source.seed({portal});
+
+        card.save();
+        QTRY_VERIFY(!card.isSaving());
+        QVERIFY(card.isEditing());
+        QCOMPARE(card.formMessageLabel()->text(), QStringLiteral("Запись изменилась — обновите"));
+        QVERIFY(!card.refreshButton()->isHidden());
+        QCOMPARE(card.fieldErrorLabel(QStringLiteral("count"))->text(), QStringLiteral("Поле изменилось на портале"));
+        QCOMPARE(source.record(QStringLiteral("1"))->value(QStringLiteral("rating")), FieldValue::number(4.5));
+
+        card.refreshButton()->click();
+        QTRY_COMPARE(card.fieldEditor(QStringLiteral("count"))->value(), FieldValue::integer(99));
+        QVERIFY(card.isEditing());
+        // The count that changed on the portal is the portal's now; the rating typed stays.
+        QCOMPARE(card.fieldEditor(QStringLiteral("rating"))->value(), FieldValue::number(5));
+        QVERIFY(card.refreshButton()->isHidden());
+        QVERIFY(card.fieldErrorLabel(QStringLiteral("count"))->isHidden());
+
+        card.save();
+        QTRY_VERIFY(!card.isEditing());
+        QCOMPARE(source.record(QStringLiteral("1"))->value(QStringLiteral("rating")), FieldValue::number(5));
+        QCOMPARE(source.record(QStringLiteral("1"))->value(QStringLiteral("count")), FieldValue::integer(99));
+    }
+
+    void refreshWhileEditingKeepsTyping()
+    {
+        const EntitySchema schema = demoRecordSchema();
+        MemoryRecordSource source(schema, 0);
+        source.seed(demoRecords(schema));
+        RecordCard card(&source);
+        card.open(QStringLiteral("1"));
+        QTRY_COMPARE(card.state(), State::Ready);
+        card.beginEdit();
+        typeInto(lineOf(card, QStringLiteral("count")), QStringLiteral("13"));
+
+        Record portal = *source.record(QStringLiteral("1"));
+        portal.set(*schema.field(QStringLiteral("title")), FieldValue::text(QStringLiteral("Поставка самокатов"), FieldType::String));
+        source.put(portal);
+        QTRY_COMPARE(card.fieldEditor(QStringLiteral("title"))->value(),
+                     FieldValue::text(QStringLiteral("Поставка самокатов"), FieldType::String));
+        QVERIFY(card.isEditing());
+        QCOMPARE(card.fieldEditor(QStringLiteral("count"))->value(), FieldValue::integer(13));
+        QCOMPARE(lineOf(card, QStringLiteral("count"))->text(), QStringLiteral("13"));
+
+        card.save();
+        QTRY_VERIFY(!card.isEditing());
+        QCOMPARE(source.record(QStringLiteral("1"))->value(QStringLiteral("count")), FieldValue::integer(13));
+        QCOMPARE(source.record(QStringLiteral("1"))->value(QStringLiteral("title")),
+                 FieldValue::text(QStringLiteral("Поставка самокатов"), FieldType::String));
+    }
+
+    void saveFailureKeepsTheForm()
+    {
+        const EntitySchema schema = demoRecordSchema();
+        ScriptedSource source(schema);
+        RecordCard card(&source);
+        card.open(QStringLiteral("1"));
+        source.answerSchema();
+        source.answerRecord(0, demoRecord(demoRecords(schema), QStringLiteral("1")));
+        card.beginEdit();
+        typeInto(lineOf(card, QStringLiteral("count")), QStringLiteral("13"));
+        card.save();
+        source.failSave(0, RecordSourceErrorKind::Transport);
+        QVERIFY(card.isEditing());
+        QVERIFY(!card.isSaving());
+        QCOMPARE(card.formMessageLabel()->text(), QStringLiteral("Не удалось сохранить: нет связи с порталом"));
+        QVERIFY(card.saveButton()->isEnabled());
+        // «Сохранить» is the retry: the same change goes again.
+        card.save();
+        QCOMPARE(source.saves.size(), 2);
+        QCOMPARE(source.saves.at(1).patch.value(QStringLiteral("count")), FieldValue::integer(13));
+    }
+
+    void createsRecordThroughTheSameForm()
+    {
+        const EntitySchema schema = formSchema();
+        MemoryRecordSource source(schema, 0);
+        source.seed({formRecord(schema)});
+        RecordCard card(&source);
+        QSignalSpy created(&card, &RecordCard::recordCreated);
+        Record defaults;
+        defaults.set(*schema.field(QStringLiteral("stage")), FieldValue::reference(FieldType::Status, QStringLiteral("NEW")));
+        card.beginCreate(defaults);
+        QCOMPARE(card.state(), State::Loading);
+        QTRY_VERIFY(card.isCreating());
+        QVERIFY(card.isEditing());
+        QCOMPARE(card.state(), State::Ready);
+        QCOMPARE(card.titleLabel()->text(), QStringLiteral("Новая запись"));
+        QVERIFY(card.recordId().isEmpty());
+        // Every writable field is in the form, the immutable one too; defaults are filled.
+        QVERIFY(card.fieldEditor(QStringLiteral("title")));
+        QVERIFY(card.fieldEditor(QStringLiteral("code")));
+        QCOMPARE(comboOf(card, QStringLiteral("stage"))->currentData().toString(), QStringLiteral("NEW"));
+
+        // Required on creation even when untouched.
+        card.save();
+        QVERIFY(card.fieldErrors().contains(FieldError{QStringLiteral("title"), FieldErrorKind::Required, QString()}));
+
+        typeInto(lineOf(card, QStringLiteral("title")), QStringLiteral("Новый лид"));
+        typeInto(lineOf(card, QStringLiteral("code")), QStringLiteral("L-2"));
+        card.save();
+        QTRY_COMPARE(created.count(), 1);
+        QCOMPARE(created.first().first().toString(), QStringLiteral("2"));
+        QVERIFY(!card.isEditing());
+        QVERIFY(!card.isCreating());
+        QCOMPARE(card.recordId(), QStringLiteral("2"));
+        QCOMPARE(card.titleLabel()->text(), QStringLiteral("Новый лид"));
+        const Record *stored = source.record(QStringLiteral("2"));
+        QVERIFY(stored);
+        QCOMPARE(stored->value(QStringLiteral("stage")).toId(), QStringLiteral("NEW"));
+        QCOMPARE(stored->value(QStringLiteral("code")), FieldValue::text(QStringLiteral("L-2"), FieldType::String));
+    }
+
+    void cancelledCreationReturnsToTheRecord()
+    {
+        const EntitySchema schema = formSchema();
+        MemoryRecordSource source(schema, 0);
+        source.seed({formRecord(schema)});
+        RecordCard card(&source);
+        card.open(QStringLiteral("1"));
+        QTRY_COMPARE(card.state(), State::Ready);
+        card.beginCreate();
+        QVERIFY(card.isCreating());
+        card.cancelEdit();
+        QVERIFY(!card.isEditing());
+        QTRY_COMPARE(card.state(), State::Ready);
+        QCOMPARE(card.recordId(), QStringLiteral("1"));
+        QCOMPARE(card.titleLabel()->text(), QStringLiteral("Звонок"));
+        QVERIFY(!source.record(QStringLiteral("2")));
+
+        // With nothing shown before, cancelling leaves the card idle.
+        RecordCard empty(&source);
+        empty.beginCreate();
+        QTRY_VERIFY(empty.isCreating());
+        empty.cancelEdit();
+        QCOMPARE(empty.state(), State::Idle);
+        QVERIFY(!empty.hasRecord());
+    }
+
+    void rightsDecideWhatIsEdited()
+    {
+        EntitySchema schema = demoRecordSchema();
+        for (FieldDescriptor &field : schema.fields)
+            if (field.code == QStringLiteral("due"))
+                field.immutable = true;
+        MemoryRecordSource source(schema, 0);
+        Record record = demoRecord(demoRecords(schema), QStringLiteral("1"));
+        record.rights.hiddenFields = {QStringLiteral("amount")};
+        record.rights.lockedFields = {QStringLiteral("count")};
+        source.seed({record});
+        RecordCard card(&source);
+        card.open(QStringLiteral("1"));
+        QTRY_COMPARE(card.state(), State::Ready);
+        card.beginEdit();
+        QVERIFY(card.isEditing());
+        // Locked: shown, not edited. Hidden: not even shown. Immutable: set only on creation.
+        QVERIFY(!card.fieldEditor(QStringLiteral("count")));
+        QVERIFY(card.fieldRow(QStringLiteral("count"))->property("readOnly").toBool());
+        QVERIFY(!card.fieldEditor(QStringLiteral("amount")));
+        QVERIFY(!card.fieldRow(QStringLiteral("amount")));
+        QVERIFY(!card.fieldEditor(QStringLiteral("due")));
+        QVERIFY(card.fieldRow(QStringLiteral("due"))->property("readOnly").toBool());
+        QVERIFY(card.fieldEditor(QStringLiteral("rating")));
+        QVERIFY(!card.fieldEditor(QStringLiteral("legacy")));
+        // The booking has no editor yet: viewed in the form and marked so.
+        QVERIFY(card.fieldEditor(QStringLiteral("booking")));
+        QVERIFY(card.fieldEditor(QStringLiteral("booking"))->isReadOnly());
+        QVERIFY(card.fieldRow(QStringLiteral("booking"))->property("readOnly").toBool());
+
+        // Rights withdrawn while editing: the form closes, nothing is sent.
+        Record viewOnly = record;
+        viewOnly.rights.update = false;
+        source.put(viewOnly);
+        QTRY_VERIFY(!card.isEditing());
+        QVERIFY(card.editButton()->isHidden());
+        card.beginEdit();
+        QVERIFY(!card.isEditing());
+
+        // No update right at all: «Изменить» is not offered and editing does not start.
+        Record readOnly = record;
+        readOnly.id = QStringLiteral("2");
+        readOnly.rights.update = false;
+        source.seed({readOnly});
+        card.open(QStringLiteral("2"));
+        QTRY_COMPARE(card.state(), State::Ready);
+        card.beginEdit();
+        QVERIFY(!card.isEditing());
     }
 };
 

@@ -37,6 +37,19 @@ QString failureText(const RecordSourceError &error)
     return error.detail.isEmpty() ? QStringLiteral("Не удалось загрузить запись") : error.detail;
 }
 
+QString saveFailureText(const RecordSourceError &error)
+{
+    switch (error.kind) {
+    case RecordSourceErrorKind::Transport: return QStringLiteral("Не удалось сохранить: нет связи с порталом");
+    case RecordSourceErrorKind::Forbidden: return QStringLiteral("Нет прав на изменение записи");
+    case RecordSourceErrorKind::NotFound: return QStringLiteral("Запись не найдена или удалена");
+    case RecordSourceErrorKind::InvalidCursor:
+    case RecordSourceErrorKind::InvalidQuery:
+    case RecordSourceErrorKind::Portal: break;
+    }
+    return error.detail.isEmpty() ? QStringLiteral("Не удалось сохранить запись") : error.detail;
+}
+
 bool gone(const RecordSourceError &error)
 {
     return error.kind == RecordSourceErrorKind::NotFound || error.kind == RecordSourceErrorKind::Forbidden;
@@ -81,13 +94,41 @@ RecordCard::RecordCard(RecordSource *source, QWidget *parent)
     m_showEmptyBox->setAccessibleName(QStringLiteral("Показать пустые поля"));
     top->addWidget(m_showEmptyBox, 0, Qt::AlignTop);
     m_edit->setAccessibleName(QStringLiteral("Изменить запись"));
+    m_edit->setAutoDefault(false);
     top->addWidget(m_edit, 0, Qt::AlignTop);
+    m_cancel = new QPushButton(QStringLiteral("Отмена"), this);
+    m_cancel->setAccessibleName(QStringLiteral("Отменить изменения записи"));
+    m_cancel->setAutoDefault(false);
+    m_cancel->hide();
+    top->addWidget(m_cancel, 0, Qt::AlignTop);
+    m_save = new QPushButton(QStringLiteral("Сохранить"), this);
+    m_save->setObjectName(QStringLiteral("primary"));
+    m_save->setAccessibleName(QStringLiteral("Сохранить запись"));
+    m_save->setToolTip(QStringLiteral("Сохранить (Ctrl+S)"));
+    m_save->setAutoDefault(false);
+    m_save->hide();
+    top->addWidget(m_save, 0, Qt::AlignTop);
     headerLayout->addLayout(top);
     m_keys->setObjectName(QStringLiteral("recordCardKeys"));
     m_keys->setTextFormat(Qt::PlainText);
     m_keys->setWordWrap(true);
     m_keys->setStyleSheet(theme::expand(QStringLiteral("color: @muted@;")));
     headerLayout->addWidget(m_keys);
+    auto *message = new QHBoxLayout;
+    message->setContentsMargins(0, 0, 0, 0);
+    m_formMessage = new QLabel(this);
+    m_formMessage->setObjectName(QStringLiteral("recordCardFormMessage"));
+    m_formMessage->setTextFormat(Qt::PlainText);
+    m_formMessage->setWordWrap(true);
+    m_formMessage->setStyleSheet(theme::expand(QStringLiteral("color: @danger@;")));
+    m_formMessage->hide();
+    message->addWidget(m_formMessage, 1);
+    m_refresh = new QPushButton(QStringLiteral("Обновить"), this);
+    m_refresh->setAccessibleName(QStringLiteral("Обновить запись с портала"));
+    m_refresh->setAutoDefault(false);
+    m_refresh->hide();
+    message->addWidget(m_refresh, 0, Qt::AlignTop);
+    headerLayout->addLayout(message);
     layout->addWidget(m_header);
 
     auto *status = new QHBoxLayout;
@@ -116,11 +157,34 @@ RecordCard::RecordCard(RecordSource *source, QWidget *parent)
     refresh->setShortcutContext(Qt::WidgetWithChildrenShortcut);
     connect(refresh, &QAction::triggered, this, &RecordCard::reload);
     addAction(refresh);
+    m_saveAction = new QAction(this);
+    m_saveAction->setShortcut(QKeySequence::Save);
+    m_saveAction->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    m_saveAction->setEnabled(false);
+    connect(m_saveAction, &QAction::triggered, this, &RecordCard::save);
+    addAction(m_saveAction);
+    m_cancelAction = new QAction(this);
+    m_cancelAction->setShortcut(QKeySequence(Qt::Key_Escape));
+    m_cancelAction->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    m_cancelAction->setEnabled(false);
+    connect(m_cancelAction, &QAction::triggered, this, [this] {
+        // Esc never throws away what the user typed: with changes it only moves to «Отмена».
+        if (hasUnsavedChanges())
+            m_cancel->setFocus();
+        else
+            cancelEdit();
+    });
+    addAction(m_cancelAction);
 
     connect(m_edit, &QPushButton::clicked, this, [this] {
-        if (m_hasRecord)
-            emit editRequested(m_id);
+        if (!m_hasRecord)
+            return;
+        emit editRequested(m_id);
+        beginEdit();
     });
+    connect(m_save, &QPushButton::clicked, this, &RecordCard::save);
+    connect(m_cancel, &QPushButton::clicked, this, &RecordCard::cancelEdit);
+    connect(m_refresh, &QPushButton::clicked, this, &RecordCard::refreshEdit);
     connect(m_showEmptyBox, &QCheckBox::toggled, this, &RecordCard::setShowEmpty);
     connect(m_retry, &QPushButton::clicked, this, &RecordCard::retry);
 
@@ -128,6 +192,7 @@ RecordCard::RecordCard(RecordSource *source, QWidget *parent)
         connect(source, &RecordSource::schemaLoaded, this, &RecordCard::schemaLoaded);
         connect(source, &RecordSource::recordLoaded, this, &RecordCard::recordLoaded);
         connect(source, &RecordSource::recordSaved, this, &RecordCard::recordSaved);
+        connect(source, &RecordSource::saveRejected, this, &RecordCard::saveRejected);
         connect(source, &RecordSource::recordRemoved, this, &RecordCard::recordRemoved);
         connect(source, &RecordSource::recordChanged, this, &RecordCard::recordChanged);
         connect(source, &RecordSource::failed, this, &RecordCard::requestFailed);
@@ -206,6 +271,9 @@ void RecordCard::setShowEmpty(bool show)
 
 void RecordCard::open(const QString &id)
 {
+    endEdit();
+    m_createPending = false;
+    m_beforeCreate.clear();
     if (m_source && m_recordRequest)
         m_source->cancel(m_recordRequest);
     m_recordRequest = 0;
@@ -252,10 +320,14 @@ void RecordCard::reload()
 
 void RecordCard::reset()
 {
+    endEdit();
+    m_createPending = false;
+    m_beforeCreate.clear();
     if (m_source)
         m_source->reset();
     m_schemaRequest = 0;
     m_recordRequest = 0;
+    m_saveRequest = 0;
     unmountExtensions();
     m_schema = EntitySchema{};
     m_hasSchema = false;
@@ -284,7 +356,9 @@ void RecordCard::schemaLoaded(quint64 request, const EntitySchema &schema)
     m_hasSchema = true;
     refreshLayout();
     mountExtensions();
-    if (!m_id.isEmpty())
+    if (m_createPending)
+        startCreate();
+    else if (!m_id.isEmpty())
         requestRecord();
 }
 
@@ -298,8 +372,21 @@ void RecordCard::recordLoaded(quint64 request, const Record &record)
 
 void RecordCard::recordSaved(quint64 request, const QString &id, const Record &record)
 {
-    Q_UNUSED(request);
     Q_UNUSED(id);
+    if (request != 0 && request == m_saveRequest) {
+        m_saveRequest = 0;
+        const bool created = m_creating;
+        endEdit();
+        m_beforeCreate.clear();
+        m_id = record.id;
+        if (m_source && m_recordRequest)
+            m_source->cancel(m_recordRequest);
+        m_recordRequest = 0;
+        apply(record);
+        if (created)
+            emit recordCreated(record.id);
+        return;
+    }
     // A save from any view of this source (the form of У1.4) carries the stored record: it is newer
     // than a read still on its way, which is dropped.
     if (!m_hasSchema || m_id.isEmpty() || record.id != m_id)
@@ -318,6 +405,7 @@ void RecordCard::recordRemoved(quint64 request, const QString &id)
     if (m_source && m_recordRequest)
         m_source->cancel(m_recordRequest);
     m_recordRequest = 0;
+    endEdit();
     for (Mounted &mounted : m_extensions)
         mounted.extension->clear();
     dropRecord();
@@ -335,13 +423,27 @@ void RecordCard::requestFailed(const RecordSourceError &error)
 {
     if (error.request == 0)
         return;
+    if (error.request == m_saveRequest) {
+        m_saveRequest = 0;
+        m_formNote = saveFailureText(error);
+        refreshFormMessage();
+        refreshEditControls();
+        return;
+    }
     if (error.request == m_schemaRequest)
         m_schemaRequest = 0;
     else if (error.request == m_recordRequest)
         m_recordRequest = 0;
     else
         return;
+    if (m_rebaseAll) {
+        // «Обновить» failed: the edit stays on its base; the conflict is still there.
+        m_rebaseAll = false;
+        refreshFormMessage();
+        refreshEditControls();
+    }
     if (gone(error) && m_hasRecord) {
+        endEdit();
         for (Mounted &mounted : m_extensions)
             mounted.extension->clear();
         dropRecord();
@@ -352,9 +454,32 @@ void RecordCard::requestFailed(const RecordSourceError &error)
 void RecordCard::apply(const Record &record)
 {
     if (!record.rights.read) {
+        endEdit();
         dropRecord();
         setState(State::Failed, QStringLiteral("Нет прав на просмотр записи"));
         return;
+    }
+    if (m_editing && !m_creating) {
+        if (!record.rights.update) {
+            endEdit();
+        } else {
+            // Keep what the user typed: only the fields they did not touch follow the portal.
+            captureDrafts();
+            // The drafts are taken: the rebuild below must not take the old editors again.
+            m_editors.clear();
+            if (m_rebaseAll) {
+                for (const FieldError &error : m_errors)
+                    if (error.kind == FieldErrorKind::Conflict)
+                        m_drafts.remove(error.field);
+                m_editBase = record;
+                m_rebaseAll = false;
+                m_conflict = false;
+                m_errors.clear();
+                m_formNote = QStringLiteral("Запись обновлена с портала: проверьте поля и сохраните снова");
+            } else {
+                m_editBase = rebased(record);
+            }
+        }
     }
     m_record = record;
     m_hasRecord = true;
@@ -470,6 +595,10 @@ bool RecordCard::isExtensionBox(QWidget *widget) const
 
 void RecordCard::rebuild()
 {
+    if (m_editing)
+        captureDrafts();
+    m_editors.clear();
+    m_errorLabels.clear();
     m_rows.clear();
     m_sections.clear();
     m_toggles.clear();
@@ -485,7 +614,7 @@ void RecordCard::rebuild()
             mounted.box->hide();
         } else if (mounted.widget) {
             if (const int index = m_tabs->indexOf(mounted.widget); index >= 0)
-                m_tabs->setTabVisible(index, m_hasRecord);
+                m_tabs->setTabVisible(index, m_hasRecord && !m_creating);
         }
     }
     if (!m_hasRecord)
@@ -494,7 +623,8 @@ void RecordCard::rebuild()
     QHash<QString, QVector<QWidget *>> anchored;
     QVector<QWidget *> trailing;
     for (const Mounted &mounted : m_extensions) {
-        if (!mounted.box)
+        // A record being created has nothing for an extension to show yet.
+        if (!mounted.box || m_creating)
             continue;
         const QString anchor = mounted.extension->anchorSection();
         if (!anchor.isEmpty() && m_layout.section(anchor))
@@ -502,7 +632,7 @@ void RecordCard::rebuild()
         else
             trailing.append(mounted.box);
     }
-    for (const CardSection &section : m_layout.sections) {
+    for (const CardSection &section : shownSections()) {
         if (QWidget *box = buildSection(section)) {
             m_bodyLayout->addWidget(box);
             m_sections.insert(section.id, box);
@@ -524,6 +654,8 @@ void RecordCard::rebuild()
         m_bodyLayout->insertWidget(0, none);
     }
     m_bodyLayout->addStretch(1);
+    if (m_editing)
+        applyErrors();
 }
 
 void RecordCard::rebuildHeader()
@@ -534,12 +666,15 @@ void RecordCard::rebuildHeader()
         m_keys->clear();
         m_keys->hide();
         m_edit->hide();
+        refreshEditControls();
         return;
     }
     QString title;
     if (const FieldDescriptor *field = m_schema.field(m_schema.titleField); field && m_record.rights.canView(field->code))
         title = FieldCellRenderer::text(*field, m_record.value(field->code), m_culture);
-    if (title.isEmpty())
+    if (m_creating)
+        title = QStringLiteral("Новая запись");
+    else if (title.isEmpty())
         title = m_record.id.isEmpty() ? QStringLiteral("Без названия") : QStringLiteral("Запись %1").arg(m_record.id);
     m_title->setText(title);
     m_title->setAccessibleName(title);
@@ -556,8 +691,9 @@ void RecordCard::rebuildHeader()
     const QString line = keys.join(QStringLiteral(" · "));
     m_keys->setText(line);
     m_keys->setAccessibleName(line);
-    m_keys->setVisible(!line.isEmpty());
-    m_edit->setVisible(m_record.rights.update);
+    m_keys->setVisible(!line.isEmpty() && !m_creating);
+    m_edit->setVisible(m_record.rights.update && !m_editing);
+    refreshEditControls();
 }
 
 QWidget *RecordCard::buildSection(const CardSection &section)
@@ -586,9 +722,14 @@ QWidget *RecordCard::buildSection(const CardSection &section)
         const FieldDescriptor *field = m_schema.field(code);
         if (!field || !m_record.rights.canView(code))
             continue;
-        if (m_record.value(code).isEmpty() && !m_showEmpty)
+        const bool editing = m_editing && editableNow(*field);
+        // A field only viewed in the form (a booking without an editor) is hidden while empty, as in
+        // the card.
+        const bool viewedOnly = editing && FieldEditorFactory::viewOnly(*field) && !m_factory.hasCreator(field->type);
+        const bool empty = editing ? editValue(code).isEmpty() : m_record.value(code).isEmpty();
+        if ((!editing || viewedOnly) && empty && !m_showEmpty)
             continue;
-        QWidget *row = buildRow(*field, content);
+        QWidget *row = editing ? buildEditorRow(*field, content) : buildRow(*field, content);
         fields->addWidget(row);
         m_rows.insert(code, row);
         m_shown << code;
@@ -625,7 +766,8 @@ QWidget *RecordCard::buildRow(const FieldDescriptor &field, QWidget *parent)
     auto *layout = new QVBoxLayout(row);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(2);
-    const bool readOnly = !field.editable() || !m_record.rights.canEdit(field.code);
+    // In the form a field without an editor (locked, immutable after creation) is read-only too.
+    const bool readOnly = !field.editable() || !m_record.rights.canEdit(field.code) || m_editing;
     QString caption = field.displayTitle();
     // Read-only is worth saying only when the user may change the record otherwise.
     if (readOnly && m_record.rights.update)

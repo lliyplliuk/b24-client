@@ -1,5 +1,7 @@
 #include "ui/task_detail_editor.h"
 
+#include "ui/nullable_date_time_input.h"
+
 #include "ui/task_selection_field.h"
 #include "ui/task_picker_choices.h"
 #include "ui/workspace_style.h"
@@ -45,18 +47,11 @@ TaskDetailEditor::TaskDetailEditor(QWidget *parent, Mode mode)
     auto *deadlineEditor = new QVBoxLayout(deadlineRow);
     deadlineEditor->setContentsMargins(0, 0, 0, 0);
     deadlineEditor->setSpacing(4);
-    auto *deadlineLayout = new QHBoxLayout;
-    deadlineLayout->setSpacing(4);
-    m_deadline = new QDateTimeEdit(deadlineRow);
-    m_deadline->setObjectName(QStringLiteral("workspaceEditor"));
-    m_deadline->setAccessibleName(QStringLiteral("Срок задачи"));
-    m_deadline->setDisplayFormat(QStringLiteral("dd.MM.yyyy HH:mm"));
-    m_deadline->setCalendarPopup(true);
-    deadlineLayout->addWidget(m_deadline, 1);
-    m_noDeadline = new QCheckBox(QStringLiteral("Без срока"), deadlineRow);
-    m_noDeadline->setAccessibleName(QStringLiteral("Без срока"));
-    deadlineLayout->addWidget(m_noDeadline);
-    deadlineEditor->addLayout(deadlineLayout);
+    auto *deadlineInput = new NullableDateTimeInput(QStringLiteral("Срок задачи"), QStringLiteral("Без срока"), true,
+                                                    deadlineRow);
+    m_deadline = deadlineInput->edit();
+    m_noDeadline = deadlineInput->emptyBox();
+    deadlineEditor->addWidget(deadlineInput);
     m_deadlineReason = new QLineEdit(deadlineRow);
     m_deadlineReason->setObjectName(QStringLiteral("workspaceEditor"));
     m_deadlineReason->setAccessibleName(QStringLiteral("Причина изменения срока"));

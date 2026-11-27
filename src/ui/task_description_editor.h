@@ -23,6 +23,11 @@ public:
     void setCompactHeight();
     // Shows the description only: no toolbar, no editing (the calendar event card).
     void setViewOnly();
+    // Names the text area for screen readers and sets its placeholder; the task card keeps its own
+    // («Описание задачи»), other users name the field they edit.
+    void setCaption(const QString &accessibleName, const QString &placeholder);
+    // The text area: the widget a form focuses.
+    QWidget *inputWidget() const;
     QString bbCode() const;
     void insertAttachment(const QString &diskId, const QString &name = {}, const QSize &imageSize = {});
     void setEditEnabled(bool enabled);
