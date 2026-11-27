@@ -80,6 +80,14 @@ add_library(bxcore STATIC
     src/core/universal/field_error.h
     src/core/universal/field_file.h
     src/core/universal/field_filter.h
+    src/core/universal/field_filter.cpp
+    src/core/universal/filter_period.h
+    src/core/universal/filter_period.cpp
+    src/core/universal/filter_condition.h
+    src/core/universal/filter_condition.cpp
+    src/core/universal/saved_filter.h
+    src/core/universal/saved_filter_store.h
+    src/core/universal/saved_filter_store.cpp
     src/core/universal/field_format.h
     src/core/universal/field_link.h
     src/core/universal/field_money.cpp
@@ -343,6 +351,16 @@ add_library(bxwidgets STATIC
     src/ui/universal/record_list_model.cpp
     src/ui/universal/record_list_view.h
     src/ui/universal/record_list_view.cpp
+    src/ui/universal/filter_chip.h
+    src/ui/universal/filter_chip.cpp
+    src/ui/universal/filter_condition_text.h
+    src/ui/universal/filter_condition_text.cpp
+    src/ui/universal/filter_condition_editor.h
+    src/ui/universal/filter_condition_editor.cpp
+    src/ui/universal/filter_condition_dialog.h
+    src/ui/universal/filter_condition_dialog.cpp
+    src/ui/universal/record_filter_bar.h
+    src/ui/universal/record_filter_bar.cpp
     src/ui/universal/card_extension.h
     src/ui/universal/card_extension_registry.h
     src/ui/universal/card_extension_registry.cpp

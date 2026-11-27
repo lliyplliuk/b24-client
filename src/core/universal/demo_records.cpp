@@ -15,6 +15,12 @@ QDateTime moscow(int year, int month, int day, int hour, int minute)
     return QDateTime(QDate(year, month, day), QTime(hour, minute), QTimeZone(3 * 3600));
 }
 
+FieldDescriptor &filterable(FieldDescriptor &field)
+{
+    field.filterable = true;
+    return field;
+}
+
 FieldReference person(const char *id, const char *name) { return {text(id), text(name)}; }
 
 } // namespace
@@ -22,44 +28,46 @@ FieldReference person(const char *id, const char *name) { return {text(id), text
 EntitySchema demoRecordSchema()
 {
     StaticSchema schema({QStringLiteral("demo"), QStringLiteral("deal"), QString()});
-    schema.add(QStringLiteral("title"), text("Название"), FieldType::String).sortable = true;
+    filterable(schema.add(QStringLiteral("title"), text("Название"), FieldType::String)).sortable = true;
     schema.add(QStringLiteral("description"), text("Описание"), FieldType::Text).hidden = true;
-    schema.add(QStringLiteral("count"), text("Количество"), FieldType::Integer).sortable = true;
+    filterable(schema.add(QStringLiteral("count"), text("Количество"), FieldType::Integer)).sortable = true;
     {
         FieldDescriptor &rating = schema.add(QStringLiteral("rating"), text("Оценка"), FieldType::Double);
         rating.sortable = true;
+        rating.filterable = true;
         rating.format.precision = 1;
     }
-    schema.add(QStringLiteral("paid"), text("Оплачено"), FieldType::Boolean);
-    schema.add(QStringLiteral("due"), text("Срок"), FieldType::Date).sortable = true;
-    schema.add(QStringLiteral("createdAt"), text("Создано"), FieldType::DateTime).sortable = true;
-    schema.add(QStringLiteral("amount"), text("Сумма"), FieldType::Money).sortable = true;
+    filterable(schema.add(QStringLiteral("paid"), text("Оплачено"), FieldType::Boolean));
+    filterable(schema.add(QStringLiteral("due"), text("Срок"), FieldType::Date)).sortable = true;
+    filterable(schema.add(QStringLiteral("createdAt"), text("Создано"), FieldType::DateTime)).sortable = true;
+    filterable(schema.add(QStringLiteral("amount"), text("Сумма"), FieldType::Money)).sortable = true;
     schema.add(QStringLiteral("site"), text("Сайт"), FieldType::Url).hidden = true;
     schema.add(QStringLiteral("address"), text("Адрес"), FieldType::Address).hidden = true;
-    schema.add(QStringLiteral("contract"), text("Договор"), FieldType::File);
-    schema.add(QStringLiteral("priority"), text("Приоритет"), FieldType::Enumeration).options = {
+    filterable(schema.add(QStringLiteral("contract"), text("Договор"), FieldType::File));
+    filterable(schema.add(QStringLiteral("priority"), text("Приоритет"), FieldType::Enumeration)).options = {
         {QStringLiteral("low"), text("Низкий"), QStringLiteral("#9aa5ad")},
         {QStringLiteral("high"), text("Высокий"), QStringLiteral("#ff5752")},
     };
-    schema.add(QStringLiteral("owner"), text("Ответственный"), FieldType::User).sortable = true;
+    filterable(schema.add(QStringLiteral("owner"), text("Ответственный"), FieldType::User)).sortable = true;
     {
         FieldDescriptor &observers = schema.add(QStringLiteral("observers"), text("Наблюдатели"), FieldType::User);
         observers.multiple = true;
         observers.hidden = true;
     }
-    schema.add(QStringLiteral("department"), text("Подразделение"), FieldType::Department);
-    schema.add(QStringLiteral("company"), text("Компания"), FieldType::EntityLink).linkEntityTypes = {
+    filterable(schema.add(QStringLiteral("department"), text("Подразделение"), FieldType::Department));
+    filterable(schema.add(QStringLiteral("company"), text("Компания"), FieldType::EntityLink)).linkEntityTypes = {
         QStringLiteral("crm:company")};
     {
         FieldDescriptor &stage = schema.add(QStringLiteral("stage"), text("Стадия"), FieldType::Status);
         stage.sortable = true;
+        stage.filterable = true;
         stage.options = {
             {QStringLiteral("NEW"), text("Новая"), QStringLiteral("#39A8EF"), QStringLiteral("P")},
             {QStringLiteral("WON"), text("Успешна"), QStringLiteral("#7BD500"), QStringLiteral("S")},
             {QStringLiteral("LOSE"), text("Провалена"), QStringLiteral("#FF5752"), QStringLiteral("F")},
         };
     }
-    schema.add(QStringLiteral("category"), text("Воронка"), FieldType::Category).options = {
+    filterable(schema.add(QStringLiteral("category"), text("Воронка"), FieldType::Category)).options = {
         {QStringLiteral("0"), text("Общая")},
         {QStringLiteral("5"), text("Партнёры")},
     };

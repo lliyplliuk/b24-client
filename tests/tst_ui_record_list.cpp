@@ -537,6 +537,27 @@ private slots:
         QVERIFY(model.query().filters.isEmpty());
     }
 
+    void sectionAndUserFiltersCombine()
+    {
+        const EntitySchema schema = demoRecordSchema();
+        ScriptedSource source(schema);
+        RecordListView view(&source);
+        RecordListModel &model = *view.model();
+        model.load();
+        source.answerSchema();
+        source.answerPage(0, {titled(schema, QStringLiteral("1"), QStringLiteral("Один"))});
+
+        const FieldFilter section{QStringLiteral("owner"), FieldValue::reference(FieldType::User, QStringLiteral("10"))};
+        const FieldFilter user{QStringLiteral("owner"), FieldValue::reference(FieldType::User, QStringLiteral("11"))};
+        QVERIFY(model.setFilters({section}));
+        QVERIFY(model.setFilters({user}, RecordListModel::FilterLayer::User));
+        QCOMPARE(source.pages.last().query.filters, (QVector<FieldFilter>{section, user}));
+        QVERIFY(model.setFilters({}));
+        QCOMPARE(source.pages.last().query.filters, (QVector<FieldFilter>{user}));
+        model.reset();
+        QVERIFY(model.query().filters.isEmpty());
+    }
+
     void emptyFilteredPageOffersOneMorePageAClick()
     {
         const EntitySchema schema = demoRecordSchema();

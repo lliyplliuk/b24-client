@@ -97,6 +97,8 @@ void RecordListModel::reset()
     m_rowById.clear();
     m_nextCursor.clear();
     m_query = RecordQuery();
+    m_sectionFilters.clear();
+    m_userFilters.clear();
     endResetModel();
     setState(State::Idle);
     emit schemaChanged();
@@ -121,12 +123,21 @@ void RecordListModel::setSearch(const QString &text)
     requestFirstPage();
 }
 
-void RecordListModel::setFilters(const QVector<FieldFilter> &filters)
+bool RecordListModel::setFilters(const QVector<FieldFilter> &filters, FilterLayer layer)
 {
-    if (filters == m_query.filters)
-        return;
-    m_query.filters = filters;
+    QVector<FieldFilter> &own = layer == FilterLayer::Section ? m_sectionFilters : m_userFilters;
+    if (filters == own)
+        return false;
+    own = filters;
+    QVector<FieldFilter> combined = m_sectionFilters;
+    combined += m_userFilters;
+    if (combined == m_query.filters)
+        return false;
+    m_query.filters = combined;
+    if (!m_source || !m_hasSchema)
+        return false;
     requestFirstPage();
+    return true;
 }
 
 void RecordListModel::sortByField(const QString &code, bool descending)

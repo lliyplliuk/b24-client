@@ -13,7 +13,7 @@ namespace bx::ui {
 // user's order), rows are records. Pages come by cursor when the view scrolls to the end
 // (fetchMore); a record already in the list is updated in place, never added twice. Every request
 // keeps its request id, and an answer to any other id (an older search or sort, a request before
-// reset) is dropped. Sort and search become a RecordQuery for the source; the model never sorts or
+// reset) is dropped. Sort, search and filters become a RecordQuery for the source; the model never sorts or
 // filters itself.
 class RecordListModel final : public QAbstractTableModel {
     Q_OBJECT
@@ -38,9 +38,14 @@ public:
     void reset();
 
     void setSearch(const QString &text);
-    // Filters of the query (RecordQuery::filters), in the source's terms; the same filters again
-    // ask nothing. Reset by reset() like the search.
-    void setFilters(const QVector<FieldFilter> &filters);
+    // Filters of the query (RecordQuery::filters), in the source's terms. Two layers combine with AND:
+    // Section filters (the section's own bar, e.g. employees) come first, User filters (the generic
+    // RecordFilterBar of RecordListView) after them; the query carries section + user filters. Each
+    // layer replaces only its own part. The same filters of a layer ask nothing. When the combined
+    // query changed and the schema is known, asks for the first page and returns true. reset()
+    // clears both layers like the search.
+    enum class FilterLayer { Section, User };
+    bool setFilters(const QVector<FieldFilter> &filters, FilterLayer layer = FilterLayer::Section);
     // Sorts by the field of a sortable column; other fields are ignored. Empty code: source order.
     void sortByField(const QString &code, bool descending);
     const RecordQuery &query() const { return m_query; }
@@ -98,6 +103,8 @@ private:
     bool m_hasSchema = false;
     QVector<FieldDescriptor> m_columns;
     RecordQuery m_query;
+    QVector<FieldFilter> m_sectionFilters;
+    QVector<FieldFilter> m_userFilters;
     QVector<Record> m_rows;
     QHash<QString, int> m_rowById;
     QString m_nextCursor;

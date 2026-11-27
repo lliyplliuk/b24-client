@@ -68,15 +68,9 @@ void MemoryRecordSource::fail(quint64 request, const QString &recordId, RecordSo
 
 bool MemoryRecordSource::matches(const Record &record, const RecordQuery &query) const
 {
-    for (const FieldFilter &filter : query.filters) {
-        const FieldValue value = record.value(filter.field);
-        const bool any = std::any_of(filter.value.items().cbegin(), filter.value.items().cend(),
-                                     [&value](const FieldValue::Item &wanted) {
-                                         return value.items().contains(wanted);
-                                     });
-        if (!any)
+    for (const FieldFilter &filter : query.filters)
+        if (!filter.matches(record.value(filter.field)))
             return false;
-    }
     if (query.search.isEmpty())
         return true;
     // A title field that holds people or another reference (an employee list) is searched by the

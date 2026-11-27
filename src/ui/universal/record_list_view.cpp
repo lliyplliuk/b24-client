@@ -1,7 +1,9 @@
 #include "ui/universal/record_list_view.h"
 
 #include "ui/loading_indicator.h"
+#include "core/universal/filter_period.h"
 #include "ui/universal/field_cell_painter.h"
+#include "ui/universal/record_filter_bar.h"
 #include "ui/universal/record_list_model.h"
 #include "ui/widget_role.h"
 
@@ -20,6 +22,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include <optional>
 #include <utility>
 
 namespace bx::ui {
@@ -42,7 +45,8 @@ QString keyPart(const QString &text)
 RecordListView::RecordListView(RecordSource *source, QWidget *parent)
     : QWidget(parent), m_model(new RecordListModel(source, this)), m_painter(new FieldCellPainter(this)),
       m_search(new QLineEdit(this)), m_columns(new QToolButton(this)), m_menu(new QMenu(this)),
-      m_table(new QTableView(this)), m_state(new QLabel(this)), m_retry(new QPushButton(QStringLiteral("Повторить"), this)),
+      m_filters(new RecordFilterBar(this)), m_table(new QTableView(this)), m_state(new QLabel(this)),
+      m_retry(new QPushButton(QStringLiteral("Повторить"), this)),
       m_more(new QPushButton(QStringLiteral("Загрузить ещё"), this))
 {
     auto *layout = new QVBoxLayout(this);
@@ -63,6 +67,7 @@ RecordListView::RecordListView(RecordSource *source, QWidget *parent)
     m_columns->setFocusPolicy(Qt::StrongFocus);
     bar->addWidget(m_columns);
     layout->addLayout(bar);
+    layout->addWidget(m_filters);
 
     theme::setRole(m_table, theme::Role::List);
     m_table->setModel(m_model);
@@ -110,6 +115,11 @@ RecordListView::RecordListView(RecordSource *source, QWidget *parent)
     reload->setShortcutContext(Qt::WidgetWithChildrenShortcut);
     connect(reload, &QAction::triggered, this, &RecordListView::load);
     addAction(reload);
+    auto *addFilter = new QAction(this);
+    addFilter->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_F));
+    addFilter->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    connect(addFilter, &QAction::triggered, m_filters, [this] { m_filters->openEditor(-1); });
+    addAction(addFilter);
 
     connect(m_search, &QLineEdit::returnPressed, this, [this] { m_model->setSearch(m_search->text()); });
     connect(m_search, &QLineEdit::textChanged, this, [this](const QString &text) {
@@ -135,6 +145,12 @@ RecordListView::RecordListView(RecordSource *source, QWidget *parent)
     connect(m_menu, &QMenu::aboutToShow, this, &RecordListView::rebuildMenu);
     connect(m_model, &RecordListModel::stateChanged, this, &RecordListView::presentState);
     connect(m_model, &RecordListModel::schemaChanged, this, &RecordListView::applySavedColumns);
+    connect(m_model, &RecordListModel::schemaChanged, this, [this] {
+        // The account is known before the schema: the storage key then names the right list.
+        m_filters->setStorageKey(m_model->hasSchema() ? preferenceKey(QStringLiteral("filters")) : QString());
+        m_filters->setSchema(m_model->schema());
+    });
+    connect(m_filters, &RecordFilterBar::conditionsChanged, this, &RecordListView::applyFilters);
     connect(m_model, &RecordListModel::columnsChanged, this, &RecordListView::syncSortIndicator);
     connect(m_model, &QAbstractItemModel::rowsInserted, this, &RecordListView::presentState);
     connect(m_model, &QAbstractItemModel::modelReset, this, &RecordListView::presentState);
@@ -143,12 +159,52 @@ RecordListView::RecordListView(RecordSource *source, QWidget *parent)
     presentState();
 }
 
-void RecordListView::setCulture(const FieldCellCulture &culture) { m_model->setCulture(culture); }
+void RecordListView::setCulture(const FieldCellCulture &culture)
+{
+    m_model->setCulture(culture);
+    syncFilterContext();
+}
 
 void RecordListView::setAvatarSource(RequisiteAvatarSource source)
 {
+    m_avatars = source;
     m_painter->setAvatarSource(std::move(source));
     m_table->viewport()->update();
+    syncFilterContext();
+}
+
+void RecordListView::setEntitySearch(EntitySearch *search)
+{
+    m_search_source = search;
+    syncFilterContext();
+}
+
+void RecordListView::setCurrentUserId(const QString &id) { m_filters->setCurrentUserId(id); }
+
+void RecordListView::syncFilterContext()
+{
+    FieldEditorContext context;
+    context.culture = m_model->culture();
+    context.avatars = m_avatars;
+    context.search = m_search_source;
+    m_filters->setContext(context);
+}
+
+// Relative periods are resolved here, at the moment the filters are built, in the user's zone.
+bool RecordListView::applyFilters()
+{
+    const FieldCellCulture &culture = m_model->culture();
+    const FilterContext context =
+        FilterContext::at(QDateTime::currentDateTimeUtc(), culture.zone, culture.names.firstDayOfWeek());
+    QVector<FieldFilter> filters;
+    for (const FilterCondition &condition : m_filters->conditions()) {
+        const FieldDescriptor *field = m_model->schema().field(condition.field);
+        if (!field)
+            continue;
+        if (const std::optional<FieldFilter> filter = condition.toFilter(*field, context))
+            filters.append(*filter);
+    }
+    return m_model->setFilters(filters, RecordListModel::FilterLayer::User);
 }
 
 void RecordListView::setAccountScope(const QString &scope)
@@ -161,20 +217,25 @@ void RecordListView::setAccountScope(const QString &scope)
     m_model->load();
 }
 
-void RecordListView::load() { m_model->load(); }
+void RecordListView::load()
+{
+    // «Сегодня» of a list left open overnight is today again; a changed filter already asked for the page.
+    if (!applyFilters())
+        m_model->load();
+}
 
-QString RecordListView::preferenceKey() const
+QString RecordListView::preferenceKey(const QString &part) const
 {
     const EntityKey &entity = m_model->schema().entity;
-    return QStringLiteral("ui/recordList/%1/%2/columns")
-        .arg(keyPart(m_accountScope), keyPart(entity.domain + QLatin1Char(':') + entity.type + QLatin1Char(':') + entity.scope));
+    return QStringLiteral("ui/recordList/%1/%2/%3")
+        .arg(keyPart(m_accountScope), keyPart(entity.domain + QLatin1Char(':') + entity.type + QLatin1Char(':') + entity.scope), part);
 }
 
 void RecordListView::applySavedColumns()
 {
     if (!m_model->hasSchema())
         return;
-    const QStringList saved = preferences().value(preferenceKey()).toStringList();
+    const QStringList saved = preferences().value(preferenceKey(QStringLiteral("columns"))).toStringList();
     if (!saved.isEmpty())
         m_model->setVisibleColumns(saved);
 }
@@ -184,7 +245,7 @@ void RecordListView::saveColumns() const
     if (!m_model->hasSchema())
         return;
     auto settings = preferences();
-    settings.setValue(preferenceKey(), m_model->visibleColumns());
+    settings.setValue(preferenceKey(QStringLiteral("columns")), m_model->visibleColumns());
 }
 
 void RecordListView::setColumnVisible(const QString &code, bool visible)
