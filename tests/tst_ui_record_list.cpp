@@ -3,6 +3,7 @@
 #include "ui/universal/field_cell.h"
 #include "ui/universal/field_cell_renderer.h"
 #include "ui/universal/record_list_model.h"
+#include "core/tunables.h"
 #include "ui/universal/record_list_view.h"
 
 #include <QAccessible>
@@ -635,6 +636,32 @@ private slots:
         QVERIFY(view.searchField()->text().isEmpty());
         QCOMPARE(source.pages.size(), 4);
         QVERIFY(source.pages.last().query.search.isEmpty());
+    }
+
+    void typingSearchesAfterThePauseAndEnterAtOnce()
+    {
+        const EntitySchema schema = demoRecordSchema();
+        ScriptedSource source(schema);
+        RecordListView view(&source);
+        view.resize(900, 400);
+        view.show();
+        view.load();
+        source.answerSchema();
+        source.answerPage(0, {titled(schema, QStringLiteral("1"), QStringLiteral("Один"))});
+        const int before = source.pages.size();
+
+        view.searchField()->setFocus();
+        QTest::keyClicks(view.searchField(), QStringLiteral("вело"));
+        QCOMPARE(source.pages.size(), before); // not yet: the pause has not passed
+        QTRY_COMPARE_WITH_TIMEOUT(source.pages.size(), before + 1, 2000);
+        QCOMPARE(source.pages.last().query.search, QStringLiteral("вело"));
+
+        QTest::keyClicks(view.searchField(), QStringLiteral("с"));
+        QTest::keyClick(view.searchField(), Qt::Key_Return);
+        QCOMPARE(source.pages.size(), before + 2); // Enter does not wait
+        QCOMPARE(source.pages.last().query.search, QStringLiteral("велос"));
+        QTest::qWait(bx::tunables::kSearchDebounceMs + 200);
+        QCOMPARE(source.pages.size(), before + 2); // the stopped timer asks nothing more
     }
 
     void showsLoadingEmptyAndError()

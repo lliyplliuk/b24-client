@@ -10,6 +10,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <limits>
 
 namespace bx::ui {
 
@@ -87,6 +88,7 @@ void RecurrenceEditor::buildUi()
     m_interval = new QSpinBox(intervalBox);
     m_interval->setObjectName(u"recurrenceInterval"_s);
     m_interval->setAccessibleName(tr("Интервал повторения"));
+    m_interval->setMaximum(std::numeric_limits<int>::max()); // the portal's own rules are not cut
     m_interval->setMinimum(1); // INTERVAL: every 1st, 2nd… period; 0 is not a rule
     every->setBuddy(m_interval);
     m_intervalUnit = new QLabel(intervalBox);
@@ -154,6 +156,7 @@ void RecurrenceEditor::buildUi()
     m_count = new QSpinBox(endBox);
     m_count->setObjectName(u"recurrenceCount"_s);
     m_count->setAccessibleName(tr("Количество повторов"));
+    m_count->setMaximum(std::numeric_limits<int>::max());
     m_count->setMinimum(1); // COUNT 0 means "not limited by count": that is «Без конца»
     endLine->addWidget(endCaption);
     endLine->addWidget(m_end);

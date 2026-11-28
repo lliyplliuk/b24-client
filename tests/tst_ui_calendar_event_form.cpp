@@ -1,4 +1,5 @@
 #include "core/calendar/calendar_refusal.h"
+#include "core/tunables.h"
 #include "ui/calendar/busy_planner.h"
 #include "ui/calendar/event_form.h"
 #include "ui/calendar/event_text.h"
@@ -152,12 +153,37 @@ CalendarEvent existing()
 class TstEventForm : public QObject {
     Q_OBJECT
 private slots:
-    void draftStartsInTheFirstOwnCalendarAndLastsAnHour()
+    void newEventLastsFifteenMinutes()
+    {
+        QCOMPARE(bx::tunables::kNewEventSeconds, 15 * 60);
+        const QDateTime start(kTuesday, QTime(14, 0), QTimeZone(kMoscow.toUtf8()));
+        QCOMPARE(EventForm::newDraft(start, false, calendars(), kMoscow).end, start.addSecs(15 * 60));
+    }
+
+    void reminderBoundFollowsTheUnit()
+    {
+        StubCalendar api;
+        const QDateTime start(kTuesday, QTime(14, 0), QTimeZone(kMoscow.toUtf8()));
+        EventForm form(api, calendars(), EventForm::newDraft(start, false, calendars(), kMoscow), false);
+        auto *count = child<QSpinBox>(form, "eventFormReminderCount");
+        auto *unit = child<QComboBox>(form, "eventFormReminderUnit");
+        QVERIFY(count && unit);
+        choose(unit, int(CalendarReminder::Kind::Minutes));
+        QCOMPARE(count->maximum(), 59);
+        count->setValue(59);
+        choose(unit, int(CalendarReminder::Kind::Hours));
+        QCOMPARE(count->maximum(), 23);
+        QCOMPARE(count->value(), 23); // clamped to the new bound
+        choose(unit, int(CalendarReminder::Kind::Days));
+        QCOMPARE(count->maximum(), 30);
+    }
+
+    void draftStartsInTheFirstOwnCalendarAndLasts15Minutes()
     {
         const QDateTime start(kTuesday, QTime(14, 0), QTimeZone(kMoscow.toUtf8()));
         const auto draft = EventForm::newDraft(start, false, calendars(), kMoscow);
         QCOMPARE(draft.start, start);
-        QCOMPARE(draft.end, start.addSecs(EventForm::kNewEventSeconds));
+        QCOMPARE(draft.end, start.addSecs(bx::tunables::kNewEventSeconds));
         QCOMPARE(draft.timeZone, kMoscow);
         QCOMPARE(draft.endTimeZone, kMoscow);
         QCOMPARE(draft.sectionId, QStringLiteral("s-my"));
@@ -480,7 +506,7 @@ private slots:
         QVERIFY(child<QTimeEdit>(day, "eventFormStartTime")->isHidden());
         child<QCheckBox>(day, "eventFormAllDay")->setChecked(false);
         event = day.collect();
-        QCOMPARE(event.start.secsTo(event.end), qint64(EventForm::kNewEventSeconds));
+        QCOMPARE(event.start.secsTo(event.end), qint64(bx::tunables::kNewEventSeconds));
     }
 
     void zonesDefaultToTheUsersAndSplitOnDemand()
@@ -514,7 +540,7 @@ private slots:
         event = api.created.first();
         QCOMPARE(event.timeZone, kYekaterinburg);
         QCOMPARE(event.endTimeZone, kMoscow);
-        QCOMPARE(event.end, QDateTime(kTuesday, QTime(15, 0), QTimeZone(kMoscow.toUtf8())));
+        QCOMPARE(event.end, QDateTime(kTuesday, QTime(14, 0), QTimeZone(kMoscow.toUtf8())).addSecs(bx::tunables::kNewEventSeconds));
 
         // An event with two zones opens split, each end shown in its own zone.
         auto flight = existing();
@@ -778,7 +804,7 @@ private slots:
         QCOMPARE(draft.attendeeCodes, (QStringList{QStringLiteral("U1"), QStringLiteral("U2")}));
         QVERIFY(draft.isMeeting);
         QCOMPARE(draft.start, moscowAt(14));
-        QCOMPARE(draft.end, moscowAt(15));
+        QCOMPARE(draft.end, moscowAt(14).addSecs(bx::tunables::kNewEventSeconds));
         QCOMPARE(draft.sectionId, QStringLiteral("s-my"));
 
         StubCalendar api;

@@ -1,6 +1,7 @@
 #include "ui/universal/record_list_view.h"
 
 #include "ui/loading_indicator.h"
+#include "core/tunables.h"
 #include "core/universal/filter_period.h"
 #include "ui/universal/field_cell_painter.h"
 #include "ui/universal/record_filter_bar.h"
@@ -18,6 +19,7 @@
 #include <QPushButton>
 #include <QSettings>
 #include <QTableView>
+#include <QTimer>
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -121,10 +123,22 @@ RecordListView::RecordListView(RecordSource *source, QWidget *parent)
     connect(addFilter, &QAction::triggered, m_filters, [this] { m_filters->openEditor(-1); });
     addAction(addFilter);
 
-    connect(m_search, &QLineEdit::returnPressed, this, [this] { m_model->setSearch(m_search->text()); });
+    // Typing searches after a pause (the model ignores a repeated text); Enter at once; clearing at once.
+    m_searchTimer = new QTimer(this);
+    m_searchTimer->setSingleShot(true);
+    m_searchTimer->setInterval(tunables::kSearchDebounceMs);
+    connect(m_searchTimer, &QTimer::timeout, this, [this] { m_model->setSearch(m_search->text()); });
+    connect(m_search, &QLineEdit::returnPressed, this, [this] {
+        m_searchTimer->stop();
+        m_model->setSearch(m_search->text());
+    });
     connect(m_search, &QLineEdit::textChanged, this, [this](const QString &text) {
-        if (text.isEmpty())
+        if (text.isEmpty()) {
+            m_searchTimer->stop();
             m_model->setSearch(QString());
+        } else {
+            m_searchTimer->start();
+        }
     });
     connect(m_retry, &QPushButton::clicked, m_model, &RecordListModel::retry);
     connect(m_more, &QPushButton::clicked, m_model, [this] { m_model->fetchMore(QModelIndex()); });
@@ -213,6 +227,7 @@ void RecordListView::setAccountScope(const QString &scope)
     m_search->blockSignals(true);
     m_search->clear();
     m_search->blockSignals(false);
+    m_searchTimer->stop();
     m_model->reset();
     m_model->load();
 }

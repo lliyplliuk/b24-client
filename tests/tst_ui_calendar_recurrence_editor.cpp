@@ -46,6 +46,18 @@ void choose(QComboBox *box, int data)
 class TstRecurrenceEditor : public QObject {
     Q_OBJECT
 private slots:
+    void largeCountAndIntervalAreNotCut()
+    {
+        auto rule = ruleOf(RecurrenceFrequency::Daily, 150);
+        rule.count = 500;
+        RecurrenceEditor editor;
+        editor.setRule(rule, kStart);
+        QCOMPARE(child<QSpinBox>(editor, "recurrenceInterval")->value(), 150);
+        QCOMPARE(child<QSpinBox>(editor, "recurrenceCount")->value(), 500);
+        QCOMPARE(editor.rule(), rule);
+        QCOMPARE(editor.fieldsRule(), rule);
+    }
+
     void everyRuleRoundTrips_data()
     {
         QTest::addColumn<RecurrenceRule>("rule");

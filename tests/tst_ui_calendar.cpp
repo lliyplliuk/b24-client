@@ -1,3 +1,4 @@
+#include "core/tunables.h"
 #include "pilot_fixture.h"
 #include "workspace_sections.h"
 
@@ -996,7 +997,8 @@ private slots:
         QCOMPARE(form->window()->parentWidget(), &window);
         QCOMPARE(form->findChild<QDateEdit *>(QStringLiteral("eventFormStartDate"))->date(), QDate(2026, 11, 24));
         QCOMPARE(form->findChild<QTimeEdit *>(QStringLiteral("eventFormStartTime"))->time(), QTime(14, 0));
-        QCOMPARE(form->findChild<QTimeEdit *>(QStringLiteral("eventFormEndTime"))->time(), QTime(15, 0));
+        QCOMPARE(form->findChild<QTimeEdit *>(QStringLiteral("eventFormEndTime"))->time(),
+                 QTime(14, 0).addSecs(bx::tunables::kNewEventSeconds));
         const auto draft = form->collect();
         QCOMPARE(draft.start, QDateTime(QDate(2026, 11, 24), QTime(14, 0)));
         QCOMPARE(draft.sectionId, QStringLiteral("s-my"));

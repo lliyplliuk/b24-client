@@ -47,16 +47,13 @@ public:
     using PeopleSearch = std::function<void(const QString &requestId, const QString &query)>;
     using Clock = std::function<QDateTime()>;
 
-    // The length of a new event when only its start is known (the grid's slot, «Создать»).
-    static constexpr int kNewEventSeconds = 3600;
-
     // event: a draft from newDraft() (editing false) or the occurrence being changed (editing true).
     // calendars: what the calendar panel knows; the form offers the ones the user may write to, and
     // the meeting rooms (CalendarOwnership::Room) for the place.
     EventForm(CalendarApi &api, const QVector<bx::CalendarSection> &calendars, const CalendarEvent &event,
               bool editing, QWidget *parent = nullptr);
 
-    // A new event at start (a grid's slot or day): an hour long, or that one day; in zone (IANA id, the
+    // A new event at start (a grid's slot or day): tunables::kNewEventSeconds long, or that one day; in zone (IANA id, the
     // user's zone); in the first own calendar the user may write to.
     static CalendarEvent newDraft(const QDateTime &start, bool allDay, const QVector<bx::CalendarSection> &calendars,
                                   const QString &zone);

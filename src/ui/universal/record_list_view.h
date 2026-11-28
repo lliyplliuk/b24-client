@@ -11,6 +11,7 @@ class QLineEdit;
 class QMenu;
 class QPushButton;
 class QTableView;
+class QTimer;
 class QToolButton;
 
 namespace bx {
@@ -81,6 +82,7 @@ private:
     RecordListModel *m_model;
     FieldCellPainter *m_painter;
     QLineEdit *m_search;
+    QTimer *m_searchTimer = nullptr;
     QToolButton *m_columns;
     QMenu *m_menu;
     RecordFilterBar *m_filters;

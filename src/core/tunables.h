@@ -41,4 +41,16 @@ inline constexpr int kIncomingCallSafetyMs = 60000;
 // Ringtone repeats after a player that played at least this long (approved by owner 2026-11-27).
 inline constexpr int kIncomingCallRepeatMinPlayMs = 500;
 
+// The length of a new meeting when only its start is known: 15 minutes (approved by owner 2026-11-28).
+inline constexpr int kNewEventSeconds = 15 * 60;
+
+// Upper bounds of the reminder field of the event form, per unit (approved by owner 2026-11-28).
+inline constexpr int kReminderMaxMinutes = 59;
+inline constexpr int kReminderMaxHours = 23;
+inline constexpr int kReminderMaxDays = 30;
+
+// Typing in a search field searches this long after the last keystroke; Enter searches at once
+// (approved by owner 2026-11-28).
+inline constexpr int kSearchDebounceMs = 300;
+
 } // namespace bx::tunables

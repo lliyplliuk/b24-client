@@ -1,6 +1,7 @@
 #include "ui/calendar/event_form.h"
 
 #include "core/calendar/calendar_refusal.h"
+#include "core/tunables.h"
 #include "ui/calendar/busy_planner.h"
 #include "ui/calendar/calendar_sidebar.h"
 #include "ui/calendar/event_text.h"
@@ -186,7 +187,7 @@ CalendarEvent EventForm::newDraft(const QDateTime &start, bool allDay, const QVe
     CalendarEvent draft;
     draft.allDay = allDay;
     draft.start = start;
-    draft.end = allDay ? start : start.addSecs(kNewEventSeconds);
+    draft.end = allDay ? start : start.addSecs(tunables::kNewEventSeconds);
     draft.timeZone = zone.isEmpty() ? systemZone() : zone;
     draft.endTimeZone = draft.timeZone;
     draft.canEdit = true;
@@ -383,6 +384,17 @@ QWidget *EventForm::reminderBlock()
     m_reminderUnit->addItem(tr("минут"), int(CalendarReminder::Kind::Minutes));
     m_reminderUnit->addItem(tr("часов"), int(CalendarReminder::Kind::Hours));
     m_reminderUnit->addItem(tr("дней"), int(CalendarReminder::Kind::Days));
+    // The bound follows the unit; a value above the new bound is clamped by the spin box. It limits
+    // only a reminder typed here: the portal's own reminders are shown and saved as they are.
+    const auto fitCount = [this] {
+        switch (CalendarReminder::Kind(m_reminderUnit->currentData().toInt())) {
+        case CalendarReminder::Kind::Minutes: m_reminderCount->setMaximum(tunables::kReminderMaxMinutes); break;
+        case CalendarReminder::Kind::Hours: m_reminderCount->setMaximum(tunables::kReminderMaxHours); break;
+        case CalendarReminder::Kind::Days: m_reminderCount->setMaximum(tunables::kReminderMaxDays); break;
+        }
+    };
+    connect(m_reminderUnit, &QComboBox::currentIndexChanged, this, fitCount);
+    fitCount();
     auto *add = textButton(u"eventFormReminderAdd"_s, tr("Добавить напоминание"), box);
     connect(add, &QPushButton::clicked, this, &EventForm::addReminder);
     before->setBuddy(m_reminderCount);
@@ -648,7 +660,7 @@ void EventForm::updateAllDay()
     }
     // Back to a timed event: an empty or reversed span becomes a new event's length.
     if (wall(m_endDate->date(), m_endTime->time()) <= wall(m_startDate->date(), m_startTime->time())) {
-        const auto end = wall(m_startDate->date(), m_startTime->time()).addSecs(kNewEventSeconds);
+        const auto end = wall(m_startDate->date(), m_startTime->time()).addSecs(tunables::kNewEventSeconds);
         m_endDate->setDate(end.date());
         m_endTime->setTime(end.time());
     }
@@ -973,7 +985,7 @@ void EventForm::findFirstFree()
         return;
     const auto start = startMoment();
     const auto end = endMoment();
-    const qint64 length = start.isValid() && end.isValid() && start < end ? start.secsTo(end) : kNewEventSeconds;
+    const qint64 length = start.isValid() && end.isValid() && start < end ? start.secsTo(end) : tunables::kNewEventSeconds;
     // From the start of the shown day; today, from now on (rounded up to the minute).
     auto from = m_busyQuery.from;
     const auto now = m_clock();
