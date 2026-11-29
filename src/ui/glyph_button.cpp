@@ -4,7 +4,33 @@
 #include "ui/widget_role.h"
 #include "ui/workspace_style.h"
 
+#include <QAction>
+#include <QIcon>
+#include <QLineEdit>
+#include <QPixmap>
+
 namespace bx::ui {
+
+QIcon glyphIcon(Glyph glyph, const QColor &color, int size)
+{
+    QPixmap pixmap(size * 2, size * 2);
+    pixmap.setDevicePixelRatio(2);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    paintGlyph(painter, glyph, QRectF(0, 0, size, size), color);
+    painter.end();
+    return QIcon(pixmap);
+}
+
+void enableClearButton(QLineEdit *edit)
+{
+    edit->setClearButtonEnabled(true);
+    // Qt keeps the clear button as an action under this name; it only takes the icon.
+    auto *action = edit->findChild<QAction *>(QStringLiteral("_q_qlineeditclearaction"));
+    if (!action)
+        return;
+    action->setIcon(glyphIcon(Glyph::Close, theme::palette().muted, 16));
+}
 
 GlyphButton::GlyphButton(Glyph glyph, const QString &name, QWidget *parent, bool primary)
     : QPushButton(parent), m_glyph(glyph), m_primary(primary)

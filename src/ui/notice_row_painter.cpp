@@ -11,9 +11,7 @@ namespace bx::workspace {
 QRect RowPainter::noticeRect(const QRect &row, const QModelIndex &index)
 {
     const auto notice = index.data(NoticePresentation).value<NoticeRow>();
-    auto rect = row.adjusted(0, notice.day.isEmpty() ? 2 : noticeDayHeight, -6, -noticeGap);
-    rect.setWidth(qMin(rect.width(), 760));
-    return rect;
+    return row.adjusted(0, notice.day.isEmpty() ? 2 : noticeDayHeight, -6, -noticeGap);
 }
 
 QRect RowPainter::noticeMenuRect(const QRect &row, const QModelIndex &index)
@@ -122,7 +120,7 @@ void NoticeRowPainter::paintNotice(QPainter &p, const QStyleOptionViewItem &opti
     const auto notice = index.data(NoticePresentation).value<NoticeRow>();
     const auto r = rows.noticeRect(option.rect, index);
     if (!notice.day.isEmpty()) {
-        const QRect day(r.left() + 25, option.rect.top(), r.width() - 25, RowPainter::noticeDayHeight - 3);
+        const QRect day(r.left(), option.rect.top(), r.width(), RowPainter::noticeDayHeight - 3);
         line(p, day, notice.day, ui::secondaryTextPixels, Ink, true);
     }
 

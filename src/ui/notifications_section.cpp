@@ -92,7 +92,7 @@ void NotificationsSection::windowStateChanged()
 
 void registerNotificationsSection(SectionRegistry &registry)
 {
-    registry.add({QString(area::notifications), QStringLiteral("Уведомления"), QStringLiteral("События"),
+    registry.add({QString(area::notifications), QStringLiteral("Уведомления"), {},
                   Glyph::Notices, [](const SectionContext &context) { return new NotificationsSection(context); }});
 }
 

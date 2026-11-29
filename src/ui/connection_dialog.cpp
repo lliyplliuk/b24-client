@@ -24,34 +24,56 @@ const auto connectionStyle = QStringLiteral(R"(
     QLabel#connectionTitle { color: @ink@; font-size: 28px; font-weight: 700; }
     QLabel#connectionHint { color: @muted@; }
     QLabel#connectionCaption { color: @ink@; font-weight: 650; }
-    QLabel#connectionFeedback { color: #21536a; background: #e7f1f1; border-radius: 10px; padding: 10px 12px; }
-    QLabel#connectionFeedback[error="true"] { color: #912c31; background: #fbecec; }
+    QLabel#connectionFeedback {
+        color: @accent@; background: @selected@; border-radius: @rPanel@; padding: @sS@ @sM@;
+    }
+    QLabel#connectionFeedback[error="true"] {
+        color: @danger@; background: @surface@; border: 1px solid @danger@;
+    }
     QLineEdit#connectionAddress {
-        color: @ink@; background: #f7f8f3; border: 2px solid @border@;
-        border-radius: 11px; min-height: 25px; padding: 10px 12px;
+        color: @ink@; background: @background@; border: 2px solid @inputBorder@;
+        border-radius: @rPanel@; min-height: 25px; padding: @sS@ @sM@;
         selection-color: @onAccent@; selection-background-color: @accent@;
     }
-    QLineEdit#connectionAddress:hover { border-color: #9eb8be; }
-    QLineEdit#connectionAddress:focus { border-color: #3c8996; background: @onAccent@; }
+    QLineEdit#connectionAddress:hover { border-color: @muted@; }
+    QLineEdit#connectionAddress:focus { border-color: @accent@; background: @onAccent@; }
     QPushButton#connectionContinue {
         color: @onAccent@; background: @accent@; border: 2px solid @accent@;
-        border-radius: 11px; min-height: 25px; padding: 9px 14px;
-        text-align: left; font-weight: 700;
+        border-radius: @rPanel@; min-height: 25px; padding: @sS@ @sL@;
+        text-align: center; font-weight: 700;
     }
-    QPushButton#connectionContinue:hover { background: #1a4e60; border-color: #1a4e60; }
-    QPushButton#connectionContinue:pressed { background: #133f50; border-color: #133f50; }
-    QPushButton#connectionContinue:focus { border-color: #7cbcba; }
-    QPushButton#connectionContinue:disabled { color: @muted@; background: #e7eceb; border-color: #e7eceb; }
+    QPushButton#connectionContinue:hover { background: @accentHover@; border-color: @accentHover@; }
+    QPushButton#connectionContinue:pressed { background: @iconPrimaryActive@; border-color: @iconPrimaryActive@; }
+    QPushButton#connectionContinue:focus { border-color: @accentFocus@; }
+    QPushButton#connectionContinue:disabled { color: @disabledInk@; background: @disabled@; border-color: @disabled@; }
     QPushButton#connectionCancel {
         color: @muted@; background: transparent; border: 2px solid transparent;
-        border-radius: 9px; padding: 7px 8px;
+        border-radius: @rBrand@; padding: @sS@;
     }
-    QPushButton#connectionCancel:hover {
-        background: #edf2ef; color: @ink@;
-    }
-    QPushButton#connectionCancel:focus { border-color: #8db2b6; }
-    QPushButton#connectionCancel:pressed { background: #dde7e5; }
+    QPushButton#connectionCancel:hover { background: @buttonHover@; color: @ink@; }
+    QPushButton#connectionCancel:focus { border-color: @accent@; }
+    QPushButton#connectionCancel:pressed { background: @badge@; }
 )");
+
+// Colors of the sign-in illustration: one place, named by what they paint. The picture keeps its own
+// dark scheme, so these are not palette tokens.
+namespace scene {
+const QColor panelTop("#284b57");
+const QColor panelBottom("#192e42");
+const QColor ringInner("#507782");
+const QColor ringOuter("#42636f");
+const QColor browserLine("#779ca4");
+const QColor browserFill("#264758");
+const QColor browserDot("#aac8c6");
+const QColor globeLine("#92b5b7");
+const QColor cardShadow("#142b3b");
+const QColor cardFill("#e4f0ec");
+const QColor cardSidebar("#c5ddda");
+const QColor cardTitle("#69969a");
+const QColor cardRow("#b5d3ce");
+const QColor transferFill("#8ccec4");
+const QColor transferArrow("#204c57");
+} // namespace scene
 
 class ConnectionIllustration final : public QWidget {
 public:
@@ -63,8 +85,8 @@ protected:
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
         QLinearGradient panel(rect().topLeft(), rect().bottomRight());
-        panel.setColorAt(0, QColor("#284b57"));
-        panel.setColorAt(1, QColor("#192e42"));
+        panel.setColorAt(0, scene::panelTop);
+        panel.setColorAt(1, scene::panelBottom);
         painter.fillRect(rect(), panel);
 
         const qreal scale = qMin(width() / 270.0, height() / 330.0);
@@ -73,9 +95,9 @@ protected:
         painter.translate(-135, -158);
 
         painter.setBrush(Qt::NoBrush);
-        painter.setPen(QPen(QColor("#507782"), 1));
+        painter.setPen(QPen(scene::ringInner, 1));
         painter.drawEllipse(QPointF(135, 160), 105, 105);
-        painter.setPen(QPen(QColor("#42636f"), 1));
+        painter.setPen(QPen(scene::ringOuter, 1));
         painter.drawEllipse(QPointF(135, 160), 126, 126);
 
         paintBrowser(painter);
@@ -87,16 +109,16 @@ private:
     static void paintBrowser(QPainter &painter)
     {
         const QRectF frame(39, 76, 151, 115);
-        painter.setPen(QPen(QColor("#779ca4"), 1.3));
-        painter.setBrush(QColor("#264758"));
+        painter.setPen(QPen(scene::browserLine, 1.3));
+        painter.setBrush(scene::browserFill);
         painter.drawRoundedRect(frame, 12, 12);
         painter.drawLine(QPointF(39, 101), QPointF(190, 101));
 
         painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor("#aac8c6"));
+        painter.setBrush(scene::browserDot);
         for (const auto x : {53, 62, 71})
             painter.drawEllipse(QPointF(x, 89), 1.9, 1.9);
-        painter.setPen(QPen(QColor("#92b5b7"), 1.3));
+        painter.setPen(QPen(scene::globeLine, 1.3));
         painter.setBrush(Qt::NoBrush);
         painter.drawEllipse(QPointF(96, 141), 24, 24);
         painter.drawEllipse(QPointF(96, 141), 10, 24);
@@ -107,15 +129,15 @@ private:
     {
         const QRectF frame(101, 144, 132, 106);
         painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor("#142b3b"));
+        painter.setBrush(scene::cardShadow);
         painter.drawRoundedRect(frame.translated(0, 5), 12, 12);
-        painter.setBrush(QColor("#e4f0ec"));
+        painter.setBrush(scene::cardFill);
         painter.drawRoundedRect(frame, 12, 12);
-        painter.setBrush(QColor("#c5ddda"));
+        painter.setBrush(scene::cardSidebar);
         painter.drawRoundedRect(QRectF(111, 154, 20, 86), 6, 6);
-        painter.setBrush(QColor("#69969a"));
+        painter.setBrush(scene::cardTitle);
         painter.drawRoundedRect(QRectF(142, 161, 58, 5), 2.5, 2.5);
-        painter.setBrush(QColor("#b5d3ce"));
+        painter.setBrush(scene::cardRow);
         painter.drawRoundedRect(QRectF(142, 175, 69, 13), 5, 5);
         painter.drawRoundedRect(QRectF(155, 195, 57, 13), 5, 5);
         painter.drawRoundedRect(QRectF(142, 215, 46, 12), 5, 5);
@@ -124,9 +146,9 @@ private:
     static void paintTransfer(QPainter &painter)
     {
         painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor("#8ccec4"));
+        painter.setBrush(scene::transferFill);
         painter.drawEllipse(QPointF(191, 132), 19, 19);
-        painter.setPen(QPen(QColor("#204c57"), 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter.setPen(QPen(scene::transferArrow, 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         painter.drawLine(QPointF(183, 132), QPointF(198, 132));
         painter.drawPolyline(QPolygonF{QPointF(193, 127), QPointF(198, 132), QPointF(193, 137)});
     }
@@ -163,18 +185,18 @@ ConnectionDialog::ConnectionDialog(const QUrl &prefill, QWidget *parent) : QDial
     layout->addWidget(m_illustration);
 
     auto *content = new QVBoxLayout;
-    content->setContentsMargins(36, 56, 36, 22);
+    content->setContentsMargins(theme::space::Xl, theme::space::Xl * 2, theme::space::Xl, theme::space::L);
     content->setSpacing(0);
     layout->addLayout(content, 1);
     content->addWidget(workspace::label(tr("Подключение к порталу"), "connectionTitle", this));
-    content->addSpacing(9);
+    content->addSpacing(theme::space::S);
     content->addWidget(workspace::label(tr("Откроется страница входа Битрикс24 в Chrome. Выберите удобный способ входа."),
                                         "connectionHint", this));
-    content->addSpacing(25);
+    content->addSpacing(theme::space::Xl);
 
     auto *caption = workspace::label(tr("&Адрес портала"), "connectionCaption", this);
     content->addWidget(caption);
-    content->addSpacing(7);
+    content->addSpacing(theme::space::S);
 
     m_address = new QLineEdit(this);
     m_address->setObjectName(QStringLiteral("connectionAddress"));
@@ -194,7 +216,7 @@ ConnectionDialog::ConnectionDialog(const QUrl &prefill, QWidget *parent) : QDial
         m_address->setText(displayAddress);
     }
     content->addWidget(m_address);
-    content->addSpacing(9);
+    content->addSpacing(theme::space::S);
 
     m_feedback = workspace::label({}, "connectionFeedback", this);
     m_feedback->setAccessibleName(tr("Состояние подключения"));
@@ -205,7 +227,7 @@ ConnectionDialog::ConnectionDialog(const QUrl &prefill, QWidget *parent) : QDial
     m_continue->setCursor(Qt::PointingHandCursor);
     resetFeedback();
     content->addWidget(m_continue);
-    content->addSpacing(9);
+    content->addSpacing(theme::space::S);
     content->addWidget(m_feedback);
     content->addStretch();
 

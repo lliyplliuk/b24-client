@@ -181,7 +181,7 @@ private:
     QPushButton *m_chatSend = nullptr;
     QLineEdit *m_chatSearch = nullptr;
     QLabel *m_chatSearchProgress = nullptr;
-    QPushButton *m_chatSearchClear = nullptr;
+    QPushButton *m_resetChatSearch = nullptr;
     QAction *m_newChatAction = nullptr;
     QPushButton *m_newChatButton = nullptr;
     QPointer<ui::NewChatDialog> m_newChatDialog;

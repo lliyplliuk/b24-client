@@ -3,7 +3,17 @@
 #include "ui/glyphs.h"
 #include <QPushButton>
 
+class QIcon;
+class QLineEdit;
+
 namespace bx::ui {
+
+// The one way to clear a search field: the line edit's built-in clear button, drawn with
+// Glyph::Close. Search fields never get a button of their own.
+void enableClearButton(QLineEdit *edit);
+
+// A glyph as an icon of the given color, for buttons that have their own style sheet.
+QIcon glyphIcon(Glyph glyph, const QColor &color, int size);
 
 class GlyphButton final : public QPushButton {
 public:

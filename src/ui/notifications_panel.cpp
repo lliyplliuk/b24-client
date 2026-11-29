@@ -1,6 +1,8 @@
 #include "ui/notifications_panel.h"
 
+#include "ui/glyph_button.h"
 #include "ui/task_dialog_controls.h"
+#include "ui/theme.h"
 #include "ui/workspace_presentation.h"
 #include <QAction>
 #include <QApplication>
@@ -21,10 +23,10 @@ NotificationsPanel::NotificationsPanel(Backend *backend, bool readOnly, Workspac
     : QWidget(parent), m_backend(backend), m_readOnly(readOnly), m_workspace(std::move(workspace))
 {
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(24, 19, 24, 15);
-    layout->setSpacing(12);
+    layout->setContentsMargins(theme::space::L, theme::space::M, theme::space::L, theme::space::L);
+    layout->setSpacing(theme::space::M);
     auto *header = new QHBoxLayout;
-    header->addWidget(label(QStringLiteral("События"), "pageTitle", this), 1);
+    header->addWidget(label(QStringLiteral("Уведомления"), "pageTitle", this), 1);
     m_noticeReadAll = ui::button(QStringLiteral("Отметить все прочитанными"),
                                   QStringLiteral("Прочитать все уведомления"), this);
     header->addWidget(m_noticeReadAll, 0, Qt::AlignTop);
@@ -42,7 +44,7 @@ NotificationsPanel::NotificationsPanel(Backend *backend, bool readOnly, Workspac
     ui::editor(m_noticeSearch);
     m_noticeSearch->setAccessibleName(QStringLiteral("Поиск уведомлений"));
     m_noticeSearch->setPlaceholderText(QStringLiteral("Поиск уведомлений"));
-    m_noticeSearch->setClearButtonEnabled(true);
+    ui::enableClearButton(m_noticeSearch);
     m_noticeSearch->setMaxLength(200);
     filters->addWidget(m_noticeSearch, 1);
     m_noticeUnreadOnly = new QCheckBox(QStringLiteral("Только непрочитанные"), this);

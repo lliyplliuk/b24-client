@@ -1,5 +1,6 @@
 #include "ui/worktime_panel.h"
 #include "ui/theme.h"
+#include "ui/glyph_button.h"
 
 #include "core/operations.h"
 
@@ -105,7 +106,7 @@ public:
         if (role == Qt::TextAlignmentRole)
             return int(Qt::AlignCenter);
         if (role == Qt::BackgroundRole && m_sheet.month.addDays(index.column()).dayOfWeek() >= Qt::Saturday)
-            return QColor("#edf1ed");
+            return theme::palette().tabHover;
         const auto *entry = day(index);
         if (role == Qt::DisplayRole)
             return entry && !entry->value.isEmpty() ? entry->value : QStringLiteral("—");
@@ -144,8 +145,8 @@ WorktimePanel::WorktimePanel(Backend *backend, WorktimeApi *worktime, QWidget *p
     setObjectName(QStringLiteral("worktimePanel"));
     setAccessibleName(QStringLiteral("Рабочее время"));
     auto *content = new QVBoxLayout(this);
-    content->setContentsMargins(24, 18, 24, 16);
-    content->setSpacing(10);
+    content->setContentsMargins(theme::space::L, theme::space::M, theme::space::L, theme::space::L);
+    content->setSpacing(theme::space::S);
     content->addWidget(workspace::label(QStringLiteral("Рабочее время"), "pageTitle", this));
 
     auto *day = new QHBoxLayout;
@@ -181,14 +182,14 @@ WorktimePanel::WorktimePanel(Backend *backend, WorktimeApi *worktime, QWidget *p
     m_workdayError = caption(this, QStringLiteral("Ошибка рабочего дня"));
     content->addWidget(m_workdayDetails);
     content->addWidget(m_workdayError);
-    content->addSpacing(5);
+    content->addSpacing(theme::space::Xs);
 
     m_sheetHeading = new QWidget(this);
     auto *sheet = new QHBoxLayout(m_sheetHeading);
     sheet->setContentsMargins(0, 0, 0, 0);
     sheet->addWidget(workspace::label(QStringLiteral("Табель"), "sectionTitle", this), 1);
-    m_previous = button(QStringLiteral("‹"), QStringLiteral("Предыдущий месяц"), this);
-    m_next = button(QStringLiteral("›"), QStringLiteral("Следующий месяц"), this);
+    m_previous = new ui::GlyphButton(ui::Glyph::ChevronLeft, QStringLiteral("Предыдущий месяц"), this);
+    m_next = new ui::GlyphButton(ui::Glyph::ChevronRight, QStringLiteral("Следующий месяц"), this);
     m_period = workspace::label({}, "quiet", this);
     m_period->setAccessibleName(QStringLiteral("Месяц табеля"));
     m_period->setAlignment(Qt::AlignCenter);
@@ -197,7 +198,7 @@ WorktimePanel::WorktimePanel(Backend *backend, WorktimeApi *worktime, QWidget *p
     sheet->addWidget(m_previous);
     sheet->addWidget(m_period);
     sheet->addWidget(m_next);
-    sheet->addSpacing(9);
+    sheet->addSpacing(theme::space::S);
     sheet->addWidget(m_export);
     content->addWidget(m_sheetHeading);
 
@@ -211,13 +212,13 @@ WorktimePanel::WorktimePanel(Backend *backend, WorktimeApi *worktime, QWidget *p
     m_table->setAlternatingRowColors(true);
     m_table->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
     m_table->setStyleSheet(theme::expand(QStringLiteral(R"(
-        QTableView { background: @surface@; alternate-background-color: #f7f8f3;
-                     color: @ink@; border: 1px solid @border@; gridline-color: #e3e9e6;
-                     selection-background-color: #d0e9e4; selection-color: @ink@; }
-        QHeaderView { background: #f0f4ef; }
-        QHeaderView::section { color: #214852; background: #e9f0ed; padding: 3px 7px;
+        QTableView { background: @surface@; alternate-background-color: @directory@;
+                     color: @ink@; border: 1px solid @border@; gridline-color: @border@;
+                     selection-background-color: @selected@; selection-color: @ink@; }
+        QHeaderView { background: @tabSelected@; }
+        QHeaderView::section { color: @ink@; background: @tabSelected@; padding: @sXs@ @sS@;
                                border: 0; border-bottom: 1px solid @border@; }
-        QTableCornerButton::section { background: #e9f0ed; border: 0; }
+        QTableCornerButton::section { background: @tabSelected@; border: 0; }
     )")));
     m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
     m_table->horizontalHeader()->setDefaultSectionSize(48);
@@ -570,16 +571,16 @@ void WorktimePanel::changeWorkdayAt(WorkdayAction action)
     dialog.setWindowTitle(trigger->text());
     dialog.setMinimumWidth(365);
     dialog.setStyleSheet(theme::expand(QStringLiteral(R"(
-        QDialog#worktimeManualDialog { background: #f1f2ed; }
+        QDialog#worktimeManualDialog { background: @background@; }
         QDateTimeEdit, QLineEdit#workspaceEditor, QPlainTextEdit#workspaceEditor {
-            color: @ink@; background: @surface@; border: 1px solid @buttonBorder@;
-            border-radius: 6px; padding: 5px 7px;
+            color: @ink@; background: @surface@; border: 1px solid @inputBorder@;
+            border-radius: @rSmall@; padding: @sXs@ @sS@;
         }
         QDateTimeEdit:focus, QLineEdit#workspaceEditor:focus, QPlainTextEdit#workspaceEditor:focus { border-color: @accent@; }
     )")));
     auto *layout = new QFormLayout(&dialog);
-    layout->setContentsMargins(16, 14, 16, 14);
-    layout->setSpacing(9);
+    layout->setContentsMargins(theme::space::L, theme::space::M, theme::space::L, theme::space::M);
+    layout->setSpacing(theme::space::S);
     auto *date = new QDateEdit(recommended.isValid() ? recommended : QDate::currentDate(), &dialog);
     date->setDisplayFormat(QStringLiteral("dd.MM.yyyy"));
     date->setCalendarPopup(true);

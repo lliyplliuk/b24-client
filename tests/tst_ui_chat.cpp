@@ -1,7 +1,9 @@
 #include "ui/chat_view_bar.h"
 #include "pilot_fixture.h"
 #include "ui/chat_panel.h"
+#include "ui/row_painter.h"
 #include "ui/workspace_directory.h"
+#include "ui/workspace_row_style.h"
 
 using namespace bx;
 using namespace bx::test;
@@ -1064,6 +1066,109 @@ private slots:
         verifyRefresh();
     }
 
+    void emptyChatSearchNamesTheQueryAndOffersAReset()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(960, 650);
+        window.show();
+        QApplication::setActiveWindow(&window);
+        auto *chats = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
+        auto *search = findAccessible<QLineEdit>(&window, QStringLiteral("Поиск чатов"));
+        QVERIFY(chats && search);
+        QVERIFY(!findAccessible<QPushButton>(&window, QStringLiteral("Очистить поиск")) ||
+                !findAccessible<QPushButton>(&window, QStringLiteral("Очистить поиск"))->isVisible());
+        search->setText(QStringLiteral("ничего"));
+        QTest::keyClick(search, Qt::Key_Return);
+        emit backend->chatsFound(QStringLiteral("ничего"), {});
+        QTRY_COMPARE(chats->count(), 1);
+        QCOMPARE(chats->item(0)->data(workspace::Detail).toString(), QStringLiteral("Чатов по «ничего» нет"));
+        auto *reset = findAccessible<QPushButton>(&window, QStringLiteral("Очистить поиск"));
+        QVERIFY(reset && reset->isVisible());
+        reset->click();
+        QVERIFY(search->text().isEmpty());
+        QVERIFY(!reset->isVisible());
+        QVERIFY(chats->count() > 1 || !chats->item(0)->data(workspace::Id).toString().isEmpty());
+    }
+
+    void searchFieldsClearWithTheBuiltInGlyphButton()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(960, 650);
+        window.show();
+        auto *search = findAccessible<QLineEdit>(&window, QStringLiteral("Поиск чатов"));
+        QVERIFY(search);
+        QVERIFY(search->isClearButtonEnabled());
+        QVERIFY(!findAccessible<QPushButton>(&window, QStringLiteral("Очистить поиск чатов")));
+        auto *action = search->findChild<QAction *>(QStringLiteral("_q_qlineeditclearaction"));
+        QVERIFY(action);
+        QVERIFY(!action->icon().isNull());
+    }
+
+    void unfocusedSelectedMessageIsNotOutlinedWithAccent()
+    {
+        QListWidget list;
+        list.resize(400, 120);
+        auto *delegate = workspace::configureRows(&list, workspace::Row::Message);
+        auto *item = workspace::addRow(&list, QStringLiteral("Анна"), QStringLiteral("Привет"), QStringLiteral("10:00"),
+                                       QStringLiteral("m-1"));
+        item->setData(workspace::Outgoing, false);
+        const auto render = [&](QStyle::State state) {
+            QImage image(400, 100, QImage::Format_RGB32);
+            image.fill(Qt::white);
+            QStyleOptionViewItem option;
+            option.rect = image.rect();
+            option.state = state;
+            QPainter painter(&image);
+            delegate->paint(&painter, option, list.model()->index(0, 0));
+            painter.end();
+            return image;
+        };
+        const auto plain = render(QStyle::State_Enabled);
+        QCOMPARE(render(QStyle::State_Enabled | QStyle::State_Selected), plain);
+        QVERIFY(render(QStyle::State_Enabled | QStyle::State_Selected | QStyle::State_HasFocus) != plain);
+    }
+
+    void profileSettingsGroupChatOptionsApartFromTheSystemOnes()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.show();
+        auto *profile = findAccessible<QPushButton>(&window, QStringLiteral("Настройки профиля"));
+        QVERIFY(profile);
+        profile->click();
+        QDialog *dialog = nullptr;
+        for (auto *candidate : window.findChildren<QDialog *>())
+            if (candidate->windowTitle() == QStringLiteral("Настройки профиля"))
+                dialog = candidate;
+        QVERIFY(dialog);
+        const auto titles = dialog->findChildren<QLabel *>();
+        const auto group = [&titles](const char *name) -> QLabel * {
+            for (auto *label : titles)
+                if (label->objectName() == QLatin1String(name))
+                    return label;
+            return nullptr;
+        };
+        auto *chats = group("settingsGroupChats");
+        QVERIFY(chats);
+        QCOMPARE(chats->text(), QStringLiteral("Чаты"));
+        QCOMPARE(chats->property("textRole").toString(), QStringLiteral("title"));
+        for (auto *label : titles)
+            QVERIFY(label->text() != QStringLiteral("Список чатов"));
+        auto *dismissed = dialog->findChild<QCheckBox *>();
+        QVERIFY(dismissed);
+        QVERIFY(dismissed->mapTo(dialog, QPoint()).y() > chats->mapTo(dialog, QPoint()).y());
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
+        auto *system = group("settingsGroupSystem");
+        QVERIFY(system);
+        QCOMPARE(system->text(), QStringLiteral("Система"));
+        const auto autostart = dialog->findChildren<QCheckBox *>().last();
+        QVERIFY(system->mapTo(dialog, QPoint()).y() > dismissed->mapTo(dialog, QPoint()).y());
+        QVERIFY(autostart->mapTo(dialog, QPoint()).y() > system->mapTo(dialog, QPoint()).y());
+#endif
+    }
+
     void searchesChatsAndMessagesWithoutPushOverwrite()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
@@ -1248,9 +1353,7 @@ private slots:
         tabs->setState(ui::ChatViewBar::Tasks, false);
         QCOMPARE(search->text(), QStringLiteral("кран"));
         QCOMPARE(input->toPlainText(), QStringLiteral("Черновик задачи"));
-        auto *clear = findAccessible<QPushButton>(&window, QStringLiteral("Очистить поиск чатов"));
-        QVERIFY(clear);
-        clear->click();
+        search->clear();
 
         auto openPin = [](QListWidget *rows, int row, const QString &label) {
             const auto point = rows->visualItemRect(rows->item(row)).center();

@@ -77,11 +77,10 @@ QWidget *ChatPanel::createDirectory(QWidget *splitter)
     chatSearchRow->setSpacing(2);
     m_chatSearch = new QLineEdit(side);
     ui::editor(m_chatSearch);
+    ui::enableClearButton(m_chatSearch);
     m_chatSearch->setAccessibleName(QStringLiteral("Поиск чатов"));
     m_chatSearch->setPlaceholderText(QStringLiteral("Поиск чатов"));
     chatSearchRow->addWidget(m_chatSearch, 1);
-    m_chatSearchClear = new ui::GlyphButton(ui::Glyph::Close, QStringLiteral("Очистить поиск чатов"), side);
-    chatSearchRow->addWidget(m_chatSearchClear);
     const auto newChat = QStringLiteral("Новый чат");
     m_newChatAction = new QAction(newChat, this);
     m_newChatAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_N));
@@ -106,6 +105,10 @@ QWidget *ChatPanel::createDirectory(QWidget *splitter)
     connect(m_clearUnreadFilter, &QPushButton::clicked, this,
             [this] { m_chatTabs->setState(m_chatTabs->view(), false); });
     sideLayout->insertWidget(3, m_clearUnreadFilter);
+    m_resetChatSearch = ui::button(QStringLiteral("Очистить поиск"), QStringLiteral("Очистить поиск"), side);
+    m_resetChatSearch->hide();
+    connect(m_resetChatSearch, &QPushButton::clicked, this, &ChatPanel::clearChatSearch);
+    sideLayout->insertWidget(4, m_resetChatSearch);
     connect(m_chatSearch, &QLineEdit::returnPressed, this, &ChatPanel::runSearchChats);
     connect(m_chatSearch, &QLineEdit::textChanged, this, [this](const QString &text) {
         if (text.trimmed().isEmpty())
@@ -113,7 +116,6 @@ QWidget *ChatPanel::createDirectory(QWidget *splitter)
         else
             m_chatSearchTimer->start();
     });
-    connect(m_chatSearchClear, &QPushButton::clicked, this, &ChatPanel::clearChatSearch);
     return side;
 }
 
@@ -440,7 +442,8 @@ void ChatPanel::showChatResults(const QVector<Chat> &chats, bool useSearchMode, 
             emit directoryEmpty();
             auto text = m_chatScope == 0 ? QStringLiteral("Чатов пока нет") : QStringLiteral("Чатов задач пока нет");
             if (searching)
-                text = QStringLiteral("Ничего не найдено");
+                text = m_chatScope == 0 ? QStringLiteral("Чатов по «%1» нет").arg(directory.query)
+                                        : QStringLiteral("Чатов задач по «%1» нет").arg(directory.query);
             else if (unreadOnly)
                 text = QStringLiteral("Нет непрочитанных в «%1»").arg(m_chatTabs->viewTitle(filter));
             else if (filter >= FirstFolder)
@@ -457,6 +460,7 @@ void ChatPanel::showChatResults(const QVector<Chat> &chats, bool useSearchMode, 
                 workspace::emptyRow(m_chats, text);
         }
         m_clearUnreadFilter->setVisible(ordered.isEmpty() && unreadOnly && !searching);
+        m_resetChatSearch->setVisible(ordered.isEmpty() && searching);
         if (preserveViewport) {
             if (selected && !m_retainedTaskChat.id.isEmpty() && m_chats->viewport()->rect().intersects(selectedRect))
                 restoreListViewport(m_chats, {{initialId}, selectedRect.top(), anchor.scroll});

@@ -58,11 +58,14 @@ void MessageRowPainter::paintMessage(QPainter &p, const QStyleOptionViewItem &op
         const QRect avatar(r.left() + 4, bubble.top() + 4, 26, 26);
         paintAvatar(p, avatar, title, AvatarKind::Person, index.data(AvatarImage).value<QPixmap>());
     }
-    const auto outline = option.state & QStyle::State_Selected ? Accent
+    // The accent contour marks the current message only while the list holds the focus; a selection
+    // nobody is looking at must not read as a special message.
+    const bool current = option.state & QStyle::State_Selected && option.state & QStyle::State_HasFocus;
+    const auto outline = current ? Accent
         : system ? QColor("#bfcec5") : outgoing ? QColor("#9fc6b3") : QColor("#c2d2c7");
     if (rows.m_style != Row::TaskContent && index.data(SpecialMessagePainter::StickerUrl).toUrl().isEmpty())
         fill(p, bubble, system ? QColor("#e2ebe6") : outgoing ? QColor("#c8e7d8") : Surface,
-             itemOutline(option, outline), system ? 7 : 12);
+             outline, system ? 7 : 12);
     if (!title.isEmpty())
         line(p, QRect(bubble.left() + 12, bubble.top() + 4, bubble.width() - 23, RowPainter::messageHeaderHeight),
              title, ui::secondaryTextPixels, Accent, true);

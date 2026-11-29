@@ -6,7 +6,9 @@
 #include "ui/message_files.h"
 #include "ui/chat_widgets.h"
 #include "ui/task_dialogs.h"
+#include "ui/theme.h"
 #include "ui/typography.h"
+#include "ui/widget_role.h"
 #include "ui/workspace_directory.h"
 #include "ui/workspace_presentation.h"
 #include "ui/workspace_style.h"
@@ -178,9 +180,17 @@ void MainWindow::showProfileSettings()
         m_profileSettings->setProperty("workspaceDialog", true);
         m_profileSettings->setWindowTitle(QStringLiteral("Настройки профиля"));
         auto *layout = new QVBoxLayout(m_profileSettings);
-        layout->setContentsMargins(24, 20, 24, 20);
-        layout->setSpacing(15);
-        layout->addWidget(label(QStringLiteral("Список чатов"), "sectionTitle", m_profileSettings));
+        layout->setContentsMargins(theme::space::Xl, theme::space::L, theme::space::Xl, theme::space::L);
+        layout->setSpacing(theme::space::S);
+        const auto groupTitle = [this, layout](const QString &text, const char *name, bool separated) {
+            if (separated)
+                layout->addSpacing(theme::space::L);
+            auto *title = label(text, name, m_profileSettings);
+            title->setAccessibleName(text);
+            theme::setTextRole(title, theme::TextRole::Title);
+            layout->addWidget(title);
+        };
+        groupTitle(QStringLiteral("Чаты"), "settingsGroupChats", false);
         const auto text = QStringLiteral("Показывать чаты с уволенными сотрудниками");
         m_dismissedChatsCheck = new QCheckBox(text, m_profileSettings);
         m_dismissedChatsCheck->setAccessibleName(text);
@@ -199,16 +209,6 @@ void MainWindow::showProfileSettings()
             if (m_chatPanel)
                 m_chatPanel->setShowDismissedChats(show);
         });
-#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
-        m_autostartCheck = new QCheckBox(QStringLiteral("Запускать при входе в систему"), m_profileSettings);
-        layout->addWidget(m_autostartCheck);
-        connect(m_autostartCheck, &QCheckBox::clicked, this, [this](bool enabled) {
-            if (!autostart::setEnabled(enabled)) {
-                m_autostartCheck->setChecked(autostart::isEnabled());
-                setStatus(QStringLiteral("Не удалось изменить настройку автозапуска."));
-            }
-        });
-#endif
         auto *sendLabel = new QLabel(QStringLiteral("Отправка"), m_profileSettings);
         auto *sendKey = new QComboBox(m_profileSettings);
         sendLabel->setBuddy(sendKey);
@@ -236,6 +236,17 @@ void MainWindow::showProfileSettings()
         sendRow->addWidget(sendLabel);
         sendRow->addWidget(sendKey, 1);
         layout->addLayout(sendRow);
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
+        groupTitle(QStringLiteral("Система"), "settingsGroupSystem", true);
+        m_autostartCheck = new QCheckBox(QStringLiteral("Запускать при входе в систему"), m_profileSettings);
+        layout->addWidget(m_autostartCheck);
+        connect(m_autostartCheck, &QCheckBox::clicked, this, [this](bool enabled) {
+            if (!autostart::setEnabled(enabled)) {
+                m_autostartCheck->setChecked(autostart::isEnabled());
+                setStatus(QStringLiteral("Не удалось изменить настройку автозапуска."));
+            }
+        });
+#endif
         auto *done = ui::button(QStringLiteral("Готово"), QStringLiteral("Закрыть настройки профиля"),
                                 m_profileSettings);
         connect(done, &QPushButton::clicked, m_profileSettings, &QDialog::accept);

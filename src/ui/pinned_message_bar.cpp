@@ -1,6 +1,7 @@
 #include "ui/pinned_message_bar.h"
 #include "ui/theme.h"
 
+#include "ui/glyph_button.h"
 #include "ui/message_markup.h"
 #include "ui/typography.h"
 #include <QHBoxLayout>
@@ -17,10 +18,10 @@ PinnedMessageBar::PinnedMessageBar(QWidget *parent)
     setStyleSheet(theme::expand(QStringLiteral(R"(
             QWidget#pinnedMessageBar QPushButton {
                 text-align: left; padding: 5px 10px; margin-bottom: 2px;
-                color: @accent@; background: #eaf3ef; border: 1px solid #becec7; border-radius: 4px;
+                color: @accent@; background: @button@; border: 1px solid @buttonBorder@; border-radius: @rHandle@;
             }
             QWidget#pinnedMessageBar QPushButton#choosePinnedMessage { text-align: center; padding: 5px 0; }
-            QWidget#pinnedMessageBar QPushButton:hover { background: #dfede7; }
+            QWidget#pinnedMessageBar QPushButton:hover { background: @buttonHover@; }
             QWidget#pinnedMessageBar QPushButton:focus { border-color: @accent@; }
         )")));
     auto *layout = new QHBoxLayout(this);
@@ -32,7 +33,8 @@ PinnedMessageBar::PinnedMessageBar(QWidget *parent)
     m_body->setAutoDefault(false);
     m_body->setCursor(Qt::PointingHandCursor);
     layout->addWidget(m_body, 1);
-    m_selector = new QPushButton(QStringLiteral("▾"), this);
+    m_selector = new QPushButton(this);
+    m_selector->setIcon(glyphIcon(Glyph::ChevronDown, theme::palette().accent, 16));
     m_selector->setObjectName(QStringLiteral("choosePinnedMessage"));
     m_selector->setAccessibleName(QStringLiteral("Выбрать закреплённое сообщение"));
     m_selector->setToolTip(m_selector->accessibleName());

@@ -1,7 +1,9 @@
 #include "ui/chat_photo_dialog.h"
 
 #include "ui/photo_viewer_input.h"
+#include "ui/glyph_button.h"
 #include "ui/loading_indicator.h"
+#include "ui/theme.h"
 #include "ui/message_menu_window.h"
 #include <QHBoxLayout>
 #include <QVBoxLayout>
@@ -22,19 +24,19 @@ ChatPhotoDialog::ChatPhotoDialog(QWidget *parent, const QString &name, SaveActio
     const auto *display = parent ? parent->screen() : screen();
     const auto available = display ? display->availableGeometry().size() : QSize(960, 620);
     resize(qMin(920, available.width() - 44), qMin(690, available.height() - 60));
-    setStyleSheet(QStringLiteral(R"(
-            QDialog#chatPhotoViewer { background: #21333b; color: #edf3f0; }
-            QDialog#chatPhotoViewer QLabel { color: #edf3f0; }
+    setStyleSheet(theme::expand(QStringLiteral(R"(
+            QDialog#chatPhotoViewer { background: @rail@; color: @railItemInk@; }
+            QDialog#chatPhotoViewer QLabel { color: @railItemInk@; }
             QDialog#chatPhotoViewer QPushButton {
-                background: #2a434c; color: #edf3f0; border: 1px solid #4d6670;
-                border-radius: 6px; padding: 6px 9px;
+                background: @railBrand@; color: @railItemInk@; border: 1px solid @tabInk@;
+                border-radius: @rSmall@; padding: @sXs@ @sS@;
             }
-            QDialog#chatPhotoViewer QPushButton:hover { background: #365662; }
-            QDialog#chatPhotoViewer QPushButton:focus { border-color: #a4ccbc; }
-            QDialog#chatPhotoViewer QPushButton:disabled { color: #9baeb1; }
-        )"));
+            QDialog#chatPhotoViewer QPushButton:hover { background: @tabInk@; }
+            QDialog#chatPhotoViewer QPushButton:focus { border-color: @accentFocus@; }
+            QDialog#chatPhotoViewer QPushButton:disabled { color: @iconDisabledInk@; }
+        )")));
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(9, 9, 9, 9);
+    layout->setContentsMargins(theme::space::S, theme::space::S, theme::space::S, theme::space::S);
     m_viewport = new QStackedWidget(this);
     m_canvas = new ChatPhotoCanvas(m_viewport);
     m_state = new QLabel(QStringLiteral("Загружаем оригинал фотографии…"), m_viewport);
@@ -42,7 +44,7 @@ ChatPhotoDialog::ChatPhotoDialog(QWidget *parent, const QString &name, SaveActio
     m_state->setTextFormat(Qt::PlainText);
     m_state->setWordWrap(true);
     m_state->setAlignment(Qt::AlignCenter);
-    m_state->setStyleSheet(QStringLiteral("background: #142329; padding: 16px;"));
+    m_state->setStyleSheet(theme::expand(QStringLiteral("background: @rail@; padding: @sL@;")));
     setLoadingIndicator(m_state, true);
     m_viewport->addWidget(m_canvas);
     m_viewport->addWidget(m_state);
@@ -54,11 +56,13 @@ ChatPhotoDialog::ChatPhotoDialog(QWidget *parent, const QString &name, SaveActio
         });
     }
     auto *photoRow = new QHBoxLayout;
-    photoRow->setSpacing(6);
-    m_previous = new QPushButton(QStringLiteral("‹"), this);
+    photoRow->setSpacing(theme::space::S);
+    m_previous = new QPushButton(this);
+    m_previous->setIcon(glyphIcon(Glyph::ChevronLeft, theme::palette().railItemInk, 20));
     m_previous->setAccessibleName(QStringLiteral("Предыдущая фотография"));
     m_previous->setAutoDefault(false);
-    m_next = new QPushButton(QStringLiteral("›"), this);
+    m_next = new QPushButton(this);
+    m_next->setIcon(glyphIcon(Glyph::ChevronRight, theme::palette().railItemInk, 20));
     m_next->setAccessibleName(QStringLiteral("Следующая фотография"));
     m_next->setAutoDefault(false);
     photoRow->addWidget(m_previous);
@@ -79,7 +83,7 @@ ChatPhotoDialog::ChatPhotoDialog(QWidget *parent, const QString &name, SaveActio
     addNavigation(m_next, Qt::Key_Right, 1);
     auto *photo = m_canvas;
     auto *toolbar = new QHBoxLayout;
-    toolbar->setSpacing(6);
+    toolbar->setSpacing(theme::space::S);
     auto *out = new QPushButton(QStringLiteral("−"), this);
     out->setAccessibleName(QStringLiteral("Уменьшить фотографию"));
     auto *in = new QPushButton(QStringLiteral("+"), this);

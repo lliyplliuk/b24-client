@@ -88,6 +88,52 @@ private slots:
         QCOMPARE(ringing.takeLast().first().toBool(), false);
     }
 
+    void notificationsSectionIsNamedConsistently()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(1100, 700);
+        window.show();
+        auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
+        QVERIFY(sections);
+        sections->setCurrentRow(2);
+        QCOMPARE(sections->item(2)->data(ui::SectionRailCaption).toString(), QStringLiteral("Уведомления"));
+        auto *list = findAccessible<QListWidget>(&window, QStringLiteral("Уведомления"));
+        QVERIFY(list);
+        bool titled = false;
+        for (const auto *label : window.findChildren<QLabel *>(QStringLiteral("pageTitle")))
+            titled |= label->isVisible() && label->text() == QStringLiteral("Уведомления");
+        QVERIFY(titled);
+        for (const auto *label : window.findChildren<QLabel *>())
+            QVERIFY(label->text() != QStringLiteral("События"));
+    }
+
+    void noticeCardsSpanTheWholeColumnUnderTheHeader()
+    {
+        QListWidget list;
+        auto *delegate = workspace::configureRows(&list, workspace::Row::Notice);
+        auto *item = workspace::addMarkupRow(&list, QStringLiteral("Заголовок"), QStringLiteral("Текст"),
+                                             QStringLiteral("10:00"), QStringLiteral("n-1"));
+        workspace::NoticeRow notice;
+        notice.day = QStringLiteral("Сегодня");
+        item->setData(workspace::NoticePresentation, QVariant::fromValue(notice));
+        const auto index = list.model()->index(0, 0);
+        QImage image(1100, delegate->sizeHint(QStyleOptionViewItem(), index).height() + 20, QImage::Format_RGB32);
+        image.fill(Qt::magenta);
+        QStyleOptionViewItem option;
+        option.rect = image.rect();
+        QPainter painter(&image);
+        delegate->paint(&painter, option, index);
+        painter.end();
+        QVERIFY(image.pixelColor(1000, 30 + 20) != QColor(Qt::magenta));
+        // The day heading starts at the card's own left edge.
+        bool headingAtEdge = false;
+        for (int y = 2; y < 26 && !headingAtEdge; ++y)
+            for (int x = 0; x < 6; ++x)
+                headingAtEdge |= image.pixelColor(x, y) != QColor(Qt::magenta);
+        QVERIFY(headingAtEdge);
+    }
+
     void notificationFiltersKeepPendingAndFailedHistoryVisible()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
