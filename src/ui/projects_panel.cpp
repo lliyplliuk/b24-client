@@ -1,4 +1,5 @@
 #include "ui/projects_panel.h"
+#include "ui/glyph_button.h"
 #include "ui/theme.h"
 
 #include "ui/board_widget.h"
@@ -50,7 +51,7 @@ ProjectsPanel::ProjectsPanel(Backend *backend, Workspace workspace, QWidget *par
     ui::editor(m_projectNameSearch);
     m_projectNameSearch->setAccessibleName(QStringLiteral("Поиск по названию проектов"));
     m_projectNameSearch->setPlaceholderText(QStringLiteral("Название проекта"));
-    m_projectNameSearch->setClearButtonEnabled(true);
+    ui::enableClearButton(m_projectNameSearch);
     projectSearchRow->addWidget(m_projectNameSearch, 1);
     auto *projectSideLayout = qobject_cast<QVBoxLayout *>(side->layout());
     if (projectSideLayout)
@@ -173,7 +174,7 @@ ProjectsPanel::ProjectsPanel(Backend *backend, Workspace workspace, QWidget *par
     ui::editor(m_filter);
     m_filter->setAccessibleName(QStringLiteral("Фильтр задач"));
     m_filter->setPlaceholderText(QStringLiteral("Название или №"));
-    m_filter->setClearButtonEnabled(true);
+    ui::enableClearButton(m_filter);
     connect(m_filter, &QLineEdit::textChanged, this, [this](const QString &text) {
         const bool hadResults = m_projectSearchDisplayed;
         m_projectSearchDisplayed = false;

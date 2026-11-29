@@ -1091,6 +1091,57 @@ private slots:
         QVERIFY(chats->count() > 1 || !chats->item(0)->data(workspace::Id).toString().isEmpty());
     }
 
+    void chatSearchResetFollowsTheDirectoryState()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->holdTaskChatDirectory = true;
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(960, 650);
+        window.show();
+        QApplication::setActiveWindow(&window);
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
+        auto *reset = findAccessible<QPushButton>(&window, QStringLiteral("Очистить поиск"));
+        QVERIFY(tabs && reset);
+        // A found-nothing search on the recent chats offers the reset; the other tab does not inherit it.
+        auto *search = findAccessible<QLineEdit>(&window, QStringLiteral("Поиск чатов"));
+        QVERIFY(search);
+        search->setText(QStringLiteral("ничего"));
+        QTest::keyClick(search, Qt::Key_Return);
+        emit backend->chatsFound(QStringLiteral("ничего"), {});
+        QTRY_VERIFY(reset->isVisible());
+        tabs->setState(ui::ChatViewBar::Tasks, false);
+        QVERIFY(reset->isHidden());
+        // A search that found nothing, then the directory failing to load: the error is not offered a reset.
+        auto *taskSearch = findAccessible<QLineEdit>(&window, QStringLiteral("Поиск чатов задач"));
+        QVERIFY(taskSearch);
+        taskSearch->setText(QStringLiteral("пусто"));
+        QTest::keyClick(taskSearch, Qt::Key_Return);
+        emit backend->taskChatsFound(QStringLiteral("пусто"), {});
+        QTRY_VERIFY(reset->isVisible());
+        emit backend->failed(operationKey(OperationKind::TaskChats), QStringLiteral("Нет сети"));
+        QVERIFY(reset->isHidden());
+    }
+
+    void escapeInTheChatSearchClearsIt()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(960, 650);
+        window.show();
+        QApplication::setActiveWindow(&window);
+        auto *search = findAccessible<QLineEdit>(&window, QStringLiteral("Поиск чатов"));
+        QVERIFY(search);
+        search->setFocus();
+        search->setText(QStringLiteral("ничего"));
+        QTest::keyClick(search, Qt::Key_Return);
+        emit backend->chatsFound(QStringLiteral("ничего"), {});
+        QTest::keyClick(search, Qt::Key_Escape);
+        QVERIFY(search->text().isEmpty());
+        auto *chats = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
+        QVERIFY(chats);
+        QTRY_VERIFY(!chats->item(0)->data(workspace::Id).toString().isEmpty());
+    }
+
     void searchFieldsClearWithTheBuiltInGlyphButton()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
@@ -1127,7 +1178,10 @@ private slots:
         };
         const auto plain = render(QStyle::State_Enabled);
         QCOMPARE(render(QStyle::State_Enabled | QStyle::State_Selected), plain);
-        QVERIFY(render(QStyle::State_Enabled | QStyle::State_Selected | QStyle::State_HasFocus) != plain);
+        // The contour goes with the list's focus: the focused message has it selected or not.
+        const auto focused = render(QStyle::State_Enabled | QStyle::State_HasFocus);
+        QVERIFY(focused != plain);
+        QCOMPARE(render(QStyle::State_Enabled | QStyle::State_Selected | QStyle::State_HasFocus), focused);
     }
 
     void profileSettingsGroupChatOptionsApartFromTheSystemOnes()
@@ -1135,12 +1189,12 @@ private slots:
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
-        auto *profile = findAccessible<QPushButton>(&window, QStringLiteral("Настройки профиля"));
+        auto *profile = findAccessible<QPushButton>(&window, QStringLiteral("Настройки"));
         QVERIFY(profile);
         profile->click();
         QDialog *dialog = nullptr;
         for (auto *candidate : window.findChildren<QDialog *>())
-            if (candidate->windowTitle() == QStringLiteral("Настройки профиля"))
+            if (candidate->windowTitle() == QStringLiteral("Настройки"))
                 dialog = candidate;
         QVERIFY(dialog);
         const auto titles = dialog->findChildren<QLabel *>();
@@ -1670,7 +1724,7 @@ private slots:
             MainWindow window(backend.get(), bx::test::workspaceSections());
             window.show();
             auto *chats = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
-            auto *profile = findAccessible<QPushButton>(&window, QStringLiteral("Настройки профиля"));
+            auto *profile = findAccessible<QPushButton>(&window, QStringLiteral("Настройки"));
             auto *query = findAccessible<QLineEdit>(&window, QStringLiteral("Поиск чатов"));
             auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
             auto *notices = findAccessible<QListWidget>(&window, QStringLiteral("Уведомления"));
@@ -1712,7 +1766,7 @@ private slots:
         MainWindow restored(backend.get(), bx::test::workspaceSections());
         restored.show();
         auto *chats = findAccessible<QListWidget>(&restored, QStringLiteral("Недавние чаты"));
-        auto *profile = findAccessible<QPushButton>(&restored, QStringLiteral("Настройки профиля"));
+        auto *profile = findAccessible<QPushButton>(&restored, QStringLiteral("Настройки"));
         QVERIFY(chats && profile);
         QVERIFY(contains(chats, dismissed.id));
         profile->click();

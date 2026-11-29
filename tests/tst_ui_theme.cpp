@@ -1,5 +1,6 @@
 #include <cmath>
 
+#include "ui/glyph_button.h"
 #include "ui/glyphs.h"
 #include "ui/task_dialog_controls.h"
 #include "ui/theme.h"
@@ -7,6 +8,7 @@
 #include "ui/widget_role.h"
 #include "ui/workspace_theme.h"
 
+#include <QAction>
 #include <QApplication>
 #include <QImage>
 #include <QLabel>
@@ -192,6 +194,47 @@ private slots:
         // A tool button that is not opted in keeps its own style: no border or padding from the common rule.
         QVERIFY(unstyled.sizeHint().width() < popup.sizeHint().width());
         qApp->setStyleSheet(QString());
+    }
+
+    // Qt keeps the clear button as a private action; when a Qt update renames it, the stock icon would
+    // stay without a sign, so the helper says whether it found the action, and the icon follows the palette.
+    void clearButtonTakesTheCloseGlyphAndFollowsThePalette()
+    {
+        QLineEdit edit;
+        QVERIFY(ui::enableClearButton(&edit));
+        QVERIFY(edit.isClearButtonEnabled());
+        auto *action = edit.findChild<QAction *>(QStringLiteral("_q_qlineeditclearaction"));
+        QVERIFY(action);
+        const auto drawnWith = [](const QColor &color) {
+            return ui::glyphIcon(ui::Glyph::Close, color, 16).pixmap(16).toImage();
+        };
+        const auto shown = [&] { return action->icon().pixmap(16).toImage(); };
+        QCOMPARE(shown(), drawnWith(edit.palette().color(QPalette::PlaceholderText)));
+        auto palette = edit.palette();
+        palette.setColor(QPalette::PlaceholderText, QColor("#ff0000"));
+        edit.setPalette(palette);
+        QCOMPARE(shown(), drawnWith(QColor("#ff0000")));
+    }
+
+    void dangerSoftCarriesDangerTextReadably()
+    {
+        QVERIFY(contrast(theme::palette().danger, theme::palette().dangerSoft) >= 4.5);
+    }
+
+    void windowControlGlyphsDraw()
+    {
+        for (const auto glyph : {ui::Glyph::Close, ui::Glyph::Minimize, ui::Glyph::Maximize}) {
+            QImage image(24, 24, QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            QPainter painter(&image);
+            ui::paintGlyph(painter, glyph, QRectF(0, 0, 24, 24), Qt::black);
+            painter.end();
+            bool drawn = false;
+            for (int y = 0; y < 24 && !drawn; ++y)
+                for (int x = 0; x < 24; ++x)
+                    drawn = drawn || qAlpha(image.pixel(x, y)) > 0;
+            QVERIFY(drawn);
+        }
     }
 
     void chevronDownGlyphDraws()

@@ -1,6 +1,7 @@
 #include "ui/main_window.h"
 #include "ui/section_rail_painter.h"
 #include "ui/task_dialog_controls.h"
+#include "ui/theme.h"
 #include "ui/typography.h"
 #include "ui/workspace_style.h"
 
@@ -67,18 +68,18 @@ void MainWindow::buildUi()
     m_mode->setAlignment(Qt::AlignCenter);
     m_mode->setToolTip(ui::plainTooltip(m_backend->displayName()));
     nav->addWidget(m_mode);
-    rail->setStyleSheet(QStringLiteral(R"(
+    rail->setStyleSheet(theme::expand(QStringLiteral(R"(
         QPushButton[railAction="true"] {
-            color: #e3f2ed; background: #254953; border: 1px solid #496a70;
-            border-radius: 7px; padding: 5px 3px; font-size: 14px;
+            color: @railActionInk@; background: @railAction@; border: 1px solid @railActionBorder@;
+            border-radius: @rControl@px; padding: 5px 3px; font-size: 14px;
         }
-        QPushButton[railAction="true"]:hover { background: #315963; }
-        QPushButton[railAction="true"]:focus { border-color: #a3d1c4; }
-        QPushButton[railAction="true"]:pressed { background: #3a646a; }
-    )"));
-    auto *profile = ui::button(QStringLiteral("Профиль"), QStringLiteral("Настройки профиля"), rail);
+        QPushButton[railAction="true"]:hover { background: @railActionHover@; }
+        QPushButton[railAction="true"]:focus { border-color: @railActionFocus@; }
+        QPushButton[railAction="true"]:pressed { background: @railActionPressed@; }
+    )")));
+    auto *profile = ui::button(QStringLiteral("Настройки"), QStringLiteral("Настройки"), rail);
     profile->setProperty("railAction", true);
-    profile->setToolTip(QStringLiteral("Настройки профиля"));
+    profile->setToolTip(QStringLiteral("Настройки"));
     connect(profile, &QPushButton::clicked, this, &MainWindow::showProfileSettings);
     nav->addWidget(profile);
     m_logout = ui::button(QStringLiteral("Выйти"), QStringLiteral("Выйти из аккаунта"), rail);

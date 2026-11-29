@@ -97,7 +97,8 @@ signals:
 
 private:
     void buildUi();
-    void fitTitle();
+    void fitToolbar();
+    int buttonsWidth(bool withModes) const;
     void requestEvents();
     void requestMore(bool past);
     void goToday();
@@ -149,6 +150,8 @@ private:
     QHBoxLayout *m_titleRow = nullptr;
     int m_titleIndex = 0;
     bool m_titleBelow = false;
+    bool m_modesBelow = false;
+    QWidget *m_modeBar = nullptr;
 
     TaskPickerValueLabel *m_title = nullptr;
     QButtonGroup *m_modes = nullptr;

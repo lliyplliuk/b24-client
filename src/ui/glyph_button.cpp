@@ -5,8 +5,10 @@
 #include "ui/workspace_style.h"
 
 #include <QAction>
+#include <QEvent>
 #include <QIcon>
 #include <QLineEdit>
+#include <QPalette>
 #include <QPixmap>
 
 namespace bx::ui {
@@ -22,14 +24,47 @@ QIcon glyphIcon(Glyph glyph, const QColor &color, int size)
     return QIcon(pixmap);
 }
 
-void enableClearButton(QLineEdit *edit)
+namespace {
+
+// Qt keeps the clear button as an action under this name; it only takes the icon.
+QAction *clearAction(QLineEdit *edit)
+{
+    return edit->findChild<QAction *>(QStringLiteral("_q_qlineeditclearaction"));
+}
+
+// The icon is the glyph in the field's placeholder color, so it follows the palette.
+void paintClearIcon(QLineEdit *edit)
+{
+    if (auto *action = clearAction(edit))
+        action->setIcon(glyphIcon(Glyph::Close, edit->palette().color(QPalette::PlaceholderText), 16));
+}
+
+class ClearIconFilter final : public QObject {
+public:
+    explicit ClearIconFilter(QLineEdit *edit) : QObject(edit), m_edit(edit) {}
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (watched == m_edit && event->type() == QEvent::PaletteChange)
+            paintClearIcon(m_edit);
+        return false;
+    }
+
+private:
+    QLineEdit *m_edit;
+};
+
+} // namespace
+
+bool enableClearButton(QLineEdit *edit)
 {
     edit->setClearButtonEnabled(true);
-    // Qt keeps the clear button as an action under this name; it only takes the icon.
-    auto *action = edit->findChild<QAction *>(QStringLiteral("_q_qlineeditclearaction"));
-    if (!action)
-        return;
-    action->setIcon(glyphIcon(Glyph::Close, theme::palette().muted, 16));
+    if (!clearAction(edit))
+        return false;
+    paintClearIcon(edit);
+    edit->installEventFilter(new ClearIconFilter(edit));
+    return true;
 }
 
 GlyphButton::GlyphButton(Glyph glyph, const QString &name, QWidget *parent, bool primary)

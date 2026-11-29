@@ -1,4 +1,5 @@
 #include "ui/universal/record_list_view.h"
+#include "ui/glyph_button.h"
 
 #include "ui/loading_indicator.h"
 #include "core/tunables.h"
@@ -76,7 +77,7 @@ RecordListView::RecordListView(RecordSource *source, QWidget *parent)
     bar->setSpacing(theme::space::S);
     m_search->setPlaceholderText(QStringLiteral("Поиск"));
     m_search->setAccessibleName(QStringLiteral("Поиск по списку"));
-    m_search->setClearButtonEnabled(true);
+    ui::enableClearButton(m_search);
     m_search->installEventFilter(this);
     bar->addWidget(m_search, 1);
     m_columns->setText(QStringLiteral("Колонки"));

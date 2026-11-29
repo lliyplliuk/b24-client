@@ -36,6 +36,18 @@ namespace bx::theme {
     X(railMuted, "#b2c8ce")                                                                        \
     X(railOnline, "#b8ded2")                                                                       \
     X(railItemInk, "#dce8ec")                                                                      \
+    X(railActive, "#2b5660")                                                                       \
+    X(railHover, "#244954")                                                                        \
+    X(railActiveInk, "#dff6ed")                                                                    \
+    X(railFocus, "#97cbbf")                                                                        \
+    X(railLive, "#a6e3cb")                                                                         \
+    X(railAction, "#254953")                                                                       \
+    X(railActionBorder, "#496a70")                                                                 \
+    X(railActionHover, "#315963")                                                                  \
+    X(railActionPressed, "#3a646a")                                                                \
+    X(railActionInk, "#e3f2ed")                                                                    \
+    X(railActionFocus, "#a3d1c4")                                                                  \
+    X(dangerSoft, "#fbecec")                                                                       \
     X(directory, "#f6f7f1")                                                                        \
     X(directoryBorder, "#dbe6e0")                                                                  \
     X(searchBar, "#f6f9f4")                                                                        \
@@ -58,6 +70,21 @@ namespace bx::theme {
     X(iconDisabledInk, "#687e84")                                                                  \
     X(iconPrimaryActive, "#174658")                                                                \
     X(iconPrimaryDisabled, "#e6efeb")                                                              \
+    X(messageDayBadge, "#dce9e2")                                                                  \
+    X(messageDayInk, "#486961")                                                                    \
+    X(messageUnreadLine, "#9fbdb9")                                                                \
+    X(messageUnreadBadge, "#d6e9e5")                                                               \
+    X(messageSystemFill, "#e2ebe6")                                                                \
+    X(messageSystemBorder, "#bfcec5")                                                              \
+    X(messageOutFill, "#c8e7d8")                                                                   \
+    X(messageOutBorder, "#9fc6b3")                                                                 \
+    X(messageInBorder, "#c2d2c7")                                                                  \
+    X(reactionFill, "#e2ebfb")                                                                     \
+    X(reactionBorder, "#9cacc8")                                                                   \
+    X(reactionInk, "#23375e")                                                                      \
+    X(reactionOwnFill, "#b7bcff")                                                                  \
+    X(reactionOwnBorder, "#5553a7")                                                                \
+    X(reactionOwnInk, "#24225b")                                                                   \
     X(calendarBlue, "#2b6fd6")                                                                     \
     X(calendarSky, "#2fc6f6")                                                                      \
     X(calendarGreen, "#29ad49")                                                                    \

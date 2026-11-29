@@ -47,14 +47,15 @@ void SectionRailPainter::paint(QPainter *p, const QStyleOptionViewItem &option, 
     const bool focused = option.state & QStyle::State_HasFocus;
     p->save();
     p->setRenderHint(QPainter::Antialiasing);
-    p->setPen(focused ? QPen(QColor("#97cbbf"), 1.2) : Qt::NoPen);
-    p->setBrush(active ? QColor("#2b5660") : (option.state & QStyle::State_MouseOver
-        ? QColor("#244954") : QColor(Qt::transparent)));
+    const auto &colors = theme::palette();
+    p->setPen(focused ? QPen(colors.railFocus, 1.2) : Qt::NoPen);
+    p->setBrush(active ? colors.railActive : (option.state & QStyle::State_MouseOver
+        ? colors.railHover : QColor(Qt::transparent)));
     p->drawRoundedRect(row, 9, 9);
-    const auto color = active ? QColor("#dff6ed") : QColor("#b1caCD");
+    const auto color = active ? colors.railActiveInk : colors.railMuted;
     const auto elapsed = index.data(SectionRailSubtitle).toString();
     const bool running = index.data(SectionRailLive).toBool();
-    const auto clockColor = running ? QColor("#a6e3cb") : color;
+    const auto clockColor = running ? colors.railLive : color;
     const int iconTop = row.top() + (elapsed.isEmpty() ? 7 : 3);
     paintGlyph(*p, Glyph(index.data(SectionGlyph).toInt()), QRectF(row.center().x() - 10, iconTop, 21, 21), clockColor);
     p->setPen(color);
@@ -78,9 +79,9 @@ void SectionRailPainter::paint(QPainter *p, const QStyleOptionViewItem &option, 
         const int width = qMax(19, p->fontMetrics().horizontalAdvance(text) + 6);
         const QRect badge(row.right() - width, row.top(), width, 19);
         p->setPen(Qt::NoPen);
-        p->setBrush(theme::palette().danger);
+        p->setBrush(colors.danger);
         p->drawRoundedRect(badge, 7, 7);
-        p->setPen(Qt::white);
+        p->setPen(colors.onDanger);
         p->drawText(badge, Qt::AlignCenter, text);
     }
     p->restore();

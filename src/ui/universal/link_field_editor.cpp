@@ -1,4 +1,5 @@
 #include "ui/universal/link_field_editor.h"
+#include "ui/glyph_button.h"
 
 #include "core/universal/entity_search.h"
 #include "core/universal/unavailable_entity_search.h"
@@ -54,7 +55,7 @@ LinkFieldEditor::LinkFieldEditor(const FieldDescriptor &field, const FieldEditor
     editor(m_query);
     m_query->setAccessibleName(QStringLiteral("Поиск · %1").arg(accessibleTitle()));
     m_query->setPlaceholderText(QStringLiteral("Название для поиска"));
-    m_query->setClearButtonEnabled(true);
+    ui::enableClearButton(m_query);
     searchRow->addWidget(m_query, 1);
     m_find->setAccessibleName(QStringLiteral("Найти для поля «%1»").arg(accessibleTitle()));
     m_find->setAutoDefault(false);

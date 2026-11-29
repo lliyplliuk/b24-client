@@ -53,15 +53,6 @@ QIcon dotIcon(const QColor &color)
     return QIcon(pixmap);
 }
 
-QIcon glyphIcon(Glyph glyph, const QColor &color)
-{
-    QPixmap pixmap(16, 16);
-    pixmap.fill(Qt::transparent);
-    QPainter painter(&pixmap);
-    paintGlyph(painter, glyph, QRectF(0, 0, 16, 16), color);
-    return QIcon(pixmap);
-}
-
 QPushButton *textButton(const QString &text, QWidget *parent, bool primary = false)
 {
     auto *button = new QPushButton(text, parent);
@@ -251,12 +242,12 @@ void CalendarSidebar::buildUi()
         "QCalendarWidget QSpinBox { color: @ink@; background: transparent; border: 0; font-weight: 600; }")));
     const auto &palette = theme::palette();
     if (auto *prev = m_mini->findChild<QToolButton *>(QStringLiteral("qt_calendar_prevmonth"))) {
-        prev->setIcon(glyphIcon(Glyph::ChevronLeft, palette.accent));
+        prev->setIcon(glyphIcon(Glyph::ChevronLeft, palette.accent, 16));
         prev->setText({});
         prev->setAccessibleName(QStringLiteral("Предыдущий месяц"));
     }
     if (auto *next = m_mini->findChild<QToolButton *>(QStringLiteral("qt_calendar_nextmonth"))) {
-        next->setIcon(glyphIcon(Glyph::ChevronRight, palette.accent));
+        next->setIcon(glyphIcon(Glyph::ChevronRight, palette.accent, 16));
         next->setText({});
         next->setAccessibleName(QStringLiteral("Следующий месяц"));
     }

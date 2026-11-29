@@ -1,4 +1,5 @@
 #include "ui/entity_picker.h"
+#include "ui/glyph_button.h"
 
 #include "ui/people_suggestions.h"
 #include "ui/task_selection_field.h"
@@ -20,7 +21,7 @@ EntityPicker::EntityPicker(const QString &caption, bool multiple, QWidget *paren
     m_input = new QLineEdit(this);
     m_input->setAccessibleName(QStringLiteral("Поиск сотрудника · %1").arg(caption));
     m_input->setPlaceholderText(QStringLiteral("Имя сотрудника"));
-    m_input->setClearButtonEnabled(true);
+    ui::enableClearButton(m_input);
     m_selection = new TaskSelectionField(m_input, this, m_multiple);
     layout->addWidget(m_selection);
     if (m_multiple) {

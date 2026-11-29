@@ -326,6 +326,8 @@ bool ChatPanel::handleFailure(const QString &operation, OperationKind kind, cons
             || m_chatDirectories[m_chatScope].loaded)
             break;
         m_chats->clear();
+        m_clearUnreadFilter->hide();
+        m_resetChatSearch->hide();
         workspace::emptyRow(m_chats, QStringLiteral("Не удалось загрузить чаты"));
         if (m_currentChatId.isEmpty())
             showEmpty(m_chatMessages, m_chatEmpty, QStringLiteral("Выберите чат"));

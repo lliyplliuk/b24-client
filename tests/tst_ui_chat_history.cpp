@@ -146,7 +146,7 @@ private slots:
         MainWindow window(backend.get(), bx::test::workspaceSections());
         window.show();
         emit backend->connectionChanged(true);
-        auto *profile = findAccessible<QPushButton>(&window, QStringLiteral("Настройки профиля"));
+        auto *profile = findAccessible<QPushButton>(&window, QStringLiteral("Настройки"));
         QVERIFY(profile);
         profile->click();
         auto *scheme = findAccessible<QComboBox>(&window, QStringLiteral("Отправка"));
@@ -184,7 +184,7 @@ private slots:
         backend->accountScope = QStringLiteral("composer-account");
         emit backend->accountScopeChanged();
         QCOMPARE(backend->noticeSettingsReads, 1);
-        auto *profile = findAccessible<QPushButton>(&window, QStringLiteral("Настройки профиля"));
+        auto *profile = findAccessible<QPushButton>(&window, QStringLiteral("Настройки"));
         QVERIFY(profile);
         profile->click();
         auto *scheme = findAccessible<QComboBox>(&window, QStringLiteral("Отправка"));

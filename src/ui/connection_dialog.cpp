@@ -28,7 +28,7 @@ const auto connectionStyle = QStringLiteral(R"(
         color: @accent@; background: @selected@; border-radius: @rPanel@; padding: @sS@ @sM@;
     }
     QLabel#connectionFeedback[error="true"] {
-        color: @danger@; background: @surface@; border: 1px solid @danger@;
+        color: @danger@; background: @dangerSoft@;
     }
     QLineEdit#connectionAddress {
         color: @ink@; background: @background@; border: 2px solid @inputBorder@;

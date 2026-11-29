@@ -78,6 +78,7 @@ QWidget *ChatPanel::createDirectory(QWidget *splitter)
     m_chatSearch = new QLineEdit(side);
     ui::editor(m_chatSearch);
     ui::enableClearButton(m_chatSearch);
+    m_chatSearch->installEventFilter(this);
     m_chatSearch->setAccessibleName(QStringLiteral("Поиск чатов"));
     m_chatSearch->setPlaceholderText(QStringLiteral("Поиск чатов"));
     chatSearchRow->addWidget(m_chatSearch, 1);
@@ -210,6 +211,7 @@ void ChatPanel::requestCurrentChatList()
         m_folderLookup = FolderLookup::Pending;
     if (!m_chatDirectories[m_chatScope].loaded) {
         m_clearUnreadFilter->hide();
+        m_resetChatSearch->hide();
         m_chats->clear();
         workspace::loadingRow(m_chats, QStringLiteral("Загружаем чаты…"));
     }
@@ -311,6 +313,7 @@ void ChatPanel::setDirectoryScope(int tab)
 {
     m_chatScope = tab == Tasks;
     m_clearUnreadFilter->hide();
+    m_resetChatSearch->hide();
     const QSignalBlocker blocker(m_chatSearch);
     m_chatSearch->setText(m_chatDirectories[m_chatScope].input);
     const auto searchLabel = m_chatScope == 0 ? QStringLiteral("Поиск чатов") : QStringLiteral("Поиск чатов задач");

@@ -28,6 +28,7 @@ void MessageRowPainter::paintMessage(QPainter &p, const QStyleOptionViewItem &op
                               const QString &title, const QString &detail) const
 {
     const QRect r = option.rect;
+    const auto &colors = theme::palette();
     if (index.data(Id).toString().isEmpty()) {
         rows.body(p, r.adjusted(8, 3, -8, 0), index, detail, Muted);
         return;
@@ -36,20 +37,20 @@ void MessageRowPainter::paintMessage(QPainter &p, const QStyleOptionViewItem &op
     if (!day.isEmpty()) {
         const int width = QFontMetrics(rowFont(ui::secondaryTextPixels, true)).horizontalAdvance(day) + 20;
         const QRect stamp(r.center().x() - width / 2, r.top() + 3, width, 19);
-        paintBadge(p, stamp, day, ui::secondaryTextPixels, QColor("#dce9e2"), QColor("#486961"), 9);
+        paintBadge(p, stamp, day, ui::secondaryTextPixels, colors.messageDayBadge, colors.messageDayInk, 9);
     }
     if (index.data(UnreadDivider).toBool()) {
         const auto band = QRect(r.left() + 8, r.top() + rows.messageDay(index) + 3, r.width() - 16, 24);
         const int width = qMin(band.width(),
             QFontMetrics(rowFont(ui::secondaryTextPixels, true)).horizontalAdvance(UnreadMessages) + 18);
         const auto caption = QRect(band.center().x() - width / 2, band.top(), width, band.height());
-        p.setPen(QColor("#9fbdb9"));
+        p.setPen(colors.messageUnreadLine);
         if (caption.left() > band.left() + 6) {
             const int y = band.center().y();
             p.drawLine(band.left(), y, caption.left() - 6, y);
             p.drawLine(caption.right() + 6, y, band.right(), y);
         }
-        paintBadge(p, caption, UnreadMessages, ui::secondaryTextPixels, QColor("#d6e9e5"), Accent, 7);
+        paintBadge(p, caption, UnreadMessages, ui::secondaryTextPixels, colors.messageUnreadBadge, Accent, 7);
     }
     const bool outgoing = index.data(Outgoing).toBool();
     const QRect bubble = rows.messageBubble(r, index);
@@ -58,13 +59,12 @@ void MessageRowPainter::paintMessage(QPainter &p, const QStyleOptionViewItem &op
         const QRect avatar(r.left() + 4, bubble.top() + 4, 26, 26);
         paintAvatar(p, avatar, title, AvatarKind::Person, index.data(AvatarImage).value<QPixmap>());
     }
-    // The accent contour marks the current message only while the list holds the focus; a selection
-    // nobody is looking at must not read as a special message.
-    const bool current = option.state & QStyle::State_Selected && option.state & QStyle::State_HasFocus;
-    const auto outline = current ? Accent
-        : system ? QColor("#bfcec5") : outgoing ? QColor("#9fc6b3") : QColor("#c2d2c7");
+    // The accent contour goes with the list's focus; a selection nobody is looking at must not read as
+    // a special message.
+    const auto outline = itemOutline(option, system ? colors.messageSystemBorder
+        : outgoing ? colors.messageOutBorder : colors.messageInBorder);
     if (rows.m_style != Row::TaskContent && index.data(SpecialMessagePainter::StickerUrl).toUrl().isEmpty())
-        fill(p, bubble, system ? QColor("#e2ebe6") : outgoing ? QColor("#c8e7d8") : Surface,
+        fill(p, bubble, system ? colors.messageSystemFill : outgoing ? colors.messageOutFill : Surface,
              outline, system ? 7 : 12);
     if (!title.isEmpty())
         line(p, QRect(bubble.left() + 12, bubble.top() + 4, bubble.width() - 23, RowPainter::messageHeaderHeight),
@@ -100,15 +100,15 @@ void MessageRowPainter::paintMessage(QPainter &p, const QStyleOptionViewItem &op
     const auto delivery = rows.deliveryText(index);
     if (rows.m_style == Row::Message && !system) {
         for (const auto &target : rows.reactionTargets(index, bubble)) {
-            fill(p, target.rect, target.own ? QColor("#b7bcff") : QColor("#e2ebfb"),
-                 target.own ? QColor("#5553a7") : QColor("#9cacc8"), 6);
+            fill(p, target.rect, target.own ? colors.reactionOwnFill : colors.reactionFill,
+                 target.own ? colors.reactionOwnBorder : colors.reactionBorder, 6);
             const QRect emojiRect(target.rect.left() + RowPainter::reactionIconPadding, target.rect.top(),
                                   RowPainter::reactionGlyphBox, target.rect.height());
             p.setFont(reactionFont(17));
             p.setPen(Ink);
             p.drawText(emojiRect, Qt::AlignCenter, reactionGlyph(target.code));
             p.setFont(rowFont(ui::secondaryTextPixels, target.own));
-            p.setPen(target.own ? QColor("#24225b") : QColor("#23375e"));
+            p.setPen(target.own ? colors.reactionOwnInk : colors.reactionInk);
             p.drawText(target.rect.adjusted(RowPainter::reactionCountOffset, 0, -RowPainter::reactionCountPadding, 0),
                        Qt::AlignCenter | Qt::TextSingleLine, target.count);
         }

@@ -1,4 +1,5 @@
 #include "ui/dialog_chrome.h"
+#include "ui/glyph_button.h"
 #include "ui/theme.h"
 
 #include <QApplication>
@@ -84,7 +85,7 @@ public:
         setAttribute(Qt::WA_StyledBackground);
         setStyleSheet(theme::expand(QStringLiteral(R"(
             QWidget#dialogWindowTitleBar { background: @rail@; }
-            QToolButton { background: transparent; color: @surface@; border: 0; border-radius: 4px; font-size: 20px; }
+            QToolButton { background: transparent; color: @surface@; border: 0; border-radius: 4px; }
             QToolButton:hover, QToolButton:focus { background: #345763; }
             QToolButton#dialogWindowClose:hover { background: #a23543; }
         )")));
@@ -96,9 +97,9 @@ public:
         heading->setStyleSheet(headingStyle + QStringLiteral("QLabel { font-size: 16px; }"));
         heading->setAttribute(Qt::WA_TransparentForMouseEvents);
         row->addWidget(heading, 1);
-        auto *minimize = addControl(*row, "dialogWindowMinimize", QStringLiteral("−"), tr("Свернуть"));
-        m_maximize = addControl(*row, "dialogWindowMaximize", {}, {});
-        auto *close = addControl(*row, "dialogWindowClose", QStringLiteral("×"), tr("Закрыть"));
+        auto *minimize = addControl(*row, "dialogWindowMinimize", Glyph::Minimize, tr("Свернуть"));
+        m_maximize = addControl(*row, "dialogWindowMaximize", Glyph::Maximize, {});
+        auto *close = addControl(*row, "dialogWindowClose", Glyph::Close, tr("Закрыть"));
         connect(minimize, &QToolButton::clicked, &dialog, &QWidget::showMinimized);
         connect(m_maximize, &QToolButton::clicked, this, &DialogTitleBar::toggleMaximized);
         connect(close, &QToolButton::clicked, &dialog, &QWidget::close);
@@ -160,12 +161,13 @@ protected:
     }
 
 private:
-    static QToolButton *addControl(QHBoxLayout &row, const char *name, const QString &symbol, const QString &label)
+    static QToolButton *addControl(QHBoxLayout &row, const char *name, Glyph glyph, const QString &label)
     {
         auto *button = new QToolButton(row.parentWidget());
         button->setObjectName(QString::fromLatin1(name));
         button->setFixedSize(32, 28);
-        button->setText(symbol);
+        button->setIcon(glyphIcon(glyph, theme::palette().surface, 18));
+        button->setIconSize(QSize(18, 18));
         button->setAccessibleName(label);
         button->setToolTip(label);
         row.addWidget(button);
@@ -184,7 +186,7 @@ private:
     {
         const bool maximized = m_dialog.isMaximized();
         const auto label = maximized ? tr("Восстановить размер") : tr("Развернуть");
-        m_maximize->setText(maximized ? QStringLiteral("❐") : QStringLiteral("□"));
+        m_maximize->setIcon(glyphIcon(maximized ? Glyph::Restore : Glyph::Maximize, theme::palette().surface, 18));
         m_maximize->setAccessibleName(label);
         m_maximize->setToolTip(label);
         m_maximizeAction->setText(label);

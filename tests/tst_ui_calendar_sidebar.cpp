@@ -419,6 +419,69 @@ private slots:
         forgetCollapsedState();
     }
 
+    // Below the width at which the buttons alone fit, the mode buttons go to the second line with the
+    // title instead of being cut: at every width in the sweep every toolbar button keeps its text and
+    // stays inside the panel, the mode buttons change place once each way, and the same width twice
+    // gives the same place.
+    void modeButtonsMoveToTheSecondLineWhenTheToolbarIsShort()
+    {
+        forgetCollapsedState();
+        DemoBackend backend;
+        QWidget host;
+        host.setMinimumSize(100, 100);
+        auto *layout = new QHBoxLayout(&host);
+        layout->setContentsMargins(0, 0, 0, 0);
+        ui::CalendarSection section(ui::SectionContext{&backend, false, &host, nullptr});
+        layout->addWidget(section.widget());
+        host.setStyleSheet(workspace::styleSheet());
+        host.resize(1300, 600);
+        host.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&host));
+        const auto *root = section.widget();
+        auto *today = button(root, QStringLiteral("Сегодня"));
+        auto *month = button(root, QStringLiteral("Месяц"));
+        const QStringList names{QStringLiteral("Создать событие"), QStringLiteral("Сегодня"), QStringLiteral("Назад"),
+                                QStringLiteral("Вперёд"), QStringLiteral("День"), QStringLiteral("Неделя"),
+                                QStringLiteral("Месяц"), QStringLiteral("Список")};
+        int unreadable = 0;
+        const auto below = [&] {
+            for (int round = 0; round < 4; ++round)
+                QCoreApplication::processEvents();
+            const auto panel = section.panel();
+            for (const auto &name : names) {
+                auto *toolbarButton = button(root, name);
+                const auto left = toolbarButton->mapTo(panel, QPoint(0, 0)).x();
+                if (toolbarButton->width() < toolbarButton->sizeHint().width()
+                    || left + toolbarButton->width() > panel->width())
+                    ++unreadable;
+            }
+            return month->mapTo(section.panel(), QPoint(0, 0)).y() > today->mapTo(section.panel(), QPoint(0, 0)).y();
+        };
+        int unstable = 0;
+        const auto sweep = [&](int from, int to) {
+            int changes = 0;
+            auto last = below();
+            const int step = from < to ? 1 : -1;
+            for (int width = from; width != to + step; width += step) {
+                host.resize(width, 600);
+                const bool now = below();
+                host.resize(width, 600);
+                unstable += below() != now;
+                changes += now != last;
+                last = now;
+            }
+            return changes;
+        };
+        QVERIFY(!below());
+        QCOMPARE(sweep(1300, 640), 1);
+        QVERIFY(below());
+        QCOMPARE(sweep(640, 1300), 1);
+        QVERIFY(!below());
+        QCOMPARE(unstable, 0);
+        QCOMPARE(unreadable, 0);
+        forgetCollapsedState();
+    }
+
     void miniCalendarMovesThePeriod()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());

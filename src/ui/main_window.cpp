@@ -178,7 +178,7 @@ void MainWindow::showProfileSettings()
     if (!m_profileSettings) {
         m_profileSettings = new QDialog(this);
         m_profileSettings->setProperty("workspaceDialog", true);
-        m_profileSettings->setWindowTitle(QStringLiteral("Настройки профиля"));
+        m_profileSettings->setWindowTitle(QStringLiteral("Настройки"));
         auto *layout = new QVBoxLayout(m_profileSettings);
         layout->setContentsMargins(theme::space::Xl, theme::space::L, theme::space::Xl, theme::space::L);
         layout->setSpacing(theme::space::S);

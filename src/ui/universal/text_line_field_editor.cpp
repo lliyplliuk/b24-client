@@ -1,4 +1,5 @@
 #include "ui/universal/text_line_field_editor.h"
+#include "ui/glyph_button.h"
 
 #include "ui/task_dialog_controls.h"
 
@@ -14,7 +15,7 @@ TextLineFieldEditor::TextLineFieldEditor(const FieldDescriptor &field, QWidget *
     layout->setContentsMargins(0, 0, 0, 0);
     editor(m_edit);
     m_edit->setAccessibleName(accessibleTitle());
-    m_edit->setClearButtonEnabled(true);
+    ui::enableClearButton(m_edit);
     if (field.type == FieldType::Url)
         m_edit->setPlaceholderText(QStringLiteral("https://"));
     layout->addWidget(m_edit);

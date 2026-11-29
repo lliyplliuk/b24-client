@@ -1,4 +1,5 @@
 #include "ui/task_detail_editor.h"
+#include "ui/glyph_button.h"
 
 #include "ui/task_dates.h"
 
@@ -76,7 +77,7 @@ TaskDetailEditor::TaskDetailEditor(QWidget *parent, Mode mode)
     m_projectSearch = new QLineEdit(projectEditor);
     m_projectSearch->setAccessibleName(QStringLiteral("Поиск проекта"));
     m_projectSearch->setPlaceholderText(QStringLiteral("Название проекта"));
-    m_projectSearch->setClearButtonEnabled(true);
+    ui::enableClearButton(m_projectSearch);
     m_projectField = new TaskSelectionField(m_projectSearch, projectEditor);
     m_projectField->iconFor = [this](const TaskSelectionField::Entry &entry) {
         const auto *project = projectChoice(entry.id);

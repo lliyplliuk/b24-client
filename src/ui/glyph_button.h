@@ -9,8 +9,10 @@ class QLineEdit;
 namespace bx::ui {
 
 // The one way to clear a search field: the line edit's built-in clear button, drawn with
-// Glyph::Close. Search fields never get a button of their own.
-void enableClearButton(QLineEdit *edit);
+// Glyph::Close in the field's placeholder color (redrawn when the palette changes). Search fields never
+// get a button of their own. False when Qt no longer keeps the clear button as the action it is looked
+// up by: the stock icon stays, and a test notices.
+bool enableClearButton(QLineEdit *edit);
 
 // A glyph as an icon of the given color, for buttons that have their own style sheet.
 QIcon glyphIcon(Glyph glyph, const QColor &color, int size);

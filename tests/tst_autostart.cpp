@@ -144,7 +144,7 @@ private slots:
         bx::MainWindow window(&backend, bx::test::workspaceSections());
         QPushButton *profile = nullptr;
         for (auto *button : window.findChildren<QPushButton *>()) {
-            if (button->accessibleName() == QStringLiteral("Настройки профиля"))
+            if (button->accessibleName() == QStringLiteral("Настройки"))
                 profile = button;
         }
         QVERIFY(profile);

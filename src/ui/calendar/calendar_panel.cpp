@@ -97,7 +97,7 @@ void CalendarPanel::buildUi()
     m_title = new TaskPickerValueLabel(this);
     m_title->setObjectName(QStringLiteral("sectionTitle"));
     m_title->setAccessibleName(QStringLiteral("Период"));
-    // The title never raises the panel's minimum: it is elided, or moved under the buttons (fitTitle).
+    // The title never raises the panel's minimum: it is elided, or moved under the buttons (fitToolbar).
     m_title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     m_toolbar->addWidget(today);
     m_toolbar->addWidget(back);
@@ -106,18 +106,25 @@ void CalendarPanel::buildUi()
     m_titleIndex = m_toolbar->count();
     m_toolbar->addWidget(m_title, 1);
 
+    // The mode buttons are one item: when even the buttons alone do not fit, it moves to the second
+    // line with the title (fitToolbar).
+    m_modeBar = new QWidget(this);
+    auto *modeLayout = new QHBoxLayout(m_modeBar);
+    modeLayout->setContentsMargins(0, 0, 0, 0);
+    modeLayout->setSpacing(theme::space::S);
     m_modes = new QButtonGroup(this);
     m_modes->setExclusive(true);
     for (const auto &[mode, text] : {std::pair{CalendarViewMode::Day, QStringLiteral("День")},
                                      std::pair{CalendarViewMode::Week, QStringLiteral("Неделя")},
                                      std::pair{CalendarViewMode::Month, QStringLiteral("Месяц")},
                                      std::pair{CalendarViewMode::List, QStringLiteral("Список")}}) {
-        auto *button = toolButton(text, text, this);
+        auto *button = toolButton(text, text, m_modeBar);
         button->setCheckable(true);
         theme::setRole(button, theme::Role::Segment);
         m_modes->addButton(button, int(mode));
-        m_toolbar->addWidget(button);
+        modeLayout->addWidget(button);
     }
+    m_toolbar->addWidget(m_modeBar);
 
     connect(create, &QPushButton::clicked, this, [this] { emit eventCreateRequested(nextHour(), false); });
     connect(today, &QPushButton::clicked, this, &CalendarPanel::goToday);
@@ -202,7 +209,8 @@ void CalendarPanel::buildUi()
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
     layout->addLayout(m_toolbar);
-    // The title moves to a line of its own when the toolbar cannot hold it whole (fitTitle).
+    // The title, then the mode buttons, move to a line of their own when the toolbar cannot hold
+    // them (fitToolbar).
     m_titleRow = new QHBoxLayout;
     m_titleRow->setContentsMargins(theme::space::L, 0, theme::space::L, theme::space::S);
     layout->addLayout(m_titleRow);
@@ -216,41 +224,59 @@ void CalendarPanel::buildUi()
 void CalendarPanel::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
-    fitTitle();
+    fitToolbar();
 }
 
-// The buttons keep their size and the title takes what is left; when that is less than the title
-// needs, the title goes under the buttons, where it has the whole width. What the buttons need is
-// summed without the title's own minimum (it is the same wherever the title is), so the decision
-// at a given width does not depend on where the title is now.
-int CalendarPanel::wholeToolbarWidth() const
+// What the toolbar's buttons need on one line, without the title's own width (it is the same
+// wherever the title is). The mode buttons are summed from their own bar, so the answer does not
+// depend on where the bar is now.
+int CalendarPanel::buttonsWidth(bool withModes) const
 {
     const auto margins = m_toolbar->contentsMargins();
     int needed = margins.left() + margins.right();
-    int others = 0;
+    int items = 0;
     for (int i = 0; i < m_toolbar->count(); ++i) {
         const auto *item = m_toolbar->itemAt(i);
-        if (item->widget() == m_title)
+        if (item->widget() == m_title || item->widget() == m_modeBar)
             continue;
         needed += item->minimumSize().width();
-        ++others;
+        ++items;
     }
-    needed += others * m_toolbar->spacing() // a gap before each item and the title's own place
-        + m_title->fontMetrics().horizontalAdvance(m_period.title());
-    return needed;
+    if (withModes) {
+        needed += m_modeBar->minimumSizeHint().width();
+        ++items;
+    }
+    return needed + items * m_toolbar->spacing(); // a gap before each item and the title's own place
 }
 
-void CalendarPanel::fitTitle()
+int CalendarPanel::wholeToolbarWidth() const
 {
-    const bool below = width() < wholeToolbarWidth();
-    if (below == m_titleBelow)
+    return buttonsWidth(true) + m_title->fontMetrics().horizontalAdvance(m_period.title());
+}
+
+// The buttons keep their size and the title takes what is left; when that is less than the title
+// needs, the title goes under the buttons, where it has the whole width; when even the buttons do
+// not fit, the mode buttons go under too, next to the title. Each decision depends on the width
+// alone, so the same width gives the same layout wherever the sweep comes from.
+void CalendarPanel::fitToolbar()
+{
+    const bool modesBelow = width() < buttonsWidth(true);
+    const bool below = modesBelow || width() < wholeToolbarWidth();
+    if (below == m_titleBelow && modesBelow == m_modesBelow)
         return;
-    m_titleBelow = below;
-    (below ? m_toolbar : m_titleRow)->removeWidget(m_title);
-    if (below)
-        m_titleRow->addWidget(m_title, 1);
-    else
-        m_toolbar->insertWidget(m_titleIndex, m_title, 1);
+    if (below != m_titleBelow) {
+        m_titleBelow = below;
+        (below ? m_toolbar : m_titleRow)->removeWidget(m_title);
+        if (below)
+            m_titleRow->insertWidget(0, m_title, 1);
+        else
+            m_toolbar->insertWidget(m_titleIndex, m_title, 1);
+    }
+    if (modesBelow != m_modesBelow) {
+        m_modesBelow = modesBelow;
+        (modesBelow ? m_toolbar : m_titleRow)->removeWidget(m_modeBar);
+        (modesBelow ? m_titleRow : m_toolbar)->addWidget(m_modeBar);
+    }
 }
 
 void CalendarPanel::reload(bool withCalendars)
@@ -499,7 +525,7 @@ void CalendarPanel::onLoadFailed(const QString &requestId, const QString &detail
 void CalendarPanel::showPeriod()
 {
     m_title->setFullText(m_period.title());
-    fitTitle();
+    fitToolbar();
     updateGeometry(); // the section re-checks its sidebar against the new title
     if (auto *button = m_modes->button(int(m_period.mode())))
         button->setChecked(true);
