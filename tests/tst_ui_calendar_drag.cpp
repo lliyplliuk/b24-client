@@ -497,7 +497,16 @@ private slots:
         auto *canvas = panel.grid()->findChild<ui::TimeGridCanvas *>();
         const int column = int(panel.grid()->state().days.indexOf(event.start.date()));
         QVERIFY(column >= 0);
-        drop(canvas, canvas->pointAt(column, QTime(15, 30)), canvas->pointAt(column, QTime(17, 30)));
+        // The lunch overlaps another event of that afternoon, so it sits in its own lane of the day, not in the
+        // middle of the column: press inside its rectangle.
+        const auto &state = panel.grid()->state();
+        QPoint from = canvas->pointAt(column, QTime(15, 30));
+        for (const auto &segment : state.segments)
+            if (state.items.at(segment.item).start == event.start && segment.day == column)
+                from.setX(int(canvas->segmentRect(segment).center().x()));
+        QPoint to = canvas->pointAt(column, QTime(17, 30));
+        to.setX(from.x());
+        drop(canvas, from, to);
         QVERIFY(panel.grid()->isMovePending());
         QTRY_VERIFY(!panel.grid()->isMovePending());
         const auto moved = std::find_if(panel.events().cbegin(), panel.events().cend(), [&](const CalendarEvent &e) {

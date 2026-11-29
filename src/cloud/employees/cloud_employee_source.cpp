@@ -127,7 +127,7 @@ void CloudEmployeeSource::loadDepartments(quint64 request, const QString &cursor
     const quint64 revision = m_revision;
     const QString operation = keyOf(kDepartmentsOp, request);
     post(EmployeeRequest::forDepartments(cursor), operation,
-        [this, request, revision, operation, collected](const QJsonValue &response) mutable {
+        [this, request, revision, operation, cursor, collected](const QJsonValue &response) mutable {
             if (!live(request, revision))
                 return;
             const auto departments = employee_decoder::decodeDepartments(response);

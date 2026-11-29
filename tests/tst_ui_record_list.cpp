@@ -6,6 +6,7 @@
 #include "core/tunables.h"
 #include "ui/universal/record_list_view.h"
 
+#include "key_text.h"
 #include <QAccessible>
 #include <QApplication>
 #include <QDir>
@@ -627,7 +628,7 @@ private slots:
         QCOMPARE(view.table()->horizontalHeader()->sortIndicatorSection(), title);
 
         view.searchField()->setFocus();
-        QTest::keyClicks(view.searchField(), QStringLiteral("вело"));
+        typeText(view.searchField(), QStringLiteral("вело"));
         QCOMPARE(source.pages.size(), 2); // typing alone does not ask
         QTest::keyClick(view.searchField(), Qt::Key_Return);
         QCOMPARE(source.pages.size(), 3);
@@ -651,12 +652,12 @@ private slots:
         const int before = source.pages.size();
 
         view.searchField()->setFocus();
-        QTest::keyClicks(view.searchField(), QStringLiteral("вело"));
+        typeText(view.searchField(), QStringLiteral("вело"));
         QCOMPARE(source.pages.size(), before); // not yet: the pause has not passed
         QTRY_COMPARE_WITH_TIMEOUT(source.pages.size(), before + 1, 2000);
         QCOMPARE(source.pages.last().query.search, QStringLiteral("вело"));
 
-        QTest::keyClicks(view.searchField(), QStringLiteral("с"));
+        typeText(view.searchField(), QStringLiteral("с"));
         QTest::keyClick(view.searchField(), Qt::Key_Return);
         QCOMPARE(source.pages.size(), before + 2); // Enter does not wait
         QCOMPARE(source.pages.last().query.search, QStringLiteral("велос"));

@@ -36,7 +36,8 @@ struct PortalCulture {
     // is absent or not understood leaves the base one. UNVERIFIED on the portal: the key names below
     // (FORMAT_DATE, FORMAT_DATETIME, week_start, timezone, utc_offset, work_time_start / work_time_end) come
     // from the research (BX.message, calendar.settings.get), only work_time_* are known from CCalendar.
-    static PortalCulture fromSettings(const QJsonObject &settings, const PortalCulture &base = {});
+    static PortalCulture fromSettings(const QJsonObject &settings, const PortalCulture &base);
+    static PortalCulture fromSettings(const QJsonObject &settings) { return fromSettings(settings, PortalCulture()); }
     // A portal format ("DD.MM.YYYY HH:MI:SS") as a Qt one ("dd.MM.yyyy HH:mm:ss"); `fallback` when it has a
     // token the client does not know or does not survive a write and a read of a probe date.
     static QString qtFormat(const QString &portalFormat, const QString &fallback, bool withTime);

@@ -411,7 +411,7 @@ void TestCloudWorktime::writesTheWorkdayDateInThePortalCulture()
     worktime.changeWorkdayAt(WorkdayAction::Start, QDate(2026, 4, 15), QTime(8, 10), u"Reason"_s);
     QTRY_COMPARE(changed.size(), 1);
     QCOMPARE(writes.size(), 1);
-    QCOMPARE(writes.at(0).form.queryItemValue(u"customUserDate"_s), u"04/15/2026"_s);
+    QCOMPARE(writes.at(0).form.queryItemValue(u"customUserDate"_s, QUrl::FullyDecoded), u"04/15/2026"_s);
 
     // The account goes: the culture goes back to the defaults.
     CloudTestAccess::resetAccount(backend);

@@ -6,12 +6,12 @@
 #include <QDateTime>
 #include <QPointer>
 #include <QWidget>
+#include <QMenu>
 
 #include <functional>
 
 class QButtonGroup;
 class QLabel;
-class QMenu;
 class QPushButton;
 class QStackedWidget;
 class QTimer;

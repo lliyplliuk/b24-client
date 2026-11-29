@@ -10,6 +10,7 @@
 #include "ui/universal/record_card.h"
 #include "ui/universal/text_line_field_editor.h"
 
+#include "key_text.h"
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
@@ -182,7 +183,7 @@ void typeInto(QLineEdit *edit, const QString &text)
     if (text.isEmpty())
         QTest::keyClick(edit, Qt::Key_Backspace);
     else
-        QTest::keyClicks(edit, text);
+        typeText(edit, text);
 }
 
 QLineEdit *lineOf(RecordCard &card, const QString &code)
@@ -376,8 +377,9 @@ private slots:
         Record viewOnly = record;
         viewOnly.rights.update = false;
         source.put(viewOnly);
-        QTRY_VERIFY(card.editButton()->isHidden());
-        QVERIFY(card.fieldRow(QStringLiteral("rating"))->property("readOnly").toBool());
+        // The edit button is hidden while editing too: wait for the rebuilt row, not for the button.
+        QTRY_VERIFY(card.fieldRow(QStringLiteral("rating"))->property("readOnly").toBool());
+        QVERIFY(card.editButton()->isHidden());
         QVERIFY(!card.fieldRow(QStringLiteral("amount")));
     }
 

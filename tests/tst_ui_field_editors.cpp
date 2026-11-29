@@ -20,6 +20,7 @@
 #include "ui/universal/rich_text_field_editor.h"
 #include "ui/universal/text_line_field_editor.h"
 
+#include "key_text.h"
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
@@ -71,7 +72,7 @@ void typeInto(QLineEdit *edit, const QString &text)
     if (text.isEmpty())
         QTest::keyClick(edit, Qt::Key_Backspace);
     else
-        QTest::keyClicks(edit, text);
+        typeText(edit, text);
 }
 
 FieldValue moscowMoment(int day, int hour, int minute)
@@ -231,7 +232,7 @@ private slots:
         QVERIFY(!editor->isEdited());
         QCOMPARE(editor->value(), loaded);
         QCOMPARE(editor->focusTarget()->accessibleName(), QStringLiteral("Описание"));
-        QTest::keyClicks(editor->focusTarget(), QStringLiteral("Новый"));
+        typeText(editor->focusTarget(), QStringLiteral("Новый"));
         QVERIFY(editor->isEdited());
         QVERIFY(editor->value().toText().contains(QStringLiteral("Новый")));
         QCOMPARE(editor->value().type(), FieldType::Text);
