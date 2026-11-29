@@ -30,7 +30,7 @@ QString shownTitle(const EntitySearchHit &hit)
 LinkFieldEditor::LinkFieldEditor(const FieldDescriptor &field, const FieldEditorContext &context, QWidget *parent)
     : FieldEditor(field, parent), m_context(context), m_chosen(new QListWidget(this)),
       m_remove(new QPushButton(QStringLiteral("Убрать"), this)), m_query(new QLineEdit(this)),
-      m_find(new QPushButton(QStringLiteral("Найти"), this)), m_results(new QListWidget(this)),
+      m_find(new QPushButton(QStringLiteral("Найти значение"), this)), m_results(new QListWidget(this)),
       m_status(new QLabel(this))
 {
     auto *layout = new QVBoxLayout(this);

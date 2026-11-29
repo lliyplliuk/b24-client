@@ -13,8 +13,8 @@ class RecordListView;
 class SectionHost;
 class SectionRegistry;
 
-// Section «Сотрудники»: the filter bar (department, «В сети», «Отсутствуют») over the universal record
-// list of the employees domain, with its search, column chooser and paging. The list is read when
+// Section «Сотрудники»: the title, and the universal record list with the section's filters (department,
+// «В сети», «Отсутствуют») in its toolbar row of the employees domain, with its search, column chooser and paging. The list is read when
 // the section is first shown and again for each account. Activating an employee asks to open the
 // profile (employeeOpenRequested); until the profile of С2 exists the shell's person card opens
 // through the Navigator target {people, person, <id>}.

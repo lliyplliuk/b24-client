@@ -18,6 +18,8 @@ struct FieldCell {
     QString avatarName{};
     QUrl avatarUrl{};
     bool numeric = false;   // numbers and money align right
+    bool flag = false;      // one yes/no value: drawn as a mark («Да») or nothing («Нет»), text stays for readers
+    bool check = false;     // the flag is «Да»
 };
 
 // Model role that carries a FieldCell (QVariant) to FieldCellPainter.

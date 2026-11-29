@@ -1,5 +1,7 @@
 #include "ui/employees/employee_filter_bar.h"
 
+#include "ui/theme.h"
+
 #include <QCheckBox>
 #include <QComboBox>
 #include <QHBoxLayout>
@@ -14,7 +16,7 @@ EmployeeFilterBar::EmployeeFilterBar(QWidget *parent)
     setObjectName(QStringLiteral("employeeFilters"));
     auto *layout = new QHBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(8);
+    layout->setSpacing(theme::space::M);
     m_department->setAccessibleName(QStringLiteral("Подразделение"));
     m_department->addItem(QStringLiteral("Все подразделения"), QString());
     m_department->setSizeAdjustPolicy(QComboBox::AdjustToContents);
@@ -63,6 +65,19 @@ void EmployeeFilterBar::clear()
     m_online->setChecked(false);
     m_absent->setChecked(false);
     m_last = EmployeeFilter();
+}
+
+void EmployeeFilterBar::reset()
+{
+    {
+        const QSignalBlocker department(m_department);
+        const QSignalBlocker online(m_online);
+        const QSignalBlocker absent(m_absent);
+        m_department->setCurrentIndex(0);
+        m_online->setChecked(false);
+        m_absent->setChecked(false);
+    }
+    changed();
 }
 
 void EmployeeFilterBar::changed()

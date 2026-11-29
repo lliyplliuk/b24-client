@@ -1,7 +1,9 @@
 #include "ui/universal/record_filter_bar.h"
 
 #include "core/universal/saved_filter_store.h"
+#include "ui/theme.h"
 #include "ui/universal/filter_chip.h"
+#include "ui/widget_role.h"
 #include "ui/universal/filter_condition_dialog.h"
 #include "ui/universal/filter_condition_editor.h"
 #include "ui/universal/filter_condition_text.h"
@@ -18,19 +20,27 @@
 namespace bx::ui {
 
 RecordFilterBar::RecordFilterBar(QWidget *parent)
-    : QWidget(parent), m_add(new QToolButton(this)), m_saved(new QToolButton(this)), m_reset(new QToolButton(this)),
-      m_savedMenu(new QMenu(this)), m_chipsLayout(new QHBoxLayout)
+    : QWidget(parent), m_controls(new QWidget(this)), m_add(new QToolButton(m_controls)),
+      m_saved(new QToolButton(m_controls)), m_reset(new QToolButton(this)), m_savedMenu(new QMenu(this)),
+      m_chipsLayout(new QHBoxLayout)
 {
     setObjectName(QStringLiteral("recordFilterBar"));
     auto *layout = new QHBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(6);
+    layout->setSpacing(theme::space::S);
+    auto *controls = new QHBoxLayout(m_controls);
+    controls->setContentsMargins(0, 0, 0, 0);
+    controls->setSpacing(theme::space::S);
+    theme::setRole(m_add, theme::Role::ToolButton);
+    theme::setRole(m_saved, theme::Role::ToolButton);
+    theme::setRole(m_reset, theme::Role::ToolButton);
     m_add->setText(QStringLiteral("Фильтр"));
     m_add->setAccessibleName(QStringLiteral("Добавить фильтр"));
     m_add->setFocusPolicy(Qt::StrongFocus);
-    layout->addWidget(m_add);
+    controls->addWidget(m_add);
+    layout->addWidget(m_controls);
     m_chipsLayout->setContentsMargins(0, 0, 0, 0);
-    m_chipsLayout->setSpacing(4);
+    m_chipsLayout->setSpacing(theme::space::Xs);
     layout->addLayout(m_chipsLayout);
     layout->addStretch(1);
     m_saved->setText(QStringLiteral("Сохранённые"));
@@ -38,7 +48,7 @@ RecordFilterBar::RecordFilterBar(QWidget *parent)
     m_saved->setPopupMode(QToolButton::InstantPopup);
     m_saved->setMenu(m_savedMenu);
     m_saved->setFocusPolicy(Qt::StrongFocus);
-    layout->addWidget(m_saved);
+    controls->addWidget(m_saved);
     m_reset->setText(QStringLiteral("Сбросить"));
     m_reset->setAccessibleName(QStringLiteral("Сбросить фильтры"));
     m_reset->setFocusPolicy(Qt::StrongFocus);
@@ -183,8 +193,18 @@ void RecordFilterBar::refresh()
     }
     m_reset->setVisible(!m_conditions.isEmpty());
     m_saved->setEnabled(!m_storageKey.isEmpty());
-    // A list with nothing to filter by shows no filter row at all.
-    setVisible(!m_fields.isEmpty());
+    // A list with nothing to filter by shows no filter controls at all; once the controls sit in the
+    // list's toolbar this row is only for the chips.
+    m_controls->setVisible(!m_fields.isEmpty());
+    setVisible(!m_fields.isEmpty() && (!m_controlsTaken || !m_conditions.isEmpty()));
+}
+
+QWidget *RecordFilterBar::takeControls()
+{
+    layout()->removeWidget(m_controls);
+    m_controlsTaken = true;
+    refresh();
+    return m_controls;
 }
 
 QStringList RecordFilterBar::savedNames() const { return SavedFilterStore(m_storageKey).names(); }

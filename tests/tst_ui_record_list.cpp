@@ -1,7 +1,10 @@
 #include "core/universal/demo_records.h"
 #include "core/universal/memory_record_source.h"
 #include "ui/universal/field_cell.h"
+#include "ui/universal/field_cell_painter.h"
 #include "ui/universal/field_cell_renderer.h"
+#include "ui/theme.h"
+#include "ui/universal/record_filter_bar.h"
 #include "ui/universal/record_list_model.h"
 #include "core/tunables.h"
 #include "ui/universal/record_list_view.h"
@@ -10,7 +13,10 @@
 #include <QAccessible>
 #include <QApplication>
 #include <QDir>
+#include <QAbstractListModel>
 #include <QHeaderView>
+#include <QImage>
+#include <QPainter>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -684,7 +690,7 @@ private slots:
         QCOMPARE(view.stateLabel()->text(), QStringLiteral("Записей нет"));
         view.model()->setSearch(QStringLiteral("нет такого"));
         source.answerPage(1, {});
-        QCOMPARE(view.stateLabel()->text(), QStringLiteral("Ничего не найдено"));
+        QCOMPARE(view.stateLabel()->text(), QStringLiteral("Ничего не найдено по «нет такого»"));
 
         view.model()->setSearch(QString());
         source.failPage(2, RecordSourceErrorKind::Transport);
@@ -710,6 +716,134 @@ private slots:
         view.retryButton()->click();
         QCOMPARE(source.pages.size(), 6);
         QCOMPARE(source.pages.last().cursor, QStringLiteral("c1"));
+    }
+
+    void emptyResultKeepsTheToolbarAndOffersAReset()
+    {
+        const EntitySchema schema = demoRecordSchema();
+        ScriptedSource source(schema);
+        RecordListView view(&source);
+        view.resize(900, 500);
+        view.show();
+        view.load();
+        source.answerSchema();
+        source.answerPage(0, {titled(schema, QStringLiteral("1"), QStringLiteral("Один")),
+                              titled(schema, QStringLiteral("2"), QStringLiteral("Два"))});
+        QVERIFY(view.resetButton()->isHidden());
+
+        view.searchField()->setText(QStringLiteral("нет такого"));
+        QTest::keyClick(view.searchField(), Qt::Key_Return);
+        source.answerPage(1, {});
+        QCOMPARE(view.model()->state(), State::Empty);
+        QCOMPARE(view.stateLabel()->text(), QStringLiteral("Ничего не найдено по «нет такого»"));
+        QVERIFY(!view.resetButton()->isHidden());
+        QCOMPARE(view.resetButton()->text(), QStringLiteral("Сбросить поиск"));
+        // The search line and the filter button stay on top; the state sits in the area below them.
+        QVERIFY(!view.filterBar()->addButton()->isHidden());
+        const int searchY = view.searchField()->mapTo(&view, QPoint()).y();
+        const int addY = view.filterBar()->addButton()->mapTo(&view, QPoint()).y();
+        const int stateY = view.stateLabel()->mapTo(&view, QPoint()).y();
+        QVERIFY(searchY < 60);
+        QVERIFY(qAbs(addY - searchY) < view.searchField()->height());
+        QVERIFY(stateY > addY + view.filterBar()->addButton()->height());
+
+        // A filter is cleared with the search.
+        FilterCondition condition;
+        condition.field = QStringLiteral("title");
+        condition.op = FilterOp::Contains;
+        condition.value = FieldValue::text(QStringLiteral("яяя"), FieldType::String);
+        view.filterBar()->addCondition(condition);
+        source.answerPage(2, {});
+        QCOMPARE(view.resetButton()->text(), QStringLiteral("Сбросить поиск и фильтры"));
+
+        QTest::mouseClick(view.resetButton(), Qt::LeftButton);
+        QVERIFY(view.searchField()->text().isEmpty());
+        QVERIFY(view.filterBar()->conditions().isEmpty());
+        QVERIFY(view.model()->query().search.isEmpty());
+        QVERIFY(view.model()->query().filters.isEmpty());
+        source.answerPage(source.pages.size() - 1, {titled(schema, QStringLiteral("1"), QStringLiteral("Один"))});
+        QVERIFY(!view.table()->isHidden());
+        QVERIFY(view.resetButton()->isHidden());
+        QCOMPARE(view.model()->rowCount(), 1);
+    }
+
+    void columnsFitTheirContentAndTheFirstOneTakesTheRest()
+    {
+        const EntitySchema schema = demoRecordSchema();
+        ScriptedSource source(schema);
+        RecordListView view(&source);
+        view.setCulture(moscowCulture());
+        view.resize(1280, 420);
+        view.show();
+        view.load();
+        source.answerSchema();
+        view.model()->setVisibleColumns({QStringLiteral("title"), QStringLiteral("stage"), QStringLiteral("amount"),
+                                         QStringLiteral("paid")});
+        source.answerPage(0, demoRecords(schema));
+        QApplication::processEvents();
+        QHeaderView *header = view.table()->horizontalHeader();
+        const int count = header->count();
+        QVERIFY(count > 2);
+        int total = 0;
+        for (int column = 0; column < count; ++column) {
+            QVERIFY2(header->sectionSize(column) >= header->sectionSizeHint(column),
+                     qPrintable(QStringLiteral("header %1 clipped").arg(column)));
+            QVERIFY2(header->sectionSize(column) >= view.fittedWidth(column),
+                     qPrintable(QStringLiteral("cells %1 clipped").arg(column)));
+            total += header->sectionSize(column);
+        }
+        // Not 100 px each, and the free width goes to the first column, not the last.
+        QCOMPARE(total, view.table()->viewport()->width());
+        const int last = count - 1;
+        QCOMPARE(header->sectionSize(last), view.fittedWidth(last));
+        QVERIFY(header->sectionSize(0) > view.fittedWidth(0));
+    }
+
+    void booleanCellsAreAMarkNotAWord()
+    {
+        const EntitySchema schema = demoRecordSchema();
+        const FieldDescriptor *paid = schema.field(QStringLiteral("paid"));
+        QVERIFY(paid);
+        const FieldCell yes = FieldCellRenderer::render(*paid, FieldValue::boolean(true), moscowCulture());
+        const FieldCell no = FieldCellRenderer::render(*paid, FieldValue::boolean(false), moscowCulture());
+        QVERIFY(yes.check);
+        QVERIFY(!no.check);
+        QVERIFY(yes.flag && no.flag);
+        QCOMPARE(yes.text, QStringLiteral("Да")); // still the text of the tooltip and the screen reader
+        QVERIFY(yes.accessibleName.endsWith(QStringLiteral("Да")));
+        QVERIFY(no.accessibleName.endsWith(QStringLiteral("Нет")));
+
+        // The painter draws the accent mark for «Да» and nothing for «Нет».
+        FieldCellPainter painter;
+        auto paint = [&painter](const FieldCell &cell) {
+            class OneCell final : public QAbstractListModel {
+            public:
+                explicit OneCell(const FieldCell &c) : cell(c) {}
+                int rowCount(const QModelIndex &) const override { return 1; }
+                QVariant data(const QModelIndex &, int role) const override
+                {
+                    return role == FieldCellRole ? QVariant::fromValue(cell) : QVariant();
+                }
+                FieldCell cell;
+            } model(cell);
+            QImage image(200, 34, QImage::Format_ARGB32);
+            image.fill(Qt::white);
+            QPainter canvas(&image);
+            QStyleOptionViewItem option;
+            option.rect = image.rect();
+            option.font = QApplication::font();
+            option.fontMetrics = QFontMetrics(option.font);
+            painter.paint(&canvas, option, model.index(0));
+            canvas.end();
+            int drawn = 0; // anything but the cell ground, above the row's bottom rule
+            for (int y = 0; y < image.height() - 2; ++y)
+                for (int x = 0; x < image.width(); ++x)
+                    if (image.pixelColor(x, y) != theme::palette().surface)
+                        ++drawn;
+            return drawn;
+        };
+        QVERIFY(paint(yes) > 0);
+        QCOMPARE(paint(no), 0);
     }
 
     void enterOpensTheRecord()

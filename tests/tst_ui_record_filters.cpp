@@ -259,6 +259,20 @@ private slots:
         QCOMPARE(f.editor.condition().value.ids(), (QStringList{"11", "10"}));
     }
 
+    void dialogButtonsSpeakRussianWithoutQtTranslations()
+    {
+        FieldEditorContext context;
+        FieldEditorFactory factory;
+        FilterConditionDialog dialog(demoFilterFields(), context, factory, QStringLiteral("10"), QStringLiteral("Фильтр"), nullptr);
+        QStringList texts;
+        for (QAbstractButton *button : dialog.findChildren<QAbstractButton *>())
+            if (button->parentWidget() && button->parentWidget()->inherits("QDialogButtonBox"))
+                texts << button->text();
+        texts.sort();
+        QCOMPARE(texts, (QStringList{QStringLiteral("Отмена"), QStringLiteral("Применить")}));
+        QVERIFY(dialog.property("workspaceDialog").toBool());
+    }
+
     void dialogRefusesAMissingValue()
     {
         FieldEditorContext context;
@@ -476,7 +490,8 @@ private slots:
         view.setAccountScope(QStringLiteral("filters-a"));
         QTRY_COMPARE(view.model()->state(), State::Ready);
         QCOMPARE(view.model()->rowCount(), 5);
-        QVERIFY(!view.filterBar()->isHidden());
+        QVERIFY(!view.filterBar()->addButton()->isHidden());
+        QVERIFY(view.filterBar()->isHidden()); // the chip row waits for a condition
 
         view.filterBar()->addCondition(condition(QStringLiteral("priority"), FilterOp::AnyOf,
                                                  FieldValue::reference(FieldType::Enumeration, QStringLiteral("high"))));

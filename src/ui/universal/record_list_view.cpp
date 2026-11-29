@@ -6,6 +6,7 @@
 #include "ui/universal/field_cell_painter.h"
 #include "ui/universal/record_filter_bar.h"
 #include "ui/universal/record_list_model.h"
+#include "ui/theme.h"
 #include "ui/widget_role.h"
 
 #include <QAction>
@@ -17,13 +18,16 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QPushButton>
+#include <QGuiApplication>
 #include <QSettings>
+#include <QStackedWidget>
 #include <QTableView>
 #include <QTimer>
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <optional>
 #include <utility>
 
@@ -42,21 +46,32 @@ QString keyPart(const QString &text)
     return QString::fromLatin1(QUrl::toPercentEncoding(text.isEmpty() ? QStringLiteral("-") : text));
 }
 
+// QTableView::sizeHintForColumn is protected: the cells' width the list fits columns to.
+class FitTable final : public QTableView {
+public:
+    using QTableView::QTableView;
+    using QTableView::sizeHintForColumn;
+};
+
 } // namespace
 
 RecordListView::RecordListView(RecordSource *source, QWidget *parent)
     : QWidget(parent), m_model(new RecordListModel(source, this)), m_painter(new FieldCellPainter(this)),
       m_search(new QLineEdit(this)), m_columns(new QToolButton(this)), m_menu(new QMenu(this)),
-      m_filters(new RecordFilterBar(this)), m_table(new QTableView(this)), m_state(new QLabel(this)),
-      m_retry(new QPushButton(QStringLiteral("Повторить"), this)),
-      m_more(new QPushButton(QStringLiteral("Загрузить ещё"), this))
+      m_filters(new RecordFilterBar(this)), m_table(new FitTable(this)), m_stack(new QStackedWidget(this)), m_sectionRow(new QWidget(this)),
+      m_emptyPage(new QWidget(m_stack)), m_statePanel(new QWidget(this)), m_state(new QLabel(m_statePanel)),
+      m_retry(new QPushButton(QStringLiteral("Повторить"), m_statePanel)),
+      m_more(new QPushButton(QStringLiteral("Загрузить ещё"), m_statePanel)),
+      m_resetAll(new QPushButton(m_statePanel))
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(6);
+    layout->setSpacing(theme::space::S);
 
     auto *bar = new QHBoxLayout;
+    m_toolbar = bar;
     bar->setContentsMargins(0, 0, 0, 0);
+    bar->setSpacing(theme::space::S);
     m_search->setPlaceholderText(QStringLiteral("Поиск"));
     m_search->setAccessibleName(QStringLiteral("Поиск по списку"));
     m_search->setClearButtonEnabled(true);
@@ -67,9 +82,16 @@ RecordListView::RecordListView(RecordSource *source, QWidget *parent)
     m_columns->setPopupMode(QToolButton::InstantPopup);
     m_columns->setMenu(m_menu);
     m_columns->setFocusPolicy(Qt::StrongFocus);
+    theme::setRole(m_columns, theme::Role::ToolButton);
+    m_controls = m_filters->takeControls();
+    bar->addWidget(m_controls);
     bar->addWidget(m_columns);
     layout->addLayout(bar);
-    layout->addWidget(m_filters);
+    m_sectionRowLayout = new QHBoxLayout(m_sectionRow);
+    m_sectionRowLayout->setContentsMargins(0, 0, 0, 0);
+    m_sectionRow->hide();
+    layout->addWidget(m_sectionRow);
+    layout->addWidget(m_filters); // the chips of the conditions: a row only while there are some
 
     theme::setRole(m_table, theme::Role::List);
     m_table->setModel(m_model);
@@ -86,23 +108,45 @@ RecordListView::RecordListView(RecordSource *source, QWidget *parent)
     m_table->verticalHeader()->hide();
     auto *header = m_table->horizontalHeader();
     header->setSectionsClickable(true);
+    header->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter); // over the cells' text, not centred
     header->setSortIndicatorShown(true);
-    header->setStretchLastSection(true);
+    // The free width goes to the first column (the name), not to whichever is last.
+    header->setStretchLastSection(false);
     header->setSectionResizeMode(QHeaderView::Interactive);
     header->setContextMenuPolicy(Qt::CustomContextMenu);
-    layout->addWidget(m_table, 1);
+    m_table->viewport()->installEventFilter(this);
+    m_table->installEventFilter(this);
+    m_stack->addWidget(m_table);
+    m_stack->addWidget(m_emptyPage);
+    layout->addWidget(m_stack, 1);
 
-    auto *status = new QHBoxLayout;
-    status->setContentsMargins(0, 0, 0, 0);
+    // The state (loading, nothing found, an error) and its buttons: one panel. With no rows it stands
+    // in the middle of the table's place, with rows (the next page failed, loading more) under them.
+    auto *panel = new QVBoxLayout(m_statePanel);
+    panel->setContentsMargins(0, 0, 0, 0);
+    panel->setSpacing(theme::space::S);
     theme::setRole(m_state, theme::Role::EmptyState);
     m_state->setAlignment(Qt::AlignCenter);
     m_state->setWordWrap(true);
-    status->addWidget(m_state, 1);
+    panel->addWidget(m_state);
+    auto *buttons = new QHBoxLayout;
+    buttons->setContentsMargins(0, 0, 0, 0);
+    buttons->setSpacing(theme::space::S);
+    buttons->addStretch(1);
     m_retry->setAccessibleName(QStringLiteral("Повторить загрузку"));
-    status->addWidget(m_retry);
+    buttons->addWidget(m_retry);
     m_more->setAccessibleName(QStringLiteral("Загрузить ещё записи"));
-    status->addWidget(m_more);
-    layout->addLayout(status);
+    buttons->addWidget(m_more);
+    m_resetAll->setAccessibleName(QStringLiteral("Сбросить поиск и фильтры"));
+    buttons->addWidget(m_resetAll);
+    buttons->addStretch(1);
+    panel->addLayout(buttons);
+    m_emptyLayout = new QVBoxLayout(m_emptyPage);
+    m_emptyLayout->setContentsMargins(0, 0, 0, 0);
+    m_emptyLayout->addStretch(1);
+    m_emptyLayout->addStretch(1);
+    m_bottomLayout = layout;
+    m_bottomLayout->addWidget(m_statePanel);
 
     auto *find = new QAction(this);
     find->setShortcut(QKeySequence::Find);
@@ -141,6 +185,7 @@ RecordListView::RecordListView(RecordSource *source, QWidget *parent)
         }
     });
     connect(m_retry, &QPushButton::clicked, m_model, &RecordListModel::retry);
+    connect(m_resetAll, &QPushButton::clicked, this, &RecordListView::resetSearchAndFilters);
     connect(m_more, &QPushButton::clicked, m_model, [this] { m_model->fetchMore(QModelIndex()); });
     connect(m_table, &QTableView::activated, this, [this](const QModelIndex &index) {
         if (const QString id = index.data(RecordListModel::RecordIdRole).toString(); !id.isEmpty())
@@ -159,6 +204,12 @@ RecordListView::RecordListView(RecordSource *source, QWidget *parent)
     connect(m_menu, &QMenu::aboutToShow, this, &RecordListView::rebuildMenu);
     connect(m_model, &RecordListModel::stateChanged, this, &RecordListView::presentState);
     connect(m_model, &RecordListModel::schemaChanged, this, &RecordListView::applySavedColumns);
+    connect(m_model, &RecordListModel::schemaChanged, this, [this] { m_columnsFitted = false; m_columnsSizedByUser = false; });
+    connect(header, &QHeaderView::sectionResized, this, [this] {
+        // A drag of a divider is the user's width; our own resizes and the header's bookkeeping are not.
+        if (!m_fitting && (QGuiApplication::mouseButtons() & Qt::LeftButton))
+            m_columnsSizedByUser = true;
+    });
     connect(m_model, &RecordListModel::schemaChanged, this, [this] {
         // The account is known before the schema: the storage key then names the right list.
         m_filters->setStorageKey(m_model->hasSchema() ? preferenceKey(QStringLiteral("filters")) : QString());
@@ -166,11 +217,52 @@ RecordListView::RecordListView(RecordSource *source, QWidget *parent)
     });
     connect(m_filters, &RecordFilterBar::conditionsChanged, this, &RecordListView::applyFilters);
     connect(m_model, &RecordListModel::columnsChanged, this, &RecordListView::syncSortIndicator);
+    connect(m_model, &RecordListModel::columnsChanged, this, [this] {
+        m_columnsFitted = false;
+        m_columnsSizedByUser = false;
+        if (m_model->rowCount() > 0)
+            fitColumns();
+    });
     connect(m_model, &QAbstractItemModel::rowsInserted, this, &RecordListView::presentState);
     connect(m_model, &QAbstractItemModel::modelReset, this, &RecordListView::presentState);
 
     syncSortIndicator();
     presentState();
+}
+
+void RecordListView::setSectionFilters(QWidget *filters)
+{
+    m_sectionFilters = filters;
+    m_sectionFiltersInToolbar = true;
+    m_toolbar->insertWidget(1, filters); // after the search line
+    placeSectionFilters();
+}
+
+void RecordListView::placeSectionFilters()
+{
+    if (!m_sectionFilters)
+        return;
+    // The row needs the search line at a usable width (twelve letters) and every button at its own size.
+    const int spacing = theme::space::S;
+    const int search = m_search->fontMetrics().averageCharWidth() * 12 + 2 * theme::space::M;
+    const int needed = search + m_sectionFilters->sizeHint().width() + m_controls->sizeHint().width() +
+                       m_columns->sizeHint().width() + 3 * spacing;
+    const bool inToolbar = width() >= needed;
+    if (inToolbar == m_sectionFiltersInToolbar)
+        return;
+    m_sectionFiltersInToolbar = inToolbar;
+    if (inToolbar) {
+        m_toolbar->insertWidget(1, m_sectionFilters);
+    } else {
+        m_sectionRowLayout->addWidget(m_sectionFilters);
+    }
+    m_sectionRow->setVisible(!inToolbar);
+}
+
+void RecordListView::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    placeSectionFilters();
 }
 
 void RecordListView::setCulture(const FieldCellCulture &culture)
@@ -356,23 +448,102 @@ void RecordListView::presentState()
         }
         break;
     case State::Empty:
-        text = m_model->query().search.isEmpty() && m_model->query().filters.isEmpty() ? QStringLiteral("Записей нет")
-                                                                                       : QStringLiteral("Ничего не найдено");
+        text = m_model->query().search.isEmpty() ? (m_model->query().filters.isEmpty() ? QStringLiteral("Записей нет")
+                                                                                       : QStringLiteral("Ничего не найдено"))
+                                                 : QStringLiteral("Ничего не найдено по «%1»").arg(m_model->query().search);
         break;
     case State::Failed: text = m_model->errorText(); break;
     }
-    m_table->setVisible(rows);
+    const bool searching = !m_model->query().search.isEmpty();
+    const bool filtering = !m_model->query().filters.isEmpty();
+    const bool offerReset = state == State::Empty && (searching || filtering);
+    m_resetAll->setText(searching ? (filtering ? QStringLiteral("Сбросить поиск и фильтры") : QStringLiteral("Сбросить поиск"))
+                                  : QStringLiteral("Сбросить фильтры"));
+    m_resetAll->setAccessibleName(m_resetAll->text());
+    placeStatePanel(!rows);
+    m_stack->setCurrentWidget(rows ? static_cast<QWidget *>(m_table) : m_emptyPage);
     m_state->setText(text);
     m_state->setAccessibleName(text);
     m_state->setVisible(!text.isEmpty());
+    m_statePanel->setVisible(!text.isEmpty());
     setLoadingIndicator(m_state, loading);
     m_retry->setVisible(state == State::Failed);
     m_more->setVisible(state == State::Ready && m_model->stalled() && !m_model->loadingMore());
+    m_resetAll->setVisible(offerReset);
+    if (rows && !m_columnsFitted)
+        fitColumns();
     syncSortIndicator();
+}
+
+void RecordListView::placeStatePanel(bool inEmptyPage)
+{
+    if (inEmptyPage == m_panelInEmptyPage)
+        return;
+    m_panelInEmptyPage = inEmptyPage;
+    if (inEmptyPage)
+        m_emptyLayout->insertWidget(1, m_statePanel);
+    else
+        m_bottomLayout->addWidget(m_statePanel);
+}
+
+void RecordListView::resetSearchAndFilters()
+{
+    m_searchTimer->stop();
+    m_search->clear();
+    m_model->setSearch(QString());
+    m_filters->reset();
+    emit resetRequested(); // the section's own filters
+}
+
+int RecordListView::fittedWidth(int column) const
+{
+    return std::max(m_table->horizontalHeader()->sectionSizeHint(column), static_cast<FitTable *>(m_table)->sizeHintForColumn(column));
+}
+
+void RecordListView::fitColumns()
+{
+    QHeaderView *header = m_table->horizontalHeader();
+    if (m_columnsSizedByUser || header->count() == 0)
+        return;
+    // The font of the style sheet is in place before anything is measured.
+    m_table->ensurePolished();
+    header->ensurePolished();
+    m_columnsFitted = true;
+    m_fitting = true;
+    for (int column = 0; column < header->count(); ++column)
+        header->resizeSection(column, fittedWidth(column));
+    m_firstColumnFit = fittedWidth(0);
+    m_fitting = false;
+    distributeFreeWidth();
+}
+
+void RecordListView::distributeFreeWidth()
+{
+    QHeaderView *header = m_table->horizontalHeader();
+    if (m_columnsSizedByUser || !m_columnsFitted || header->count() == 0)
+        return;
+    int others = 0;
+    for (int column = 1; column < header->count(); ++column)
+        others += header->sectionSize(column);
+    const int first = std::max(m_firstColumnFit, m_table->viewport()->width() - others);
+    if (first == header->sectionSize(0))
+        return;
+    m_fitting = true;
+    header->resizeSection(0, first);
+    m_fitting = false;
 }
 
 bool RecordListView::eventFilter(QObject *watched, QEvent *event)
 {
+    if (watched == m_table->viewport() && event->type() == QEvent::Resize) {
+        distributeFreeWidth();
+        return false;
+    }
+    if (watched == m_table && event->type() == QEvent::FontChange && m_columnsFitted) {
+        m_columnsFitted = false; // a new font: new widths, unless the user has set their own
+        fitColumns();
+        return false;
+    }
     if (event->type() != QEvent::KeyPress)
         return QWidget::eventFilter(watched, event);
     const auto *key = static_cast<QKeyEvent *>(event);

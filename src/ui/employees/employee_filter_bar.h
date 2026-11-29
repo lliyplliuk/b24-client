@@ -23,6 +23,8 @@ public:
     void setDepartments(const QVector<FieldOption> &departments);
     // Every department, nobody filtered; no signal (an account switch resets the list itself).
     void clear();
+    // Every department, nobody filtered, as one change (filterChanged once): «Сбросить» of the list.
+    void reset();
 
     QComboBox *departmentBox() const { return m_department; }
     QCheckBox *onlineBox() const { return m_online; }

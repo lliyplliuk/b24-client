@@ -9,6 +9,7 @@
 #include <QWidget>
 
 class QHBoxLayout;
+class QWidget;
 class QMenu;
 class QToolButton;
 
@@ -19,7 +20,8 @@ class FilterChip;
 // The filter row of the record list: «Фильтр» (adds a condition by the fields the schema marks
 // filterable), a chip per active condition («×» removes it, the text edits it), «Сохранённые» (sets
 // of conditions kept locally under the storage key: apply, save the current, rename, delete) and
-// «Сбросить». Values are typed with the record form's editors (FilterConditionEditor). The bar only
+// «Сбросить». «Фильтр» and «Сохранённые» are the bar's controls (takeControls hands them to the
+// list's toolbar); the bar itself is then only the chip row and shows up when there is a chip. Values are typed with the record form's editors (FilterConditionEditor). The bar only
 // holds conditions; the list turns them into FieldFilter (FilterCondition::toFilter) on every
 // conditionsChanged. It hides itself when the schema has nothing to filter by.
 class RecordFilterBar final : public QWidget {
@@ -46,6 +48,10 @@ public:
     void reset();
     // The condition form in a dialog: a new one (index -1) or the chip's.
     void openEditor(int index = -1);
+
+    // The «Фильтр» / «Сохранённые» pair as one widget, for the toolbar of the list. The caller puts it
+    // into a layout; the bar then hides itself while it has no condition.
+    QWidget *takeControls();
 
     int chipCount() const { return int(m_chips.size()); }
     FilterChip *chip(int index) const { return m_chips.at(index); }
@@ -80,6 +86,8 @@ private:
     QString m_storageKey;
     QVector<FilterCondition> m_conditions;
     QVector<FilterChip *> m_chips;
+    QWidget *m_controls;
+    bool m_controlsTaken = false;
     QToolButton *m_add;
     QToolButton *m_saved;
     QToolButton *m_reset;

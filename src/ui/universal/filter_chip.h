@@ -2,11 +2,12 @@
 
 #include <QFrame>
 
+class QAbstractButton;
 class QToolButton;
 
 namespace bx::ui {
 
-// One active filter over the list: its text (a button that edits it) and «×» that removes it.
+// One active filter over the list: its text (a button that edits it) and a close glyph that removes it.
 // Delete and Backspace on the focused chip remove it too.
 class FilterChip final : public QFrame {
     Q_OBJECT
@@ -15,7 +16,7 @@ public:
 
     QString text() const;
     QToolButton *label() const { return m_label; }
-    QToolButton *removeButton() const { return m_remove; }
+    QAbstractButton *removeButton() const { return m_remove; }
 
 signals:
     void editRequested();
@@ -26,7 +27,7 @@ protected:
 
 private:
     QToolButton *m_label;
-    QToolButton *m_remove;
+    QAbstractButton *m_remove;
 };
 
 } // namespace bx::ui

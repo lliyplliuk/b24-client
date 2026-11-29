@@ -8,10 +8,13 @@
 #include "ui/employees/employees_section.h"
 #include "ui/navigator.h"
 #include "ui/section_host.h"
+#include "ui/universal/record_filter_bar.h"
 #include "ui/universal/record_list_model.h"
 #include "ui/universal/record_list_view.h"
 
+#include <QApplication>
 #include <QCheckBox>
+#include <QLabel>
 #include <QComboBox>
 #include <QLineEdit>
 #include <QHash>
@@ -20,6 +23,7 @@
 #include <QUrl>
 #include <QSignalSpy>
 #include <QTest>
+#include <QToolButton>
 
 #include <utility>
 
@@ -188,6 +192,46 @@ private slots:
         api.source.answerPage({employee(schema, QStringLiteral("11"), QStringLiteral("Анна Петрова"))});
         QCOMPARE(model->rowCount(), 1);
         QCOMPARE(model->rowAccessibleName(0), QStringLiteral("Анна Петрова"));
+    }
+
+    void sectionHasATitleAndOneToolbarRow()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        StubEmployees api(schemaWithDepartments());
+        backend->domains().add(&api);
+        ui::EmployeesSection section(ui::SectionContext{backend.get(), false, nullptr, nullptr});
+        section.widget()->resize(1100, 600);
+        section.widget()->show();
+        section.refresh(ui::SectionRefresh::Shown);
+        api.source.answerSchema();
+        api.source.answerPage({});
+        QApplication::processEvents();
+
+        QLabel *title = nullptr;
+        for (QLabel *label : section.widget()->findChildren<QLabel *>())
+            if (label->text() == QStringLiteral("Сотрудники"))
+                title = label;
+        QVERIFY(title);
+        QCOMPARE(title->property("textRole").toString(), QStringLiteral("page"));
+
+        // Search, the section's filters, «Фильтр», «Сохранённые» and «Колонки» share one row.
+        ui::RecordListView *list = section.list();
+        const auto top = [list](QWidget *widget) { return widget->mapTo(list, QPoint()).y(); };
+        const int row = top(list->searchField());
+        QVERIFY(top(section.filters()->departmentBox()) - row < list->searchField()->height());
+        QVERIFY(top(section.filters()->onlineBox()) - row < list->searchField()->height());
+        QVERIFY(top(list->filterBar()->addButton()) - row < list->searchField()->height());
+        QVERIFY(top(list->filterBar()->savedButton()) - row < list->searchField()->height());
+        QVERIFY(top(list->columnsButton()) - row < list->searchField()->height());
+        QVERIFY(section.filters()->mapTo(list, QPoint()).x() > list->searchField()->mapTo(list, QPoint()).x());
+        QVERIFY(list->filterBar()->isHidden()); // no chips: no second row
+
+        // Too narrow for one row: the section's filters step down under the search line, nothing is clipped.
+        section.widget()->resize(640, 600);
+        QApplication::processEvents();
+        QVERIFY(top(section.filters()->departmentBox()) >= row + list->searchField()->height());
+        QVERIFY(section.filters()->departmentBox()->width() >= section.filters()->departmentBox()->sizeHint().width());
+        QVERIFY(section.filters()->onlineBox()->width() >= section.filters()->onlineBox()->sizeHint().width());
     }
 
     void searchAndFiltersBecomeTheQuery()

@@ -1,3 +1,4 @@
+#include "ui/glyph_button.h"
 #include "ui/universal/multiple_field_editor.h"
 
 #include <QHBoxLayout>
@@ -34,9 +35,10 @@ MultipleFieldEditor::Item &MultipleFieldEditor::append(const FieldValue &value)
     item.editor = m_makeItem(item.box);
     item.editor->setValue(value);
     line->addWidget(item.editor, 1);
-    item.remove = new QPushButton(QStringLiteral("×"), item.box);
+    item.remove = new GlyphButton(Glyph::Close, QString(), item.box);
     item.remove->setAccessibleName(
         QStringLiteral("Убрать значение %1 из поля «%2»").arg(int(m_items.size()) + 1).arg(accessibleTitle()));
+    item.remove->setToolTip(item.remove->accessibleName());
     item.remove->setAutoDefault(false);
     line->addWidget(item.remove, 0, Qt::AlignTop);
     m_itemsLayout->addWidget(item.box);

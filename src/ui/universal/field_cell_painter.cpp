@@ -1,5 +1,6 @@
 #include "ui/universal/field_cell_painter.h"
 
+#include "ui/glyphs.h"
 #include "ui/theme.h"
 #include "ui/universal/field_cell.h"
 #include "ui/avatar_painter.h"
@@ -13,10 +14,11 @@ namespace bx::ui {
 namespace {
 
 constexpr int kRowHeight = 34;
-constexpr int kSide = 10;
+constexpr int kSide = theme::space::S; // the header text starts at the same x
+constexpr int kCheckSize = 16;
 constexpr int kAvatarSize = 22;
 constexpr int kMarkSize = 9;
-constexpr int kGap = 7;
+constexpr int kGap = theme::space::S;
 
 } // namespace
 
@@ -25,7 +27,16 @@ FieldCellPainter::FieldCellPainter(QObject *parent) : QStyledItemDelegate(parent
 QSize FieldCellPainter::sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
     const QSize base = QStyledItemDelegate::sizeHint(option, index);
-    return {base.width() + kAvatarSize + kGap, std::max(base.height(), kRowHeight)};
+    const FieldCell cell = index.data(FieldCellRole).value<FieldCell>();
+    // What paint() lays out: the side gaps, the avatar or colour mark, and the text or the check mark.
+    int width = 2 * kSide;
+    if (cell.avatar)
+        width += kAvatarSize + kGap;
+    if (cell.color.isValid())
+        width += kMarkSize + kGap;
+    // elidedText cuts a text that fills its box to the pixel: a little slack keeps the last letter.
+    width += cell.flag ? kCheckSize : option.fontMetrics.horizontalAdvance(cell.text) + theme::space::Xxs;
+    return {width, std::max(base.height(), kRowHeight)};
 }
 
 void FieldCellPainter::paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const
@@ -57,6 +68,13 @@ void FieldCellPainter::paint(QPainter *painter, const QStyleOptionViewItem &opti
         painter->setBrush(cell.color);
         painter->drawEllipse(mark);
         text.setLeft(int(mark.right()) + kGap);
+    }
+    if (cell.flag) {
+        if (cell.check)
+            paintGlyph(*painter, Glyph::Check,
+                       QRectF(text.left(), box.center().y() - kCheckSize / 2.0 + 1, kCheckSize, kCheckSize), colors.accent);
+        painter->restore();
+        return;
     }
     painter->setFont(option.font);
     painter->setPen(colors.ink);

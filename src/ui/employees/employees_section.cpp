@@ -7,6 +7,8 @@
 #include "ui/employees/employee_filter_bar.h"
 #include "ui/navigator.h"
 #include "ui/section_host.h"
+#include "ui/theme.h"
+#include "ui/widget_role.h"
 #include "ui/section_registry.h"
 #include "ui/universal/record_list_model.h"
 #include "ui/universal/record_list_view.h"
@@ -15,6 +17,7 @@
 
 #include <algorithm>
 
+#include <QLabel>
 #include <QScrollBar>
 #include <QTableView>
 #include <QVBoxLayout>
@@ -37,9 +40,13 @@ EmployeesSection::EmployeesSection(const SectionContext &context)
     m_filters = new EmployeeFilterBar(m_root);
     m_list = new RecordListView(m_api ? m_api->records() : nullptr, m_root);
     auto *layout = new QVBoxLayout(m_root);
-    layout->setContentsMargins(12, 12, 12, 12);
-    layout->setSpacing(8);
-    layout->addWidget(m_filters);
+    layout->setContentsMargins(theme::space::L, theme::space::M, theme::space::L, theme::space::M);
+    layout->setSpacing(theme::space::S);
+    auto *title = new QLabel(QStringLiteral("Сотрудники"), m_root);
+    theme::setTextRole(title, theme::TextRole::Page);
+    layout->addWidget(title);
+    // The department and the two checkboxes sit in the list's own toolbar, next to the search line.
+    m_list->setSectionFilters(m_filters);
     layout->addWidget(m_list, 1);
 
     RecordListModel *model = m_list->model();
@@ -50,6 +57,7 @@ EmployeesSection::EmployeesSection(const SectionContext &context)
     connect(m_filters, &EmployeeFilterBar::filterChanged, this,
             [this, model] { model->setFilters(m_filters->filter().toFilters()); });
     connect(m_list, &RecordListView::recordActivated, this, &EmployeesSection::openEmployee);
+    connect(m_list, &RecordListView::resetRequested, m_filters, &EmployeeFilterBar::reset);
 
     if (SectionHost *host = m_host) {
         m_list->setAvatarSource([host](const QUrl &url) { return host->avatarPhoto(url); });

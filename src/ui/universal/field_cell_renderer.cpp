@@ -130,6 +130,10 @@ void booleanText(const FieldDescriptor &, const FieldValue &value, const FieldCe
     for (int index = 0; index < value.count(); ++index)
         parts << (value.toBool(index) ? QStringLiteral("Да") : QStringLiteral("Нет"));
     cell.text = listed(parts);
+    if (value.count() == 1) { // several values stay words: a row of marks tells nothing
+        cell.flag = true;
+        cell.check = value.toBool(0);
+    }
 }
 
 void dateText(const FieldDescriptor &, const FieldValue &value, const FieldCellCulture &culture, FieldCell &cell)

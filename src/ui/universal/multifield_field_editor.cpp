@@ -1,3 +1,4 @@
+#include "ui/glyph_button.h"
 #include "ui/universal/multifield_field_editor.h"
 
 #include "ui/task_dialog_controls.h"
@@ -65,8 +66,9 @@ MultifieldFieldEditor::Row &MultifieldFieldEditor::appendRow(const FieldMultifie
     row.value->setAccessibleName(QStringLiteral("%1 %2").arg(accessibleTitle()).arg(number));
     row.value->setPlaceholderText(placeholder());
     line->addWidget(row.value, 1);
-    row.remove = new QPushButton(QStringLiteral("×"), row.box);
+    row.remove = new GlyphButton(Glyph::Close, QString(), row.box);
     row.remove->setAccessibleName(QStringLiteral("Убрать %1 %2").arg(accessibleTitle()).arg(number));
+    row.remove->setToolTip(row.remove->accessibleName());
     row.remove->setAutoDefault(false);
     line->addWidget(row.remove);
     m_rowsLayout->addWidget(row.box);
