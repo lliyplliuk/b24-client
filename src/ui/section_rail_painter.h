@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QStringList>
 #include <QStyledItemDelegate>
 
 namespace bx::ui {
@@ -14,6 +15,12 @@ class SectionRailPainter final : public QStyledItemDelegate {
 public:
     explicit SectionRailPainter(QObject *parent);
     QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override;
+    // Horizontal space the painter takes from an item's width around the caption (row inset 2 + text inset 2, both sides).
+    static constexpr int CaptionInset = 8;
+    static QFont captionFont(bool active);
+    static int captionWidth(const QString &caption);
+    // Item width that fits the longest caption in the font the painter uses, never below minimumItemWidth.
+    static int preferredItemWidth(const QStringList &captions, int minimumItemWidth);
     void paint(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
 };
 

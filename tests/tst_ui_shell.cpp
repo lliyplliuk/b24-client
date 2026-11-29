@@ -1,4 +1,5 @@
 #include "ui/chat_view_bar.h"
+#include "ui/section_rail_painter.h"
 #include "pilot_fixture.h"
 
 using namespace bx;
@@ -8,6 +9,21 @@ class UiShellTest : public PilotFixture {
     Q_OBJECT
 
 private slots:
+    void railFitsEveryCaptionInTheItemFont()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.show();
+        auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
+        QVERIFY(sections);
+        const int available = sections->viewport()->width() - ui::SectionRailPainter::CaptionInset;
+        for (int row = 0; row < sections->count(); ++row) {
+            const auto caption = sections->item(row)->data(ui::SectionRailCaption).toString();
+            QVERIFY2(ui::SectionRailPainter::captionWidth(caption) <= available,
+                qPrintable(QStringLiteral("caption does not fit: %1").arg(caption)));
+        }
+    }
+
     void showsUnreadAndWorkdayWithoutOpeningTheirSections()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());

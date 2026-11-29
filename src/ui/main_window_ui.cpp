@@ -31,9 +31,8 @@ void MainWindow::buildUi()
 
     auto *rail = new QWidget(central);
     rail->setObjectName(QStringLiteral("rail"));
-    rail->setFixedWidth(94);
     auto *nav = new QVBoxLayout(rail);
-    nav->setContentsMargins(6, 14, 6, 10);
+    nav->setContentsMargins(6, 14, 6, 10);  // side margins: railSideMargin below
     nav->setSpacing(13);
     auto *brand = label(QStringLiteral("B24"), "brand", rail);
     brand->setAccessibleName(QStringLiteral("Битрикс24"));
@@ -54,6 +53,15 @@ void MainWindow::buildUi()
         item->setData(ui::SectionRailCaption, section.railCaption.isEmpty() ? section.title : section.railCaption);
     }
     m_sections->setCurrentRow(0);
+    {
+        constexpr int railMinimumWidth = 94;
+        constexpr int railSideMargin = 6;
+        QStringList captions;
+        for (int row = 0; row < m_sections->count(); ++row)
+            captions << m_sections->item(row)->data(ui::SectionRailCaption).toString();
+        rail->setFixedWidth(ui::SectionRailPainter::preferredItemWidth(captions, railMinimumWidth - 2 * railSideMargin)
+            + 2 * railSideMargin);
+    }
     nav->addWidget(m_sections, 1);
     m_mode = label(m_backend->isDemo() ? QStringLiteral("Демо") : QStringLiteral("Связь…"), "mode", rail);
     m_mode->setAlignment(Qt::AlignCenter);

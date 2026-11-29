@@ -16,6 +16,25 @@ QSize SectionRailPainter::sizeHint(const QStyleOptionViewItem &, const QModelInd
     return {79, 65};
 }
 
+QFont SectionRailPainter::captionFont(bool active)
+{
+    return workspace::rowFont(bodyTextPixels, active);
+}
+
+int SectionRailPainter::captionWidth(const QString &caption)
+{
+    // The selected item is drawn bold, which is the widest variant.
+    return QFontMetrics(captionFont(true)).horizontalAdvance(caption);
+}
+
+int SectionRailPainter::preferredItemWidth(const QStringList &captions, int minimumItemWidth)
+{
+    int width = minimumItemWidth;
+    for (const auto &caption : captions)
+        width = qMax(width, captionWidth(caption) + CaptionInset);
+    return width;
+}
+
 void SectionRailPainter::paint(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
     if (!index.isValid())
@@ -39,7 +58,7 @@ void SectionRailPainter::paint(QPainter *p, const QStyleOptionViewItem &option, 
     const int iconTop = row.top() + (elapsed.isEmpty() ? 7 : 3);
     paintGlyph(*p, Glyph(index.data(SectionGlyph).toInt()), QRectF(row.center().x() - 10, iconTop, 21, 21), clockColor);
     p->setPen(color);
-    p->setFont(workspace::rowFont(bodyTextPixels, active));
+    p->setFont(captionFont(active));
     const int captionTop = elapsed.isEmpty() ? 33 : 25;
     p->drawText(row.adjusted(2, captionTop, -2, -4), Qt::AlignHCenter | Qt::AlignTop, caption);
     if (!elapsed.isEmpty()) {
