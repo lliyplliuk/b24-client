@@ -54,7 +54,7 @@ void BoardWidget::setColumnWidthContext(const QString &projectId, const QString 
         setStages(m_stages, m_alreadyFiltered);
 }
 
-void BoardWidget::setStages(const QVector<Stage> &stages, bool alreadyFiltered)
+void BoardWidget::layoutStages(const QVector<Stage> &stages, bool alreadyFiltered)
 {
     m_stages = stages;
     m_alreadyFiltered = alreadyFiltered;

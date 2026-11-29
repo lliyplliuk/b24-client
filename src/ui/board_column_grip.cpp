@@ -1,5 +1,7 @@
 #include "ui/board_column_grip.h"
 
+#include "ui/theme.h"
+
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
@@ -42,8 +44,13 @@ bool BoardColumnGrip::event(QEvent *event)
 void BoardColumnGrip::paintEvent(QPaintEvent *)
 {
     QPainter painter(this);
+    // At rest the handle is not drawn (it read as a stray character next to the counter); it
+    // appears under the pointer, with keyboard focus and while dragging.
     const bool active = underMouse() || hasFocus() || m_dragging;
-    painter.setPen(QPen(active ? QColor("#397b77") : QColor("#bdcecc"), active ? 2 : 1));
+    if (!active)
+        return;
+    const auto &palette = theme::palette();
+    painter.setPen(QPen(m_dragging || hasFocus() ? palette.accent : palette.inputBorder, 2));
     painter.drawLine(rect().center().x(), 10, rect().center().x(), 34);
 }
 

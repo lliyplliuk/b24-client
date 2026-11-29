@@ -3,6 +3,7 @@
 #include "core/models.h"
 #include <QListWidget>
 #include <QLabel>
+#include <QPushButton>
 #include <functional>
 
 namespace bx::ui {
@@ -17,6 +18,7 @@ public:
     void setFilter(const QString &text);
 
     std::function<void(const QString &)> onOpen;
+    std::function<void()> onResetSearch;
 
 private:
     void updateRows();
@@ -25,6 +27,7 @@ private:
     bool m_loaded = false;
     bool m_limited = false;
     QLabel *m_scale = nullptr;
+    QPushButton *m_searchReset = nullptr;
     QListWidget *m_tasks = nullptr;
     GanttRows *m_rows = nullptr;
 };

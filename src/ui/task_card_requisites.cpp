@@ -3,6 +3,8 @@
 #include "ui/task_card_dialog.h"
 #include "ui/task_dialog_controls.h"
 #include "ui/task_picker_choices.h"
+#include "ui/theme.h"
+#include "ui/typography.h"
 
 #include <QApplication>
 #include <QFrame>
@@ -29,7 +31,7 @@ TaskCardRequisites::TaskCardRequisites(TaskCardDialog &dialog, QWidget *fields, 
     m_requisitePopup->setObjectName(QStringLiteral("taskRequisitePopup"));
     m_requisitePopup->installEventFilter(this);
     m_requisitePopupLayout = new QVBoxLayout(m_requisitePopup);
-    m_requisitePopupLayout->setContentsMargins(11, 8, 11, 8);
+    m_requisitePopupLayout->setContentsMargins(theme::space::M, theme::space::S, theme::space::M, theme::space::S);
     m_requisitePopup->hide();
     auto *popupEscape = new QShortcut(QKeySequence(Qt::Key_Escape), m_requisitePopup);
     popupEscape->setContext(Qt::WidgetWithChildrenShortcut);
@@ -104,10 +106,10 @@ TaskCardRequisites::TaskCardRequisites(TaskCardDialog &dialog, QWidget *fields, 
     connectRequisite(m_taskStatus, details, Field::Status);
 
     auto *createdRow = new QHBoxLayout;
-    createdRow->setContentsMargins(8, 4, 8, 4);
-    auto *createdCaption = workspace::label(QStringLiteral("Дата создания"), "fieldCaption", fields);
-    createdCaption->setFixedWidth(100);
-    createdRow->addWidget(createdCaption, 0, Qt::AlignTop);
+    createdRow->setContentsMargins(theme::space::S, theme::space::Xs, theme::space::S, theme::space::Xs);
+    createdRow->setSpacing(theme::space::S);
+    m_createdCaption = workspace::label(QStringLiteral("Дата создания"), "fieldCaption", fields);
+    createdRow->addWidget(m_createdCaption, 0, Qt::AlignTop);
     m_createdAt = workspace::label({}, "taskRequisiteValue", fields);
     m_createdAt->setAccessibleName(QStringLiteral("Дата создания"));
     m_createdAt->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -120,8 +122,8 @@ TaskCardRequisites::TaskCardRequisites(TaskCardDialog &dialog, QWidget *fields, 
     m_existingStage->setProperty("stageField", true);
     m_stageEditor = new QWidget(m_requisitePopup);
     auto *stageLayout = new QVBoxLayout(m_stageEditor);
-    stageLayout->setContentsMargins(8, 3, 8, 4);
-    stageLayout->setSpacing(5);
+    stageLayout->setContentsMargins(theme::space::S, theme::space::Xs, theme::space::S, theme::space::Xs);
+    stageLayout->setSpacing(theme::space::Xs);
     m_stageSummary = new TaskPickerSummary(m_stageEditor);
     stageLayout->addWidget(m_stageSummary);
     m_stages = new QListWidget(m_stageEditor);
@@ -157,6 +159,24 @@ TaskCardRequisites::TaskCardRequisites(TaskCardDialog &dialog, QWidget *fields, 
     });
     m_observers = requisite(observers, QStringLiteral("Наблюдатели"), workspace::AvatarKind::Person, true);
     connectRequisite(m_observers, observers, Field::Observers);
+    alignCaptions();
+}
+
+// One caption column for the whole card: as wide as the longest caption, so no caption wraps and
+// every value starts at the same x.
+void TaskCardRequisites::alignCaptions()
+{
+    const QVector<TaskRequisiteRow *> rows{m_creator, m_assignee, m_deadline, m_taskStatus, m_project,
+                                           m_existingStage, m_observers};
+    auto font = m_createdCaption->font();
+    font.setPixelSize(ui::secondaryTextPixels);
+    font.setWeight(QFont::DemiBold);
+    int width = QFontMetrics(font).horizontalAdvance(m_createdCaption->text()) + theme::space::Xxs;
+    for (const auto *row : rows)
+        width = qMax(width, row->captionWidth());
+    for (auto *row : rows)
+        row->setCaptionWidth(width);
+    m_createdCaption->setFixedWidth(width);
 }
 
 void TaskCardRequisites::showTask(const Task &task, bool changedProject)
@@ -175,7 +195,7 @@ void TaskCardRequisites::showTask(const Task &task, bool changedProject)
         && (task.due.size() == 10 ? deadline.date() < QDate::currentDate()
                                  : deadline < QDateTime::currentDateTime());
     const auto deadlineStyle = overdue
-        ? QStringLiteral("QLabel#taskRequisiteValue { color: #a3372d; font-weight: 600; }") : QString();
+        ? QStringLiteral("QLabel#taskRequisiteValue { color: %1; font-weight: 600; }").arg(theme::css(theme::palette().danger)) : QString();
     if (m_deadline->styleSheet() != deadlineStyle)
         m_deadline->setStyleSheet(deadlineStyle);
     setRequisite(m_taskStatus, task.status);

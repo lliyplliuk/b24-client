@@ -1,10 +1,12 @@
 #include "ui/board_widget.h"
 #include "ui/board_card_painter.h"
 #include "ui/loading_indicator.h"
+#include "ui/theme.h"
 #include "ui/workspace_rows.h"
 
 #include <QLabel>
 #include <QListWidget>
+#include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QVBoxLayout>
@@ -14,7 +16,7 @@
 namespace bx {
 
 namespace {
-constexpr int ColumnGap = 12;
+constexpr int ColumnGap = theme::space::M;
 } // namespace
 
 QListWidgetItem *BoardWidget::addListedTask(QListWidget *list, const Task &task, const Stage &stage)
@@ -32,6 +34,13 @@ BoardWidget::BoardWidget(QWidget *parent) : QWidget(parent)
     m_empty = workspace::label(QStringLiteral("Выберите проект, чтобы открыть доску"), "empty", this);
     m_empty->setAlignment(Qt::AlignCenter);
     root->addWidget(m_empty, 1);
+
+    m_searchReset = new QPushButton(QStringLiteral("Сбросить поиск"), this);
+    m_searchReset->setAccessibleName(QStringLiteral("Сбросить поиск"));
+    m_searchReset->setAutoDefault(false);
+    m_searchReset->hide();
+    connect(m_searchReset, &QPushButton::clicked, this, &BoardWidget::searchResetRequested);
+    root->addWidget(m_searchReset, 0, Qt::AlignLeft);
 
     m_scroll = new QScrollArea(this);
     m_scroll->setWidgetResizable(true);
@@ -137,8 +146,26 @@ bool BoardWidget::matchesTaskFilter(const Task &task, const QString &query)
 
 QString BoardWidget::noMatchesText() const
 {
-    return m_alreadyFiltered ? QStringLiteral("Ничего не найдено")
-                             : QStringLiteral("В загруженных задачах совпадений нет");
+    const auto query = m_filter.trimmed();
+    return m_alreadyFiltered ? QStringLiteral("Нет задач по «%1»").arg(query)
+                             : QStringLiteral("Среди загруженных задач нет «%1»").arg(query);
+}
+
+void BoardWidget::setStages(const QVector<Stage> &stages, bool alreadyFiltered)
+{
+    layoutStages(stages, alreadyFiltered);
+    updateSearchReset();
+}
+
+// The reset button is offered only when a search is set and nothing on the board matches it.
+void BoardWidget::updateSearchReset()
+{
+    bool anyMatch = false;
+    for (const auto &stage : m_stages) {
+        for (const auto &task : stage.tasks)
+            anyMatch = anyMatch || matches(task);
+    }
+    m_searchReset->setVisible(!m_filter.trimmed().isEmpty() && !anyMatch);
 }
 
 void BoardWidget::setFilter(const QString &text)
@@ -187,6 +214,7 @@ void BoardWidget::clearBoard(const QString &emptyText, bool loading)
     m_list->clear();
     m_scroll->hide();
     m_list->hide();
+    m_searchReset->hide();
     m_empty->setText(emptyText);
     m_empty->show();
     ui::setLoadingIndicator(m_empty, loading);

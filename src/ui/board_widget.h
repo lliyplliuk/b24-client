@@ -10,6 +10,7 @@
 #include <functional>
 
 class QLabel;
+class QPushButton;
 class QListWidget;
 class QListWidgetItem;
 class QPixmap;
@@ -56,6 +57,8 @@ signals:
     void viewChanged(View view);
     void loadMoreRequested(const QString &stageId);
     void visibleCardsChanged();
+    // The "Сбросить поиск" button of an empty result was pressed; the owner clears its search field.
+    void searchResetRequested();
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -64,6 +67,8 @@ private:
     friend class BoardDragList;
 
     static QListWidgetItem *addListedTask(QListWidget *list, const Task &task, const Stage &stage);
+    void layoutStages(const QVector<Stage> &stages, bool alreadyFiltered);
+    void updateSearchReset();
     void clearColumns();
     bool matches(const Task &task) const;
     QString noMatchesText() const;
@@ -80,6 +85,7 @@ private:
     QWidget *m_container = nullptr;
     QHBoxLayout *m_columnsLayout = nullptr;
     QLabel *m_empty = nullptr;
+    QPushButton *m_searchReset = nullptr;
     QLabel *m_pageStatus = nullptr;
     QListWidget *m_list = nullptr;
     QString m_selectedTaskId;

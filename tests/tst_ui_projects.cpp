@@ -647,6 +647,104 @@ private slots:
         QVERIFY(!window.findChild<QDialog *>(QStringLiteral("taskCardDialog")));
     }
 
+    void kanbanCardShowsDeadlineInTheTaskCardFormat()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        auto &tasks = backend->stages.first().tasks;
+        tasks.first().due = QStringLiteral("2026-11-25");
+        auto timed = tasks.first();
+        timed.id = QStringLiteral("590");
+        timed.due = QStringLiteral("2026-11-25T12:00:00Z");
+        tasks.append(timed);
+        backend->stages.first().taskCount = tasks.size();
+        const auto stageName = backend->stages.first().name;
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(960, 650);
+        window.show();
+        QApplication::setActiveWindow(&window);
+        QTest::keyClick(&window, Qt::Key_2, Qt::AltModifier);
+        auto *board = window.findChild<BoardWidget *>();
+        QVERIFY(board);
+        QListWidget *column = nullptr;
+        QTRY_VERIFY((column = findAccessible<QListWidget>(board, stageName)) && column->count() == 2);
+        QCOMPARE(column->item(0)->data(workspace::Meta).toString(), QStringLiteral("25.11.2026"));
+        QVERIFY(column->item(0)->toolTip().contains(QStringLiteral("Срок: 25.11.2026")));
+        const auto expected = QDateTime::fromString(timed.due, Qt::ISODate).toLocalTime()
+            .toString(QStringLiteral("dd.MM.yyyy  HH:mm"));
+        QCOMPARE(column->item(1)->data(workspace::Meta).toString(), expected);
+        QVERIFY(!column->item(1)->data(workspace::Meta).toString().contains(QLatin1Char('T')));
+        QVERIFY(column->item(1)->toolTip().contains(QStringLiteral("Срок: ") + expected));
+    }
+
+    void emptySearchNamesTheQueryAndOffersAReset()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        Task first = backend->stages.first().tasks.first();
+        first.planStart = QDateTime(QDate(2026, 11, 21), QTime(9, 0));
+        first.planEnd = first.planStart.addDays(2);
+        backend->timelineTasks = {first};
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(960, 650);
+        window.show();
+        QApplication::setActiveWindow(&window);
+        QTest::keyClick(&window, Qt::Key_2, Qt::AltModifier);
+        auto *filter = findAccessible<QLineEdit>(&window, QStringLiteral("Фильтр задач"));
+        QVERIFY(filter);
+        const auto visibleReset = [&window] {
+            QPushButton *found = nullptr;
+            const auto buttons = window.findChildren<QPushButton *>();
+            for (auto *button : buttons) {
+                if (button->accessibleName() == QStringLiteral("Сбросить поиск") && button->isVisible())
+                    found = button;
+            }
+            return found;
+        };
+        QVERIFY(!visibleReset());
+
+        // Kanban.
+        auto *board = window.findChild<BoardWidget *>();
+        QVERIFY(board);
+        QTRY_VERIFY(findAccessible<QListWidget>(board, backend->stages.first().name));
+        filter->setText(QStringLiteral("несуществующая"));
+        auto *column = findAccessible<QListWidget>(board, backend->stages.first().name);
+        QVERIFY(column && column->count() == 1);
+        QVERIFY(column->item(0)->data(workspace::Detail).toString().contains(QStringLiteral("«несуществующая»")));
+        auto *reset = visibleReset();
+        QVERIFY(reset);
+        reset->click();
+        QVERIFY(filter->text().isEmpty());
+        QVERIFY(!visibleReset());
+
+        // List.
+        findAccessible<QPushButton>(&window, QStringLiteral("Вид Список"))->click();
+        auto *list = findAccessible<QListWidget>(&window, QStringLiteral("Список задач"));
+        QVERIFY(list);
+        filter->setText(QStringLiteral("несуществующая"));
+        QVERIFY(list->count() == 1);
+        QVERIFY(list->item(0)->data(workspace::Detail).toString().contains(QStringLiteral("«несуществующая»")));
+        reset = visibleReset();
+        QVERIFY(reset);
+        reset->click();
+        QVERIFY(filter->text().isEmpty());
+        QVERIFY(!visibleReset());
+
+        // Gantt.
+        findAccessible<QPushButton>(&window, QStringLiteral("Вид Гант"))->click();
+        auto *range = findAccessible<QLabel>(&window, QStringLiteral("Период плановых дат"));
+        auto *timeline = findAccessible<QListWidget>(&window, QStringLiteral("Диаграмма Ганта проекта"));
+        QVERIFY(range && timeline);
+        QTRY_COMPARE(timeline->count(), 1);
+        filter->setText(QStringLiteral("несуществующая"));
+        QCOMPARE(timeline->count(), 0);
+        QVERIFY(range->text().contains(QStringLiteral("«несуществующая»")));
+        reset = visibleReset();
+        QVERIFY(reset);
+        reset->click();
+        QVERIFY(filter->text().isEmpty());
+        QCOMPARE(timeline->count(), 1);
+        QVERIFY(!visibleReset());
+    }
+
     void listViewShowsFilteredTasks()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
@@ -753,7 +851,7 @@ private slots:
         QVERIFY(backend->searchedTaskQuery.isEmpty());
         filter->setText(QStringLiteral("архив"));
         QCOMPARE(timeline->count(), 0);
-        QVERIFY(range->text().contains(QStringLiteral("В загруженных задачах")));
+        QVERIFY(range->text().contains(QStringLiteral("Среди загруженных задач нет «архив»")));
 
         filter->clear();
         const auto before = backend->timelineRequests.size();

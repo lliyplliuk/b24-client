@@ -2,6 +2,8 @@
 
 #include "ui/avatar_badge.h"
 #include "ui/requisite_avatar.h"
+#include "ui/theme.h"
+#include "ui/typography.h"
 
 #include <QHBoxLayout>
 #include <QVBoxLayout>
@@ -25,18 +27,34 @@ TaskRequisiteRow::TaskRequisiteRow(const QString &caption, QWidget *parent, std:
     policy.setHeightForWidth(true);
     setSizePolicy(policy);
     auto *line = new QHBoxLayout(this);
-    line->setContentsMargins(8, 4, 8, 4);
-    line->setSpacing(9);
-    auto *label = workspace::label(caption, "fieldCaption", this);
-    label->setFixedWidth(100);
-    label->setAttribute(Qt::WA_TransparentForMouseEvents);
-    line->addWidget(label, 0, Qt::AlignTop);
+    line->setContentsMargins(theme::space::S, theme::space::Xs, theme::space::S, theme::space::Xs);
+    line->setSpacing(theme::space::S);
+    m_label = workspace::label(caption, "fieldCaption", this);
+    m_label->setFixedWidth(captionWidth());
+    m_label->setAttribute(Qt::WA_TransparentForMouseEvents);
+    line->addWidget(m_label, 0, Qt::AlignTop);
     auto *content = new QWidget(this);
     content->setAttribute(Qt::WA_TransparentForMouseEvents);
     m_values = new QVBoxLayout(content);
     m_values->setContentsMargins(0, 0, 0, 0);
-    m_values->setSpacing(4);
+    m_values->setSpacing(theme::space::Xs);
     line->addWidget(content, 1);
+}
+
+int TaskRequisiteRow::captionWidth() const
+{
+    // The caption style (fieldCaption: secondary size, semibold) is measured directly, so the width
+    // does not depend on whether the style sheet has reached the label yet.
+    auto font = m_label->font();
+    font.setPixelSize(ui::secondaryTextPixels);
+    font.setWeight(QFont::DemiBold);
+    return QFontMetrics(font).horizontalAdvance(m_caption) + theme::space::Xxs;
+}
+
+void TaskRequisiteRow::setCaptionWidth(int width)
+{
+    m_label->setFixedWidth(width);
+    updateGeometry();
 }
 
 QSize TaskRequisiteRow::sizeHint() const
@@ -79,7 +97,7 @@ void TaskRequisiteRow::setEntries(QVector<Entry> entries)
         auto *line = new QWidget(m_values->parentWidget());
         auto *parts = new QHBoxLayout(line);
         parts->setContentsMargins(0, 0, 0, 0);
-        parts->setSpacing(5);
+        parts->setSpacing(theme::space::Xs);
         const auto color = QColor(entry.projectColor);
         const bool mark = m_kind != workspace::AvatarKind::Project
             || hasRequisiteProjectMark(entry.url, color, entry.projectVariant, entry.projectType);

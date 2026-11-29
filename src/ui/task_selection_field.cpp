@@ -1,12 +1,31 @@
 #include "ui/task_selection_field.h"
 
+#include "ui/glyphs.h"
+#include "ui/theme.h"
 #include "ui/typography.h"
+#include <QIcon>
+#include <QPainter>
+#include <QPixmap>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QResizeEvent>
 #include <QScrollBar>
 
 namespace bx::ui {
+
+namespace {
+// The remove mark of a pill: the shared Close glyph instead of a "×" character.
+QIcon closeIcon()
+{
+    constexpr int size = 12;
+    QPixmap pixmap(size, size);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    paintGlyph(painter, Glyph::Close, QRectF(0, 0, size, size), theme::palette().inkSoft);
+    return QIcon(pixmap);
+}
+} // namespace
 
 bool TaskSelectionField::Entry::operator==(const Entry &other) const
 {
@@ -59,8 +78,8 @@ void TaskSelectionField::setSelection(const QVector<Entry> &entries)
         pill->setObjectName(QStringLiteral("taskInlineSelectionPill"));
         pill->setProperty("pending", entry.pending);
         auto *parts = new QHBoxLayout(pill);
-        parts->setContentsMargins(5, 2, 6, 2);
-        parts->setSpacing(5);
+        parts->setContentsMargins(theme::space::Xs, theme::space::Xxs, theme::space::Xs, theme::space::Xxs);
+        parts->setSpacing(theme::space::Xs);
         auto *avatar = new QLabel(pill);
         avatar->setFixedSize(20, 20);
         parts->addWidget(avatar);
@@ -79,7 +98,9 @@ void TaskSelectionField::setSelection(const QVector<Entry> &entries)
             parts->addWidget(mark);
         }
         if (onRemove) {
-            auto *remove = new QPushButton(QStringLiteral("×"), pill);
+            auto *remove = new QPushButton(pill);
+            remove->setIcon(closeIcon());
+            remove->setIconSize(QSize(12, 12));
             remove->setObjectName(QStringLiteral("taskInlineSelectionRemove"));
             remove->setFixedSize(20, 22);
             remove->setAccessibleName(QStringLiteral("Удалить наблюдателя %1").arg(entry.name));

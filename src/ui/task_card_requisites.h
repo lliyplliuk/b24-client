@@ -45,6 +45,7 @@ protected:
 
 private:
     static QString personName(const QString &name, const QString &id);
+    void alignCaptions();
     static void setRequisite(TaskRequisiteRow *row, const QString &text, const QUrl &url = {});
     void setObservers(const Task &task);
     void showRequisiteProject();
@@ -64,6 +65,7 @@ private:
     TaskRequisiteRow *m_assignee = nullptr;
     TaskRequisiteRow *m_deadline = nullptr;
     TaskRequisiteRow *m_taskStatus = nullptr;
+    QLabel *m_createdCaption = nullptr;
     QLabel *m_createdAt = nullptr;
     TaskRequisiteRow *m_project = nullptr;
     TaskRequisiteRow *m_observers = nullptr;

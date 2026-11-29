@@ -4,6 +4,7 @@
 #include <QPushButton>
 #include <functional>
 
+class QLabel;
 class QVBoxLayout;
 
 namespace bx::ui {
@@ -30,6 +31,10 @@ public:
     QSize minimumSizeHint() const override;
     int heightForWidth(int width) const override;
 
+    // The caption column is as wide as the longest caption of the card, set once for all rows.
+    int captionWidth() const;
+    void setCaptionWidth(int width);
+
     void setEditable(bool editable);
 
     void setEntries(QVector<Entry> entries);
@@ -42,6 +47,7 @@ private:
     QString m_caption;
     std::optional<workspace::AvatarKind> m_kind;
     bool m_multiple = false;
+    QLabel *m_label = nullptr;
     QVBoxLayout *m_values = nullptr;
     QVector<Entry> m_entries;
     struct Avatar {

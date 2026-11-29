@@ -1,6 +1,8 @@
 #include "ui/board_card_painter.h"
 #include "core/models.h"
 #include "ui/avatar_painter.h"
+#include "ui/task_detail_editor.h"
+#include "ui/theme.h"
 #include "ui/typography.h"
 #include "ui/workspace_rows.h"
 
@@ -17,9 +19,9 @@ namespace {
 constexpr int CardTags = Qt::UserRole + 53;
 constexpr int CardCreator = Qt::UserRole + 54;
 constexpr int CardAssignee = Qt::UserRole + 55;
-constexpr int InsetX = 2;
-constexpr int InsetY = 3;
-constexpr int Padding = 9;
+constexpr int InsetX = theme::space::Xxs;
+constexpr int InsetY = 3; // vertical gap between cards, half of it above and below
+constexpr int Padding = theme::space::S;
 
 int wrapped(QString text, const QFont &font, int width, QPainter *painter, const QPoint &origin)
 {
@@ -66,18 +68,18 @@ void BoardCardPainter::paint(QPainter *p, const QStyleOptionViewItem &option, co
     p->setClipRect(option.rect);
     p->setRenderHint(QPainter::Antialiasing);
     p->setPen(option.state & QStyle::State_HasFocus ? workspace::Accent
-                                                    : selected ? QColor("#8bb6b2") : workspace::Border);
+                                                    : selected ? theme::palette().splitterHover : workspace::Border);
     p->setBrush(selected ? workspace::Selected : workspace::Surface);
-    p->drawRoundedRect(box, 8, 8);
+    p->drawRoundedRect(box, theme::radius::Badge, theme::radius::Badge);
     content(index, box.width() - 2 * Padding, p, box.topLeft() + QPoint(Padding, Padding));
     p->restore();
 }
 
 int BoardCardPainter::pills(const QStringList &labels, int width, QPainter *p, const QPoint &origin, bool deadline)
 {
-    constexpr int horizontalPadding = 4;
-    constexpr int verticalPadding = 2;
-    constexpr int gap = 4;
+    constexpr int horizontalPadding = theme::space::Xs;
+    constexpr int verticalPadding = theme::space::Xxs;
+    constexpr int gap = theme::space::Xs;
     const auto font = workspace::rowFont(ui::secondaryTextPixels);
     const QFontMetrics metrics(font);
     int x = 0, y = 0, lineHeight = 0;
@@ -94,11 +96,11 @@ int BoardCardPainter::pills(const QStringList &labels, int width, QPainter *p, c
         const int height = textHeight + 2 * verticalPadding;
         const auto start = origin + QPoint(x, y);
         if (p) {
-            p->setPen(deadline ? QPen(QColor("#b5c6cb")) : QPen(Qt::NoPen));
-            p->setBrush(deadline ? QColor("#f8faf8") : QColor("#e0ede8"));
-            const int radius = fits ? height / 2 : 6;
+            p->setPen(deadline ? QPen(theme::palette().buttonBorder) : QPen(Qt::NoPen));
+            p->setBrush(deadline ? theme::palette().button : theme::palette().tabSelected);
+            const int radius = fits ? height / 2 : theme::radius::Small;
             p->drawRoundedRect(QRect(start, QSize(chipWidth, height)), radius, radius);
-            p->setPen(deadline ? workspace::Muted : QColor("#28584f"));
+            p->setPen(deadline ? workspace::Muted : theme::palette().tabInk);
             const auto textAt = start + QPoint(horizontalPadding, verticalPadding);
             if (fits) {
                 p->setFont(font);
@@ -140,22 +142,22 @@ int BoardCardPainter::content(const QModelIndex &index, int width, QPainter *p, 
         return height;
     const auto tags = index.data(CardTags).toStringList();
     if (!tags.isEmpty()) {
-        height += 6;
+        height += theme::space::S - theme::space::Xxs;
         height += pills(tags, width, p, origin + QPoint(0, height));
     }
     const auto due = index.data(workspace::Meta).toString();
     if (!due.isEmpty()) {
-        height += 6;
+        height += theme::space::S - theme::space::Xxs;
         height += pills({due}, width, p, origin + QPoint(0, height), true);
     }
     constexpr int diameter = 22;
-    height += 8;
+    height += theme::space::S;
     if (p) {
         const auto start = origin + QPoint(0, height);
         avatar(*p, QRect(start, QSize(diameter, diameter)), index.data(CardCreator).toString(),
                index.data(CardCreatorAvatar).toUrl());
         const auto arrow = start + QPoint(27, diameter / 2);
-        p->setPen(QPen(QColor("#627d80"), 1.2, Qt::SolidLine, Qt::RoundCap));
+        p->setPen(QPen(theme::palette().muted, 1.2, Qt::SolidLine, Qt::RoundCap));
         p->drawLine(arrow + QPoint(0, -3), arrow + QPoint(3, 0));
         p->drawLine(arrow + QPoint(3, 0), arrow + QPoint(0, 3));
         avatar(*p, QRect(start + QPoint(36, 0), QSize(diameter, diameter)), index.data(CardAssignee).toString(),
@@ -178,12 +180,13 @@ QListWidgetItem *BoardCardPainter::addTask(QListWidget *list, const Task &task)
     };
     if (!tags.isEmpty())
         information.append(QStringLiteral("Теги: %1").arg(tags.join(QStringLiteral(", "))));
-    if (!task.due.isEmpty())
-        information.append(QStringLiteral("Срок: %1").arg(task.due));
+    const auto due = ui::TaskDetailEditor::formattedDate(task.due);
+    if (!due.isEmpty())
+        information.append(QStringLiteral("Срок: %1").arg(due));
     auto *item = workspace::addRow(list, task.name, information.join(QLatin1Char('\n')), {}, task.id);
     item->setData(Qt::AccessibleTextRole, task.name);
     item->setData(Qt::AccessibleDescriptionRole, information.join(QStringLiteral(". ")));
-    item->setData(workspace::Meta, task.due);
+    item->setData(workspace::Meta, due);
     item->setData(CardTags, tags);
     item->setData(CardCreator, task.createdBy);
     item->setData(CardAssignee, task.assignee);

@@ -3,6 +3,7 @@
 #include "ui/board_widget.h"
 #include "ui/gantt_rows.h"
 #include "ui/loading_indicator.h"
+#include "ui/theme.h"
 #include "ui/workspace_style.h"
 #include <QScrollBar>
 #include <QVBoxLayout>
@@ -12,10 +13,19 @@ namespace bx::ui {
 TaskGanttView::TaskGanttView(QWidget *parent) : QWidget(parent)
 {
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 2, 0, 0);
+    layout->setContentsMargins(0, theme::space::Xxs, 0, 0);
     m_scale = workspace::label(QString(), "quiet", this);
     m_scale->setAccessibleName(QStringLiteral("Период плановых дат"));
     layout->addWidget(m_scale);
+    m_searchReset = new QPushButton(QStringLiteral("Сбросить поиск"), this);
+    m_searchReset->setAccessibleName(QStringLiteral("Сбросить поиск"));
+    m_searchReset->setAutoDefault(false);
+    m_searchReset->hide();
+    connect(m_searchReset, &QPushButton::clicked, this, [this] {
+        if (onResetSearch)
+            onResetSearch();
+    });
+    layout->addWidget(m_searchReset, 0, Qt::AlignLeft);
     m_tasks = new QListWidget(this);
     m_tasks->setAccessibleName(QStringLiteral("Диаграмма Ганта проекта"));
     m_tasks->setUniformItemSizes(true);
@@ -35,6 +45,7 @@ void TaskGanttView::clear(const QString &message, bool loading)
     m_loaded = false;
     m_tasks->clear();
     m_scale->setText(message);
+    m_searchReset->hide();
     setLoadingIndicator(m_scale, loading);
 }
 
@@ -87,8 +98,8 @@ void TaskGanttView::updateRows()
     }
     QString range = m_data.isEmpty() ? QStringLiteral("Нет задач") : QStringLiteral("У задач нет плановых интервалов");
     if (!m_filter.isEmpty() && m_tasks->count() == 0) {
-        range = m_limited ? QStringLiteral("В загруженных задачах совпадений нет")
-                          : QStringLiteral("Ничего не найдено");
+        range = m_limited ? QStringLiteral("Среди загруженных задач нет «%1»").arg(m_filter)
+                          : QStringLiteral("Нет задач по «%1»").arg(m_filter);
     } else if (m_rows->m_first.isValid()) {
         range = QStringLiteral("Плановые даты %1 — %2").arg(m_rows->m_first.toString(QStringLiteral("dd.MM.yyyy")),
                                                            m_rows->m_last.toString(QStringLiteral("dd.MM.yyyy")));
@@ -96,6 +107,7 @@ void TaskGanttView::updateRows()
     if (m_limited)
         range += QStringLiteral(" · Показана часть задач");
     m_scale->setText(range);
+    m_searchReset->setVisible(!m_filter.isEmpty() && m_tasks->count() == 0);
     setLoadingIndicator(m_scale, false);
     m_tasks->verticalScrollBar()->setValue(position);
 }

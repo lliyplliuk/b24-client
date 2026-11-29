@@ -1,4 +1,5 @@
 #include "ui/projects_panel.h"
+#include "ui/theme.h"
 
 #include "ui/board_widget.h"
 #include "ui/chat_widgets.h"
@@ -29,7 +30,7 @@ ProjectsPanel::ProjectsPanel(Backend *backend, Workspace workspace, QWidget *par
     auto *root = new QHBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
-    auto *splitter = new DirectorySplitter(QStringLiteral("ui/projectDirectoryWidth"), 205, 151, this);
+    auto *splitter = new DirectorySplitter(QStringLiteral("ui/projectDirectoryWidth"), 272, 218, this);  // same widths as the chat list, project names are not clipped
     splitter->setObjectName(QStringLiteral("projectDirectorySplitter"));
     splitter->setAccessibleName(QStringLiteral("Ширина списка проектов"));
     root->addWidget(splitter);
@@ -44,7 +45,7 @@ ProjectsPanel::ProjectsPanel(Backend *backend, Workspace workspace, QWidget *par
             [this](const QPoint &point) { showProjectPinMenu(point); });
     connect(m_projects->verticalScrollBar(), &QScrollBar::valueChanged, this, &ProjectsPanel::avatarsRequested);
     auto *projectSearchRow = new QHBoxLayout;
-    projectSearchRow->setSpacing(2);
+    projectSearchRow->setSpacing(theme::space::Xxs);
     m_projectNameSearch = new QLineEdit(side);
     ui::editor(m_projectNameSearch);
     m_projectNameSearch->setAccessibleName(QStringLiteral("Поиск по названию проектов"));
@@ -85,12 +86,12 @@ ProjectsPanel::ProjectsPanel(Backend *backend, Workspace workspace, QWidget *par
     auto *body = new QWidget(splitter);
     body->setMinimumWidth(430);
     auto *layout = new QVBoxLayout(body);
-    layout->setContentsMargins(16, 17, 16, 14);
-    layout->setSpacing(12);
+    layout->setContentsMargins(theme::space::L, theme::space::L, theme::space::L, theme::space::M);
+    layout->setSpacing(theme::space::M);
     auto *header = new QFormLayout;
     header->setContentsMargins(0, 0, 0, 0);
-    header->setHorizontalSpacing(10);
-    header->setVerticalSpacing(6);
+    header->setHorizontalSpacing(theme::space::S);
+    header->setVerticalSpacing(theme::space::Xs);
     header->setRowWrapPolicy(QFormLayout::WrapLongRows);
     header->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     auto *heading = new QWidget(body);
@@ -135,10 +136,10 @@ ProjectsPanel::ProjectsPanel(Backend *backend, Workspace workspace, QWidget *par
     m_projectViews->addWidget(tasks);
     auto *taskLayout = new QVBoxLayout(tasks);
     taskLayout->setContentsMargins(0, 0, 0, 0);
-    taskLayout->setSpacing(12);
+    taskLayout->setSpacing(theme::space::M);
 
     auto *tools = new QHBoxLayout;
-    tools->setSpacing(5);
+    tools->setSpacing(theme::space::Xs);
     auto *viewOptions = new QButtonGroup(body);
     m_kanbanButton = new QPushButton(QStringLiteral("Канбан"), body);
     m_kanbanButton->setObjectName(QStringLiteral("viewToggle"));
@@ -232,6 +233,8 @@ ProjectsPanel::ProjectsPanel(Backend *backend, Workspace workspace, QWidget *par
         m_backend->requestMoreBoardTasks(m_currentProjectId, stage);
     });
     m_projectTimeline = new ui::TaskGanttView(body);
+    connect(m_board, &BoardWidget::searchResetRequested, m_filter, &QLineEdit::clear);
+    m_projectTimeline->onResetSearch = [this] { m_filter->clear(); };
     m_projectTimeline->onOpen = [this](const QString &id) { emit taskRequested(id); };
     m_projectTimeline->hide();
     taskLayout->addWidget(m_projectTimeline, 1);
@@ -240,7 +243,7 @@ ProjectsPanel::ProjectsPanel(Backend *backend, Workspace workspace, QWidget *par
     m_projectViews->addWidget(chats);
     auto *chatLayout = new QVBoxLayout(chats);
     chatLayout->setContentsMargins(0, 0, 0, 0);
-    chatLayout->setSpacing(6);
+    chatLayout->setSpacing(theme::space::S);
     m_projectTaskChatStatus = label({}, "quiet", chats);
     m_projectTaskChatStatus->setAccessibleName(QStringLiteral("Состояние чатов проекта"));
     m_projectTaskChatStatus->setTextFormat(Qt::PlainText);
