@@ -10,9 +10,11 @@
 #include "ui/entity_picker.h"
 #include "ui/task_description_editor.h"
 #include "ui/theme.h"
+#include "ui/widget_role.h"
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCompleter>
 #include <QDateEdit>
 #include <QHBoxLayout>
 #include <QIcon>
@@ -90,10 +92,31 @@ void selectZone(QComboBox *box, const QString &zone)
     box->setCurrentIndex(index);
 }
 
+// The zone the box stands on: its last listed choice, not the text being typed.
+QString chosenZone(const QComboBox *box)
+{
+    return box->itemText(box->currentIndex());
+}
+
+// A list of hundreds of zones is searched by any part of a name, in any case; a text that is not
+// a listed zone goes back to the last one when the field is left.
 void fillZones(QComboBox *box)
 {
     for (const auto &id : QTimeZone::availableTimeZoneIds())
         box->addItem(QString::fromUtf8(id));
+    box->setEditable(true);
+    box->setInsertPolicy(QComboBox::NoInsert);
+    auto *completer = new QCompleter(box->model(), box);
+    completer->setFilterMode(Qt::MatchContains);
+    completer->setCaseSensitivity(Qt::CaseInsensitive);
+    completer->setCompletionMode(QCompleter::PopupCompletion);
+    box->setCompleter(completer);
+    QObject::connect(box->lineEdit(), &QLineEdit::editingFinished, box, [box] {
+        const int listed = box->findText(box->lineEdit()->text().trimmed(), Qt::MatchFixedString);
+        if (listed >= 0)
+            box->setCurrentIndex(listed);
+        box->lineEdit()->setText(box->itemText(box->currentIndex()));
+    });
 }
 
 bool isUserCode(const QString &code)
@@ -207,6 +230,16 @@ QVector<bx::CalendarSection> EventForm::writableCalendars(const QVector<bx::Cale
     return result;
 }
 
+void EventForm::showEvent(QShowEvent *event)
+{
+    QDialog::showEvent(event);
+    if (auto *scroll = findChild<QScrollArea *>(); scroll && scroll->widget()) {
+        const int needed = scroll->widget()->minimumSizeHint().width() + width() - scroll->viewport()->width();
+        if (needed > minimumWidth())
+            setMinimumWidth(needed);
+    }
+}
+
 QWidget *EventForm::field(const QString &caption, QWidget *value, const QString &name)
 {
     auto *box = new QWidget(this);
@@ -214,9 +247,9 @@ QWidget *EventForm::field(const QString &caption, QWidget *value, const QString 
         box->setObjectName(name);
     auto *layout = new QVBoxLayout(box);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(4);
+    layout->setSpacing(theme::space::Xs);
     auto *title = new QLabel(caption, box);
-    title->setStyleSheet(theme::expand(u"color: @muted@; font-size: 13px;"_s));
+    theme::setTextRole(title, theme::TextRole::Caption);
     title->setBuddy(value);
     layout->addWidget(title);
     layout->addWidget(value);
@@ -228,12 +261,16 @@ QWidget *EventForm::timeBlock()
     auto *box = new QWidget(this);
     auto *layout = new QVBoxLayout(box);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(6);
+    layout->setSpacing(theme::space::M);
+    // The caption stands over its date and time, as every other field's does.
     auto row = [&](const QString &caption, QDateEdit *&date, QTimeEdit *&time, const QString &name) {
+        auto *group = new QVBoxLayout;
+        group->setContentsMargins(0, 0, 0, 0);
+        group->setSpacing(theme::space::Xs);
         auto *line = new QHBoxLayout;
         line->setContentsMargins(0, 0, 0, 0);
         auto *label = new QLabel(caption, box);
-        label->setMinimumWidth(80);
+        theme::setTextRole(label, theme::TextRole::Caption);
         date = new QDateEdit(box);
         date->setObjectName(name + u"Date"_s);
         date->setAccessibleName(caption + tr(", дата"));
@@ -244,11 +281,12 @@ QWidget *EventForm::timeBlock()
         time->setAccessibleName(caption + tr(", время"));
         time->setDisplayFormat(u"HH:mm"_s);
         label->setBuddy(date);
-        line->addWidget(label);
         line->addWidget(date);
         line->addWidget(time);
         line->addStretch(1);
-        layout->addLayout(line);
+        group->addWidget(label);
+        group->addLayout(line);
+        layout->addLayout(group);
     };
     row(tr("Начало"), m_startDate, m_startTime, u"eventFormStart"_s);
     row(tr("Окончание"), m_endDate, m_endTime, u"eventFormEnd"_s);
@@ -266,7 +304,7 @@ QWidget *EventForm::zoneBlock()
     m_zoneBlock->setObjectName(u"eventFormZoneBlock"_s);
     auto *layout = new QVBoxLayout(m_zoneBlock);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(4);
+    layout->setSpacing(theme::space::Xs);
     m_zone = new QComboBox(m_zoneBlock);
     m_zone->setObjectName(u"eventFormZone"_s);
     m_zone->setAccessibleName(tr("Часовой пояс"));
@@ -278,7 +316,7 @@ QWidget *EventForm::zoneBlock()
     line->addWidget(m_zone, 1);
     line->addWidget(m_splitZones);
     auto *caption = new QLabel(tr("Часовой пояс"), m_zoneBlock);
-    caption->setStyleSheet(theme::expand(u"color: @muted@; font-size: 13px;"_s));
+    theme::setTextRole(caption, theme::TextRole::Caption);
     caption->setBuddy(m_zone);
     layout->addWidget(caption);
     layout->addLayout(line);
@@ -293,7 +331,7 @@ QWidget *EventForm::zoneBlock()
         m_endZoneBlock->setHidden(!split);
         // Separate zones start from the same one: the user changes the end's zone from there.
         if (split)
-            m_endZone->setCurrentIndex(m_endZone->findText(m_zone->currentText()));
+            m_endZone->setCurrentIndex(m_endZone->findText(chosenZone(m_zone)));
     });
     return m_zoneBlock;
 }
@@ -303,7 +341,7 @@ QWidget *EventForm::placeBlock()
     auto *box = new QWidget(this);
     auto *layout = new QVBoxLayout(box);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(6);
+    layout->setSpacing(theme::space::L);
     m_location = new QLineEdit(box);
     m_location->setObjectName(u"eventFormLocation"_s);
     m_location->setAccessibleName(tr("Место"));
@@ -327,11 +365,11 @@ QWidget *EventForm::plannerBlock()
     m_plannerBlock->setObjectName(u"eventFormPlannerBlock"_s);
     auto *layout = new QVBoxLayout(m_plannerBlock);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(4);
+    layout->setSpacing(theme::space::Xs);
     auto *line = new QHBoxLayout;
     line->setContentsMargins(0, 0, 0, 0);
     auto *caption = new QLabel(tr("Занятость"), m_plannerBlock);
-    caption->setStyleSheet(theme::expand(u"color: @muted@; font-size: 13px;"_s));
+    theme::setTextRole(caption, theme::TextRole::Caption);
     m_firstFree = textButton(u"eventFormFirstFree"_s, tr("Первое свободное время"), m_plannerBlock);
     connect(m_firstFree, &QPushButton::clicked, this, &EventForm::findFirstFree);
     line->addWidget(caption, 1);
@@ -344,14 +382,14 @@ QWidget *EventForm::plannerBlock()
     m_busyWarning->setObjectName(u"eventFormBusyWarning"_s);
     m_busyWarning->setTextFormat(Qt::PlainText);
     m_busyWarning->setWordWrap(true);
-    m_busyWarning->setStyleSheet(theme::expand(u"color: @danger@;"_s));
+    theme::setTextRole(m_busyWarning, theme::TextRole::Error);
     m_busyWarning->hide();
     layout->addWidget(m_busyWarning);
     m_busyNote = new QLabel(m_plannerBlock);
     m_busyNote->setObjectName(u"eventFormBusyNote"_s);
     m_busyNote->setTextFormat(Qt::PlainText);
     m_busyNote->setWordWrap(true);
-    m_busyNote->setStyleSheet(theme::expand(u"color: @muted@; font-size: 13px;"_s));
+    theme::setTextRole(m_busyNote, theme::TextRole::Meta);
     m_busyNote->hide();
     layout->addWidget(m_busyNote);
     m_plannerBlock->hide(); // shown once there is someone or a room to show
@@ -363,12 +401,12 @@ QWidget *EventForm::reminderBlock()
     auto *box = new QWidget(this);
     auto *layout = new QVBoxLayout(box);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(4);
+    layout->setSpacing(theme::space::Xs);
     m_reminderList = new QWidget(box);
     m_reminderList->setObjectName(u"eventFormReminders"_s);
     m_reminderRows = new QVBoxLayout(m_reminderList);
     m_reminderRows->setContentsMargins(0, 0, 0, 0);
-    m_reminderRows->setSpacing(2);
+    m_reminderRows->setSpacing(theme::space::Xxs);
     layout->addWidget(m_reminderList);
 
     // The portal's own choice: N minutes, hours or days before (REMIND type min|hour|day).
@@ -412,13 +450,14 @@ QWidget *EventForm::optionsBlock()
     auto *box = new QWidget(this);
     auto *layout = new QVBoxLayout(box);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(4);
+    layout->setSpacing(theme::space::Xs);
     m_important = checkBox(u"eventFormImportant"_s, tr("Важное событие"), box);
     m_private = checkBox(u"eventFormPrivate"_s, tr("Личное событие (другие видят только занятость)"), box);
     layout->addWidget(m_important);
     layout->addWidget(m_private);
     auto *title = new QLabel(tr("Параметры встречи"), box);
-    title->setStyleSheet(theme::expand(u"color: @muted@; font-size: 13px; margin-top: 6px;"_s));
+    theme::setTextRole(title, theme::TextRole::Caption);
+    layout->addSpacing(theme::space::S);
     layout->addWidget(title);
     m_notify = checkBox(u"eventFormNotify"_s, tr("Уведомлять об ответах участников"), box);
     m_open = checkBox(u"eventFormOpen"_s, tr("Открытая встреча: присоединиться может любой"), box);
@@ -440,15 +479,16 @@ void EventForm::buildUi()
     auto *scroll = new QScrollArea(this);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     auto *body = new QWidget(scroll);
     auto *layout = new QVBoxLayout(body);
-    layout->setContentsMargins(20, 18, 20, 12);
-    layout->setSpacing(10);
+    layout->setContentsMargins(theme::space::Xl, theme::space::Xl, theme::space::Xl, theme::space::L);
+    layout->setSpacing(theme::space::L);
 
     m_name = new QLineEdit(body);
     m_name->setObjectName(u"eventFormName"_s);
     m_name->setAccessibleName(tr("Название"));
-    m_name->setPlaceholderText(tr("Название события"));
+    m_name->setPlaceholderText(tr("Например, планёрка"));
     layout->addWidget(field(tr("Название"), m_name));
     layout->addWidget(timeBlock());
     layout->addWidget(zoneBlock());
@@ -456,7 +496,7 @@ void EventForm::buildUi()
     auto *repeat = new QWidget(body);
     auto *repeatLayout = new QVBoxLayout(repeat);
     repeatLayout->setContentsMargins(0, 0, 0, 0);
-    repeatLayout->setSpacing(6);
+    repeatLayout->setSpacing(theme::space::S);
     auto *repeatLine = new QHBoxLayout;
     repeatLine->setContentsMargins(0, 0, 0, 0);
     // The rule as text (event_text::recurrence): the preview of what the editor below describes.
@@ -512,13 +552,13 @@ void EventForm::buildUi()
     // Footer: the error, the scope choice of a recurring change, and the buttons.
     auto *footer = new QWidget(this);
     auto *footerLayout = new QVBoxLayout(footer);
-    footerLayout->setContentsMargins(20, 8, 20, 14);
-    footerLayout->setSpacing(6);
+    footerLayout->setContentsMargins(theme::space::Xl, theme::space::S, theme::space::Xl, theme::space::L);
+    footerLayout->setSpacing(theme::space::S);
     m_error = new QLabel(footer);
     m_error->setObjectName(u"eventFormError"_s);
     m_error->setTextFormat(Qt::PlainText);
     m_error->setWordWrap(true);
-    m_error->setStyleSheet(theme::expand(u"color: @danger@;"_s));
+    theme::setTextRole(m_error, theme::TextRole::Error);
     m_error->hide();
     footerLayout->addWidget(m_error);
     m_status = new QLabel(footer);
@@ -763,14 +803,14 @@ QDateTime EventForm::startMoment() const
 {
     if (m_allDay->isChecked())
         return QDateTime(m_startDate->date(), QTime(0, 0));
-    return atZone(m_startDate->date(), m_startTime->time(), m_zone->currentText());
+    return atZone(m_startDate->date(), m_startTime->time(), chosenZone(m_zone));
 }
 
 QDateTime EventForm::endMoment() const
 {
     if (m_allDay->isChecked())
         return QDateTime(m_endDate->date(), QTime(0, 0)); // the last day, inclusive (DATE_TO)
-    const auto zone = m_splitZones->isChecked() ? m_endZone->currentText() : m_zone->currentText();
+    const auto zone = m_splitZones->isChecked() ? chosenZone(m_endZone) : chosenZone(m_zone);
     return atZone(m_endDate->date(), m_endTime->time(), zone);
 }
 
@@ -779,8 +819,8 @@ CalendarEvent EventForm::collect() const
     auto event = m_original;
     event.name = m_name->text().trimmed();
     event.allDay = m_allDay->isChecked();
-    event.timeZone = m_zone->currentText();
-    event.endTimeZone = m_splitZones->isChecked() ? m_endZone->currentText() : event.timeZone;
+    event.timeZone = chosenZone(m_zone);
+    event.endTimeZone = m_splitZones->isChecked() ? chosenZone(m_endZone) : event.timeZone;
     event.start = startMoment();
     event.end = endMoment();
     event.sectionId = m_calendar->currentData().toString();
@@ -880,7 +920,7 @@ CalendarBusyQuery EventForm::currentBusyQuery() const
     if (query.userIds.isEmpty() && query.roomId.isEmpty())
         return query;
     // The days of the event in its start zone; an end at midnight does not take the day after.
-    const auto zone = m_zone->currentText();
+    const auto zone = chosenZone(m_zone);
     const auto first = m_startDate->date();
     auto last = std::max(first, m_endDate->date());
     if (last > first && m_endTime->time() == QTime(0, 0))

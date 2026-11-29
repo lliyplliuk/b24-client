@@ -11,6 +11,7 @@
 #include "ui/section_registry.h"
 #include "ui/workspace_directory.h"
 
+#include <QEvent>
 #include <QHBoxLayout>
 #include <QTimeZone>
 
@@ -38,6 +39,9 @@ CalendarSection::CalendarSection(const SectionContext &context)
     layout->setSpacing(0);
     layout->addWidget(m_sidebar);
     layout->addWidget(m_panel, 1);
+    m_root->installEventFilter(this);
+    connect(m_panel, &CalendarPanel::todayChanged, m_sidebar, &CalendarSidebar::setToday);
+    m_sidebar->setToday(m_panel->today());
     connect(m_panel, &CalendarPanel::calendarsUpdated, m_sidebar, &CalendarSidebar::setCalendars);
     connect(m_sidebar, &CalendarSidebar::calendarVisibilityChanged, m_panel, &CalendarPanel::setCalendarVisible);
     connect(m_sidebar, &CalendarSidebar::dateChosen, m_panel, &CalendarPanel::showDate);
@@ -75,6 +79,21 @@ CalendarSection::CalendarSection(const SectionContext &context)
         m_meetingRequest.clear();
         emit statusChanged(tr("Не удалось подготовить встречу: %1").arg(detail));
     });
+}
+
+bool CalendarSection::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == m_root && (event->type() == QEvent::Resize || event->type() == QEvent::Show))
+        fitSidebar();
+    return Section::eventFilter(watched, event);
+}
+
+void CalendarSection::fitSidebar()
+{
+    // What the views need is what their own layout will not go below (the toolbar's buttons); the
+    // sidebar is the part that gives way, and a user who opened it anyway is not overruled.
+    const int free = m_root->width() - CalendarSidebar::expandedWidth();
+    m_sidebar->setFitCollapsed(free < m_panel->minimumSizeHint().width());
 }
 
 QWidget *CalendarSection::widget() const

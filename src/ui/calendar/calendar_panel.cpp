@@ -2,6 +2,8 @@
 
 #include "ui/calendar/calendar_grid_items.h"
 #include "ui/calendar/recurrence_scope_choice.h"
+#include "ui/glyph_button.h"
+#include "ui/task_picker_value_label.h"
 #include "ui/universal/agenda_list.h"
 #include "ui/universal/month_grid.h"
 #include "ui/theme.h"
@@ -44,6 +46,8 @@ QPushButton *toolButton(const QString &text, const QString &name, QWidget *paren
     button->setAccessibleName(name);
     button->setToolTip(name);
     button->setFocusPolicy(Qt::TabFocus);
+    // A button keeps the size its text needs; the period title and the sidebar give way instead.
+    button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     return button;
 }
 
@@ -77,24 +81,28 @@ CalendarPanel::CalendarPanel(CalendarApi *api, const CalendarCulture &culture, Q
 
 void CalendarPanel::buildUi()
 {
-    auto *toolbar = new QHBoxLayout;
-    toolbar->setContentsMargins(16, 12, 16, 10);
-    toolbar->setSpacing(6);
+    m_toolbar = new QHBoxLayout;
+    m_toolbar->setContentsMargins(theme::space::L, theme::space::M, theme::space::L, theme::space::S);
+    m_toolbar->setSpacing(theme::space::S);
     auto *create = toolButton(QStringLiteral("Создать"), QStringLiteral("Создать событие"), this);
     create->setObjectName(QStringLiteral("primary"));
-    toolbar->addWidget(create);
-    toolbar->addSpacing(8);
+    m_toolbar->addWidget(create);
+    m_toolbar->addSpacing(theme::space::S);
     auto *today = toolButton(QStringLiteral("Сегодня"), QStringLiteral("Сегодня"), this);
-    auto *back = toolButton(QStringLiteral("‹"), QStringLiteral("Назад"), this);
-    auto *forward = toolButton(QStringLiteral("›"), QStringLiteral("Вперёд"), this);
-    m_title = new QLabel(this);
+    auto *back = new GlyphButton(Glyph::ChevronLeft, QStringLiteral("Назад"), this);
+    auto *forward = new GlyphButton(Glyph::ChevronRight, QStringLiteral("Вперёд"), this);
+    back->setFocusPolicy(Qt::TabFocus);
+    forward->setFocusPolicy(Qt::TabFocus);
+    // The title is elided when the width is short (its full text is the tooltip), never the buttons.
+    m_title = new TaskPickerValueLabel(this);
     m_title->setObjectName(QStringLiteral("sectionTitle"));
     m_title->setAccessibleName(QStringLiteral("Период"));
-    toolbar->addWidget(today);
-    toolbar->addWidget(back);
-    toolbar->addWidget(forward);
-    toolbar->addSpacing(8);
-    toolbar->addWidget(m_title, 1);
+    m_toolbar->addWidget(today);
+    m_toolbar->addWidget(back);
+    m_toolbar->addWidget(forward);
+    m_toolbar->addSpacing(theme::space::S);
+    m_titleIndex = m_toolbar->count();
+    m_toolbar->addWidget(m_title, 1);
 
     m_modes = new QButtonGroup(this);
     m_modes->setExclusive(true);
@@ -106,7 +114,7 @@ void CalendarPanel::buildUi()
         button->setCheckable(true);
         theme::setRole(button, theme::Role::Segment);
         m_modes->addButton(button, int(mode));
-        toolbar->addWidget(button);
+        m_toolbar->addWidget(button);
     }
 
     connect(create, &QPushButton::clicked, this, [this] { emit eventCreateRequested(nextHour(), false); });
@@ -154,7 +162,7 @@ void CalendarPanel::buildUi()
     m_empty = new QLabel(this);
     m_empty->setObjectName(QStringLiteral("calendarEmpty"));
     theme::setRole(m_empty, theme::Role::EmptyState);
-    m_empty->setContentsMargins(16, 0, 16, 6);
+    m_empty->setContentsMargins(theme::space::L, 0, theme::space::L, theme::space::Xs);
     m_empty->hide();
     auto *gridPage = new QWidget(this);
     auto *gridLayout = new QVBoxLayout(gridPage);
@@ -164,7 +172,7 @@ void CalendarPanel::buildUi()
     m_prompt = new QWidget(this);
     m_prompt->setObjectName(QStringLiteral("calendarPrompt"));
     auto *promptLayout = new QVBoxLayout(m_prompt);
-    promptLayout->setContentsMargins(16, 0, 16, 8);
+    promptLayout->setContentsMargins(theme::space::L, 0, theme::space::L, theme::space::S);
     m_prompt->hide();
     gridLayout->addWidget(m_prompt);
     gridLayout->addWidget(m_views, 1);
@@ -191,12 +199,39 @@ void CalendarPanel::buildUi()
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
-    layout->addLayout(toolbar);
+    layout->addLayout(m_toolbar);
+    // The title moves to a line of its own when the toolbar cannot hold it whole (fitTitle).
+    m_titleRow = new QHBoxLayout;
+    m_titleRow->setContentsMargins(theme::space::L, 0, theme::space::L, theme::space::S);
+    layout->addLayout(m_titleRow);
     layout->addWidget(m_body, 1);
 
     m_minute = new QTimer(this);
     m_minute->setSingleShot(true);
     connect(m_minute, &QTimer::timeout, this, &CalendarPanel::refreshClock);
+}
+
+void CalendarPanel::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    fitTitle();
+}
+
+// The buttons keep their size and the title takes what is left; when that is less than the title
+// needs, the title goes under the buttons, where it has the whole width.
+void CalendarPanel::fitTitle()
+{
+    const int needed = m_toolbar->minimumSize().width() + m_toolbar->spacing()
+        + m_title->fontMetrics().horizontalAdvance(m_period.title());
+    const bool below = width() < needed;
+    if (below == m_titleBelow)
+        return;
+    m_titleBelow = below;
+    (below ? m_toolbar : m_titleRow)->removeWidget(m_title);
+    if (below)
+        m_titleRow->addWidget(m_title, 1);
+    else
+        m_toolbar->insertWidget(m_titleIndex, m_title, 1);
 }
 
 void CalendarPanel::reload(bool withCalendars)
@@ -444,7 +479,8 @@ void CalendarPanel::onLoadFailed(const QString &requestId, const QString &detail
 
 void CalendarPanel::showPeriod()
 {
-    m_title->setText(m_period.title());
+    m_title->setFullText(m_period.title());
+    fitTitle();
     if (auto *button = m_modes->button(int(m_period.mode())))
         button->setChecked(true);
     switch (m_period.mode()) {
@@ -494,7 +530,12 @@ void CalendarPanel::refreshClock()
     const auto now = m_clock();
     m_grid->setNow(now);
     m_month->setNow(now);
-    m_agenda->setToday(m_culture.zone.isValid() ? now.toTimeZone(m_culture.zone).date() : now.date());
+    const auto day = m_culture.zone.isValid() ? now.toTimeZone(m_culture.zone).date() : now.date();
+    m_agenda->setToday(day);
+    if (day != m_today) {
+        m_today = day;
+        emit todayChanged(day);
+    }
     // The line moves with the clock while the section is on screen: at the next whole minute. A hidden
     // or minimized window stops it; the shell calls refreshClock again when the window comes back.
     const auto *top = window();
@@ -640,7 +681,7 @@ void CalendarPanel::showPromptError(const QString &text)
     error->setObjectName(QStringLiteral("calendarPromptError"));
     error->setTextFormat(Qt::PlainText);
     error->setWordWrap(true);
-    error->setStyleSheet(theme::expand(QStringLiteral("color: @danger@;")));
+    theme::setTextRole(error, theme::TextRole::Error);
     auto *close = new QPushButton(QStringLiteral("Закрыть"), box);
     close->setObjectName(QStringLiteral("calendarPromptClose"));
     close->setAccessibleName(QStringLiteral("Закрыть сообщение"));

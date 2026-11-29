@@ -22,6 +22,12 @@ void GlyphButton::setGlyph(Glyph glyph)
     update();
 }
 
+void GlyphButton::setQuiet(bool quiet)
+{
+    m_quiet = quiet;
+    update();
+}
+
 void GlyphButton::paintEvent(QPaintEvent *)
 {
     QPainter painter(this);
@@ -34,7 +40,9 @@ void GlyphButton::paintEvent(QPaintEvent *)
     painter.setBrush(surface);
     painter.drawRoundedRect(rect().adjusted(2, 2, -2, -2), theme::radius::Badge, theme::radius::Badge);
     const auto color = isEnabled()
-        ? (m_primary ? theme::palette().onAccent : workspace::Accent) : theme::palette().iconDisabledInk;
+        ? (m_primary ? theme::palette().onAccent
+                     : (m_quiet && !active && !hasFocus() ? theme::palette().muted : workspace::Accent))
+        : theme::palette().iconDisabledInk;
     paintGlyph(painter, m_glyph, QRectF((width() - 19) / 2.0, (height() - 19) / 2.0, 19, 19), color);
 }
 

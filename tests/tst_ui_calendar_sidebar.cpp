@@ -4,6 +4,7 @@
 #include "ui/calendar/calendar_panel.h"
 #include "ui/calendar/calendar_section.h"
 #include "ui/calendar/calendar_sidebar.h"
+#include "ui/calendar/mini_calendar.h"
 #include "ui/universal/time_grid.h"
 #include "ui/workspace_theme.h"
 
@@ -17,6 +18,7 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QSettings>
+#include <QHBoxLayout>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -119,7 +121,13 @@ private slots:
             QVERIFY2(named<QLabel>(section.widget(), group), qPrintable(group));
         auto *check = shown(section.widget(), QStringLiteral("Мой календарь"));
         QVERIFY(check->isChecked());
-        QVERIFY(!check->icon().isNull()); // the colour dot
+        QString color;
+        for (const auto &calendar : section.panel()->calendars())
+            if (calendar.name == QStringLiteral("Мой календарь"))
+                color = QColor(calendar.color).name();
+        QVERIFY(!color.isEmpty());
+        QCOMPARE(check->property("calendarColor").toString(), color); // the box takes the calendar's colour
+        QVERIFY(check->icon().isNull()); // no separate dot beside it
         QVERIFY(shown(section.widget(), QStringLiteral("Календарь компании")));
         QVERIFY(shown(section.widget(), QStringLiteral("Переговорная «Байкал»")));
         QVERIFY(button(section.widget(), QStringLiteral("Убрать календарь: Ирина Соколова")));
@@ -283,6 +291,75 @@ private slots:
         QVERIFY(again.sidebar()->isCollapsed());
         button(again.widget(), QStringLiteral("Показать список календарей"))->click();
         QVERIFY(named<QCalendarWidget>(again.widget(), QStringLiteral("Мини-календарь"))->isVisible());
+        forgetCollapsedState();
+    }
+
+    void miniCalendarMarksTheDateItIsGiven()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        StubCalendar api;
+        backend->domains().add(&api);
+        ui::CalendarSection section(ui::SectionContext{backend.get(), false, nullptr, nullptr});
+        auto *mini = qobject_cast<ui::MiniCalendar *>(named<QCalendarWidget>(section.widget(), QStringLiteral("Мини-календарь")));
+        QVERIFY(mini);
+        const auto tomorrow = QDate::currentDate().addDays(1);
+        section.sidebar()->setToday(tomorrow);
+        QCOMPARE(mini->today(), tomorrow);
+    }
+
+    // A narrow window: the toolbar buttons keep their text, the sidebar folds by itself; a wide one
+    // shows it again; the user's own choice beats the automatic one.
+    void narrowWindowFoldsTheSidebarAndKeepsTheToolbarReadable()
+    {
+        forgetCollapsedState();
+        DemoBackend backend;
+        QWidget host;
+        host.setMinimumSize(100, 100); // the shell's window is not held to the section's minimum either
+        auto *layout = new QHBoxLayout(&host);
+        layout->setContentsMargins(0, 0, 0, 0);
+        ui::CalendarSection section(ui::SectionContext{&backend, false, &host, nullptr});
+        layout->addWidget(section.widget());
+        host.setStyleSheet(workspace::styleSheet());
+        host.resize(780, 600); // a 900 px window less the rail
+        host.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&host));
+        const auto *root = section.widget();
+        const QStringList names{QStringLiteral("Создать событие"), QStringLiteral("Сегодня"), QStringLiteral("Назад"),
+                                QStringLiteral("Вперёд"), QStringLiteral("День"), QStringLiteral("Неделя"),
+                                QStringLiteral("Месяц"), QStringLiteral("Список")};
+        const auto readable = [&] {
+            for (const auto &name : names) {
+                auto *toolbarButton = button(root, name);
+                if (!toolbarButton || toolbarButton->width() < toolbarButton->sizeHint().width())
+                    return false;
+            }
+            return true;
+        };
+        QTRY_VERIFY(section.sidebar()->isCollapsed());
+        QVERIFY(readable());
+        // The period title gives way instead of the buttons.
+        auto *title = named<QLabel>(root, QStringLiteral("Период"));
+        QVERIFY(title->isVisible());
+        QCOMPARE(title->text(), section.panel()->period().title()); // whole, not cut with «…»
+
+        host.resize(1160, 600);
+        QTRY_VERIFY(!section.sidebar()->isCollapsed());
+        QVERIFY(readable());
+
+        // The user opens it in a narrow window: it stays open; the user folds it in a wide one: it stays folded.
+        host.resize(780, 600);
+        QTRY_VERIFY(section.sidebar()->isCollapsed());
+        button(root, QStringLiteral("Показать список календарей"))->click();
+        QVERIFY(!section.sidebar()->isCollapsed());
+        host.resize(790, 600);
+        QTest::qWait(50);
+        QVERIFY(!section.sidebar()->isCollapsed());
+        host.resize(1160, 600);
+        button(root, QStringLiteral("Скрыть список календарей"))->click();
+        QVERIFY(section.sidebar()->isCollapsed());
+        host.resize(1170, 600);
+        QTest::qWait(50);
+        QVERIFY(section.sidebar()->isCollapsed());
         forgetCollapsedState();
     }
 

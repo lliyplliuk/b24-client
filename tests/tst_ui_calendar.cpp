@@ -11,18 +11,23 @@
 #include "ui/navigator.h"
 #include "ui/section_host.h"
 #include "ui/universal/agenda_list.h"
+#include "ui/universal/agenda_row_painter.h"
 #include "ui/universal/month_grid.h"
 #include "ui/universal/time_grid.h"
+#include "ui/theme.h"
 #include "ui/workspace_theme.h"
 
 #include <QAbstractButton>
 #include <QAccessible>
 #include <QAccessibleActionInterface>
 #include <QDateEdit>
+#include <QImage>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QPainter>
 #include <QPushButton>
+#include <QStandardItemModel>
 #include <QSignalSpy>
 #include <QTest>
 #include <QTimeEdit>
@@ -513,6 +518,80 @@ private slots:
         emit api.eventsLoaded(api.eventRequests.last(), api.ranges.last(), {moved, review});
         QCOMPARE(panel.events().first().name, QStringLiteral("Планёрка (перенос)"));
         QCOMPARE(grid->currentKey(), current); // the keyboard stays on the same event
+    }
+
+    // The panel tells the sidebar's mini-calendar the date its clock shows, so «сегодня» moves at midnight.
+    void todayFollowsTheClock()
+    {
+        StubCalendar api;
+        QDateTime now(kThursday, QTime(23, 59));
+        ui::CalendarPanel panel(&api, testCulture(), nullptr, [&now] { return now; });
+        QCOMPARE(panel.today(), kThursday);
+        QSignalSpy spy(&panel, &ui::CalendarPanel::todayChanged);
+        panel.refreshClock();
+        QCOMPARE(spy.size(), 0); // the same day: nothing to tell
+        now = QDateTime(kThursday.addDays(1), QTime(0, 0));
+        panel.refreshClock();
+        QCOMPARE(spy.size(), 1);
+        QCOMPARE(spy.first().first().toDate(), kThursday.addDays(1));
+        QCOMPARE(panel.today(), kThursday.addDays(1));
+    }
+
+    // A title that fits the free width of a list row is drawn whole, not cut with «…».
+    void agendaTitleFitsAWideRow()
+    {
+        const auto ink = theme::palette().ink;
+        const auto paintTitle = [&](const QString &name, bool reference) {
+            QImage image(1000, 30, QImage::Format_ARGB32);
+            image.fill(theme::palette().surface); // the row's own background
+            QPainter painter(&image);
+            QFont font = qApp->font();
+            font.setPixelSize(14);
+            font.setWeight(QFont::DemiBold);
+            painter.setRenderHint(QPainter::Antialiasing); // as the row's painter draws
+            if (reference) {
+                painter.setFont(font);
+                painter.setPen(ink);
+                painter.drawText(QRect(100, 0, 800, 30), Qt::AlignLeft | Qt::AlignVCenter, name);
+            } else {
+                QStandardItemModel model;
+                auto *item = new QStandardItem;
+                item->setData(name, Qt::AccessibleTextRole);
+                item->setData(QStringLiteral("x"), ui::AgendaRowPainter::KeyRole);
+                item->setData(QString(), ui::AgendaRowPainter::TimeRole);
+                model.appendRow(item);
+                QStyleOptionViewItem option;
+                option.rect = QRect(0, 0, 1000, 30);
+                option.font = qApp->font();
+                ui::AgendaRowPainter().paint(&painter, option, model.index(0, 0));
+            }
+            return image;
+        };
+        const auto bounds = [](const QImage &image, int from) {
+            int first = -1, last = -1;
+            for (int x = from; x < image.width(); ++x)
+                for (int y = 0; y < image.height(); ++y)
+                    if (qGray(image.pixel(x, y)) < 140) {
+                        if (first < 0)
+                            first = x;
+                        last = x;
+                        break;
+                    }
+            return std::pair{first, last};
+        };
+        for (const auto &name : {QStringLiteral("Синхронизация с поддержкой"), QStringLiteral("Обед с командой"),
+                                 QStringLiteral("День рождения компании")}) {
+            const auto row = paintTitle(name, false);
+            const auto expected = paintTitle(name, true);
+            const auto [rowFirst, rowLast] = bounds(row, 150);
+            const auto [refFirst, refLast] = bounds(expected, 0);
+            QVERIFY2(rowFirst > 0 && refFirst > 0, qPrintable(name));
+            QCOMPARE(rowLast - rowFirst, refLast - refFirst);
+            for (int dx = 0; dx <= refLast - refFirst; ++dx)
+                for (int y = 0; y < 30; ++y)
+                    QVERIFY2(row.pixel(rowFirst + dx, y) == expected.pixel(refFirst + dx, y),
+                             qPrintable(QStringLiteral("%1 at %2 of %3, y %4").arg(name).arg(dx).arg(refLast - refFirst).arg(y)));
+        }
     }
 
     void minuteTimerRunsOnlyInAVisibleWindow()

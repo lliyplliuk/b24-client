@@ -72,11 +72,12 @@ void AgendaRowPainter::paint(QPainter *painter, const QStyleOptionViewItem &opti
     const QRect text(time.right() + 8, row.top(), row.right() - kSide - time.right() - 8, row.height());
     QFont title = font;
     title.setWeight(QFont::DemiBold);
-    const QFontMetrics titleMetrics(title), plain(font);
+    const QFontMetrics plain = painter->fontMetrics(); // of the painter's device, as the text is drawn
     const QString name = index.data(Qt::AccessibleTextRole).toString();
     const QString detail = index.data(DetailRole).toString();
-    const int titleWidth = std::min(titleMetrics.horizontalAdvance(name), text.width());
     painter->setFont(title);
+    const QFontMetrics titleMetrics = painter->fontMetrics();
+    const int titleWidth = std::min(titleMetrics.horizontalAdvance(name) + 1, text.width());
     painter->setPen(tentative ? colors.inkSoft : colors.ink);
     painter->drawText(QRect(text.left(), text.top(), titleWidth, text.height()), Qt::AlignLeft | Qt::AlignVCenter,
                       titleMetrics.elidedText(name, Qt::ElideRight, titleWidth));

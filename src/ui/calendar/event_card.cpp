@@ -165,7 +165,9 @@ QLabel *EventCard::textLabel(const QString &text, bool rich)
 void EventCard::addRow(QVBoxLayout *layout, const QString &caption, QWidget *value)
 {
     auto *title = new QLabel(caption, this);
-    title->setStyleSheet(theme::expand(u"color: @muted@; font-size: 13px;"_s));
+    theme::setTextRole(title, theme::TextRole::Caption);
+    if (layout->count() > 0)
+        layout->addSpacing(theme::space::S); // a caption belongs to the value below it, not to the one above
     layout->addWidget(title);
     layout->addWidget(value);
 }
@@ -330,7 +332,9 @@ QWidget *EventCard::participants()
     for (const auto &group : event_text::groupAttendees(m_event.attendees)) {
         auto *title = new QLabel(u"%1 (%2)"_s.arg(group.title).arg(group.people.size()), box);
         title->setObjectName(u"eventAttendeeGroup"_s);
-        title->setStyleSheet(theme::expand(u"color: @muted@; font-size: 13px; margin-top: 4px;"_s));
+        theme::setTextRole(title, theme::TextRole::Caption); // as «Организатор» and the other captions are
+        if (layout->count() > 0)
+            layout->addSpacing(theme::space::S);
         layout->addWidget(title);
         for (const auto &person : group.people) {
             auto *row = new QWidget(box);
@@ -475,7 +479,7 @@ void EventCard::fillResponse()
         status->setWordWrap(true);
         status->setTextFormat(Qt::PlainText);
         if (error)
-            status->setStyleSheet(theme::expand(u"color: @danger@;"_s));
+            theme::setTextRole(status, theme::TextRole::Error);
         box->addWidget(status);
     };
     auto *row = new QHBoxLayout;
@@ -569,7 +573,7 @@ void EventCard::fillRemoval()
         status->setWordWrap(true);
         status->setTextFormat(Qt::PlainText);
         if (failed)
-            status->setStyleSheet(theme::expand(u"color: @danger@;"_s));
+            theme::setTextRole(status, theme::TextRole::Error);
         layout->addWidget(status);
         if (!failed)
             return;

@@ -10,7 +10,6 @@
 
 #include <functional>
 
-class QCalendarWidget;
 class QFrame;
 class QLabel;
 class QLineEdit;
@@ -20,6 +19,8 @@ class QVBoxLayout;
 namespace bx::ui {
 
 class EntityPicker;
+class GlyphButton;
+class MiniCalendar;
 
 // The calendar section's left panel: a month mini-calendar and the calendars grouped as mine, shared,
 // rooms and colleagues', each with its colour and a «show» checkbox. It never reads the calendars: the
@@ -43,10 +44,17 @@ public:
     void setPeopleResults(const QString &requestId, const QVector<Person> &people);
     bool showPeopleError(const QString &requestId);
     void setSelectedDate(const QDate &date);
+    // The date the mini-calendar marks as today (the panel's clock moves it at midnight).
+    void setToday(const QDate &date);
     void setCulture(const CalendarCulture &culture); // the mini calendar's names and first day
 
-    bool isCollapsed() const { return m_collapsed; }
+    // The sidebar is folded by the user's choice (kept between runs) or, while the window is too narrow
+    // for the views beside it, by the section (setFitCollapsed); a user who opens it in a narrow window
+    // keeps it open until the window is wide enough again.
+    bool isCollapsed() const { return m_collapsed || (m_fitCollapsed && !m_openedOverFit); }
     void setCollapsed(bool collapsed);
+    void setFitCollapsed(bool tight);
+    static int expandedWidth();
     QString statusText() const;
 
 signals:
@@ -67,21 +75,25 @@ private:
     void onActionFinished(const QString &requestId);
     void onActionFailed(const QString &requestId, const QString &detail);
     void setStatus(const QString &text);
+    void applyCollapsed();
 
     CalendarApi *m_api;
     CalendarCulture m_culture;
     QVector<bx::CalendarSection> m_calendars;
     QSet<QString> m_requests;
-    bool m_collapsed = false;
+    bool m_collapsed = false;      // the user's choice
+    bool m_fitCollapsed = false;   // the window is too narrow for it
+    bool m_openedOverFit = false;  // the user opened it despite that
+    int m_rowHeight = 0;
     QString m_editing; // id of the calendar in the editor
     QString m_deleting;
     QString m_color;
     PeopleSearch m_search;
 
     QWidget *m_body = nullptr;
-    QPushButton *m_toggle = nullptr;
+    GlyphButton *m_toggle = nullptr;
     QLabel *m_title = nullptr;
-    QCalendarWidget *m_mini = nullptr;
+    MiniCalendar *m_mini = nullptr;
     QVBoxLayout *m_list = nullptr;
     QLabel *m_status = nullptr;
     QFrame *m_editor = nullptr;

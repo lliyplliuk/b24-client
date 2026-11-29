@@ -17,6 +17,7 @@ class QLineEdit;
 class QPushButton;
 class QSpinBox;
 class QTimeEdit;
+class QShowEvent;
 class QVBoxLayout;
 
 namespace bx::ui {
@@ -96,6 +97,10 @@ public:
     void setClock(Clock clock);
     // «Сохранить»: checks the fields, then creates, changes, or asks the scope of a recurring change.
     void save();
+
+protected:
+    // The form is never narrower than its fields need (it has no sideways scroll to reach what is cut).
+    void showEvent(QShowEvent *event) override;
 
 signals:
     // The domain took the event; the form closes right after.

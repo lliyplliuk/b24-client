@@ -51,7 +51,12 @@ public:
     // The open event forms (closed ones are deleted).
     QList<EventForm *> forms() const;
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private:
+    // Folds the sidebar while the section is too narrow for the views beside it, unfolds it when it is not.
+    void fitSidebar();
     void openEvent(const CalendarEvent &event);
     void createEvent(const QDateTime &start, bool allDay);
     EventForm *openForm(const CalendarEvent &event, bool editing);

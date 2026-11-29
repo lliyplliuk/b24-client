@@ -1,11 +1,11 @@
 #include "ui/calendar/calendar_sidebar.h"
 
+#include "ui/calendar/mini_calendar.h"
 #include "ui/glyph_button.h"
 #include "ui/entity_picker.h"
 #include "ui/theme.h"
 #include "ui/widget_role.h"
 
-#include <QCalendarWidget>
 #include <QCheckBox>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -14,20 +14,23 @@
 #include <QMenu>
 #include <QPainter>
 #include <QPixmap>
+#include <QFontMetrics>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSettings>
+#include <QStyleOptionButton>
 #include <QTextCharFormat>
 #include <QToolButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cmath>
 
 namespace bx::ui {
 
 namespace {
 
-constexpr int kSidebarWidth = 272;
+constexpr int kSidebarWidth = 288; // the widest button («Добавить календарь коллеги») fits at the 16 px body size
 constexpr int kDotSize = 12;
 
 QSettings preferences()
@@ -76,6 +79,78 @@ QFrame *block(const QString &name, QWidget *parent)
     return frame;
 }
 
+double luminance(const QColor &color)
+{
+    const auto channel = [](double value) {
+        return value <= 0.03928 ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * channel(color.redF()) + 0.7152 * channel(color.greenF()) + 0.0722 * channel(color.blueF());
+}
+
+double contrast(const QColor &a, const QColor &b)
+{
+    const auto first = luminance(a), second = luminance(b);
+    return (std::max(first, second) + 0.05) / (std::min(first, second) + 0.05);
+}
+
+// The «show» checkbox of a calendar: its own box is the calendar's colour (filled with a check when
+// shown, an outline when not), so the colour needs no separate dot beside the name.
+class CalendarCheck final : public QCheckBox {
+public:
+    CalendarCheck(const QString &text, const QColor &color, QWidget *parent)
+        : QCheckBox(text, parent), m_color(color.isValid() ? color : theme::palette().accent)
+    {
+        setProperty("calendarColor", theme::css(m_color));
+    }
+
+    QSize sizeHint() const override
+    {
+        const QFontMetrics metrics(font());
+        return {theme::space::L + theme::space::S + metrics.horizontalAdvance(text()),
+                std::max<int>(theme::space::L, metrics.height())};
+    }
+    QSize minimumSizeHint() const override { return {theme::space::L, sizeHint().height()}; }
+
+protected:
+    bool hitButton(const QPoint &pos) const override { return rect().contains(pos); }
+
+    void paintEvent(QPaintEvent *) override
+    {
+        const auto &colors = theme::palette();
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        const double side = theme::space::L;
+        const QRectF box(0.5, (height() - side) / 2.0 + 0.5, side - 1, side - 1);
+        if (isChecked()) {
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(m_color);
+            painter.drawRoundedRect(box, theme::radius::Handle, theme::radius::Handle);
+            // The tick is white on a dark colour and ink on a light one (the lime and the orange).
+            const auto tick = contrast(m_color, colors.onAccent) >= contrast(m_color, colors.ink) ? colors.onAccent
+                                                                                                   : colors.ink;
+            paintGlyph(painter, Glyph::Check, box.adjusted(1, 1, -1, -1), tick);
+        } else {
+            painter.setPen(QPen(m_color, 1.5));
+            painter.setBrush(colors.surface);
+            painter.drawRoundedRect(box, theme::radius::Handle, theme::radius::Handle);
+        }
+        if (hasFocus()) {
+            painter.setPen(QPen(colors.accent, 1.5));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRoundedRect(box.adjusted(-2, -2, 2, 2), theme::radius::Handle + 2, theme::radius::Handle + 2);
+        }
+        const int left = int(side) + theme::space::S;
+        painter.setPen(isEnabled() ? colors.ink : colors.disabledInk);
+        painter.setFont(font());
+        const QRect textRect(left, 0, std::max(0, width() - left), height());
+        painter.drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter,
+                         painter.fontMetrics().elidedText(text(), Qt::ElideRight, textRect.width()));
+    }
+
+private:
+    QColor m_color;
+};
+
 QString ownershipTitle(CalendarOwnership ownership)
 {
     switch (ownership) {
@@ -108,6 +183,16 @@ QStringList CalendarSidebar::colorChoices()
     return colors;
 }
 
+int CalendarSidebar::expandedWidth()
+{
+    return kSidebarWidth;
+}
+
+void CalendarSidebar::setToday(const QDate &date)
+{
+    m_mini->setToday(date);
+}
+
 void CalendarSidebar::setCulture(const CalendarCulture &culture)
 {
     m_culture = culture;
@@ -125,43 +210,45 @@ CalendarSidebar::CalendarSidebar(CalendarApi *api, const CalendarCulture &cultur
             [this](const QString &id, CalendarAction) { onActionFinished(id); });
     connect(m_api, &CalendarApi::actionFailed, this,
             [this](const QString &id, CalendarAction, const QString &detail) { onActionFailed(id, detail); });
-    setCollapsed(m_collapsed);
+    applyCollapsed();
 }
 
 void CalendarSidebar::buildUi()
 {
     auto *header = new QHBoxLayout;
-    header->setContentsMargins(8, 12, 8, 6);
+    header->setContentsMargins(theme::space::S, theme::space::M, theme::space::S, theme::space::S);
     m_title = new QLabel(QStringLiteral("Календари"), this);
     m_title->setObjectName(QStringLiteral("sectionTitle"));
-    m_toggle = new QPushButton(this);
+    m_toggle = new GlyphButton(Glyph::ChevronLeft, QString(), this);
     m_toggle->setFocusPolicy(Qt::TabFocus);
-    m_toggle->setFixedWidth(32);
-    connect(m_toggle, &QPushButton::clicked, this, [this] { setCollapsed(!m_collapsed); });
+    connect(m_toggle, &QPushButton::clicked, this, [this] {
+        // The click answers what the user sees: it opens a folded sidebar (also one folded by the
+        // narrow window) and folds an open one.
+        setCollapsed(!isCollapsed());
+    });
     header->addWidget(m_title, 1);
     header->addWidget(m_toggle);
 
-    m_mini = new QCalendarWidget(this);
+    m_mini = new MiniCalendar(this);
     m_mini->setAccessibleName(QStringLiteral("Мини-календарь"));
     m_mini->setGridVisible(false);
     m_mini->setVerticalHeaderFormat(QCalendarWidget::NoVerticalHeader);
     m_mini->setHorizontalHeaderFormat(QCalendarWidget::ShortDayNames);
     m_mini->setLocale(m_culture.names);
     m_mini->setFirstDayOfWeek(m_culture.firstDayOfWeek);
+    // The same side margins as the header and the list; the view is transparent, the days draw themselves.
+    m_mini->setContentsMargins(theme::space::S, 0, theme::space::S, 0);
+    m_mini->setStyleSheet(theme::expand(QStringLiteral(
+        "QCalendarWidget QAbstractItemView:enabled { color: @ink@; background: transparent; outline: 0; "
+        "selection-background-color: transparent; selection-color: @ink@; }"
+        "QCalendarWidget QAbstractItemView:disabled { color: @muted@; }"
+        "QCalendarWidget QWidget#qt_calendar_navigationbar { background: transparent; }"
+        "QCalendarWidget QToolButton { color: @ink@; background: transparent; border: 0; "
+        "padding: @sXxs@px @sXs@px; font-weight: 600; }"
+        "QCalendarWidget QToolButton:hover { background: @iconHover@; border-radius: @rSmall@px; }"
+        "QCalendarWidget QToolButton::menu-indicator { image: none; width: 0; }"
+        "QCalendarWidget QSpinBox { color: @ink@; background: transparent; border: 0; font-weight: 600; }")));
     const auto &palette = theme::palette();
-    m_mini->setStyleSheet(
-        QStringLiteral("QCalendarWidget QAbstractItemView:enabled { color: %1; background: %2; "
-                       "selection-background-color: %3; selection-color: %4; outline: 0; }"
-                       "QCalendarWidget QAbstractItemView:disabled { color: %5; }"
-                       "QCalendarWidget QWidget#qt_calendar_navigationbar { background: %2; }"
-                       "QCalendarWidget QToolButton { color: %1; background: transparent; border: 0; "
-                       "padding: 2px 6px; font-weight: 600; }"
-                       "QCalendarWidget QToolButton:hover { background: %6; border-radius: %7px; }"
-                       "QCalendarWidget QToolButton::menu-indicator { image: none; width: 0; }"
-                       "QCalendarWidget QSpinBox { color: %1; background: %2; border: 0; font-weight: 600; }")
-            .arg(theme::css(palette.ink), theme::css(palette.surface), theme::css(palette.accent),
-                 theme::css(palette.onAccent), theme::css(palette.muted), theme::css(palette.iconHover))
-            .arg(theme::radius::Small));
     if (auto *prev = m_mini->findChild<QToolButton *>(QStringLiteral("qt_calendar_prevmonth"))) {
         prev->setIcon(glyphIcon(Glyph::ChevronLeft, palette.accent));
         prev->setText({});
@@ -172,27 +259,23 @@ void CalendarSidebar::buildUi()
         next->setText({});
         next->setAccessibleName(QStringLiteral("Следующий месяц"));
     }
+    // The day names are muted and of the normal weight, Saturday and Sunday as the rest (as in the month grid).
     QTextCharFormat weekdayRow;
     weekdayRow.setForeground(palette.muted);
-    weekdayRow.setBackground(palette.surface);
-    weekdayRow.setFontWeight(QFont::DemiBold);
+    weekdayRow.setBackground(Qt::transparent);
+    weekdayRow.setFontWeight(QFont::Normal);
     m_mini->setHeaderTextFormat(weekdayRow);
     QTextCharFormat weekday;
-    weekday.setForeground(palette.ink);
-    m_mini->setWeekdayTextFormat(Qt::Saturday, weekday);
-    m_mini->setWeekdayTextFormat(Qt::Sunday, weekday);
-    // Today: bold accent digits on a tinted tile; the selected date is the solid accent cell, so the two differ.
-    QTextCharFormat today;
-    today.setForeground(palette.accent);
-    today.setBackground(palette.selected);
-    today.setFontWeight(QFont::Bold);
-    m_mini->setDateTextFormat(QDate::currentDate(), today);
+    weekday.setForeground(palette.muted);
+    weekday.setFontWeight(QFont::Normal);
+    for (const auto day : {Qt::Monday, Qt::Tuesday, Qt::Wednesday, Qt::Thursday, Qt::Friday, Qt::Saturday, Qt::Sunday})
+        m_mini->setWeekdayTextFormat(day, weekday);
     connect(m_mini, &QCalendarWidget::clicked, this, &CalendarSidebar::dateChosen);
 
     auto *listHost = new QWidget(this);
     m_list = new QVBoxLayout(listHost);
-    m_list->setContentsMargins(8, 4, 8, 4);
-    m_list->setSpacing(2);
+    m_list->setContentsMargins(theme::space::S, theme::space::Xs, theme::space::S, theme::space::Xs);
+    m_list->setSpacing(theme::space::Xxs);
     auto *scroll = new QScrollArea(this);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
@@ -202,7 +285,7 @@ void CalendarSidebar::buildUi()
     m_status->setObjectName(QStringLiteral("calendarSidebarStatus"));
     m_status->setAccessibleName(QStringLiteral("Состояние календарей"));
     m_status->setWordWrap(true);
-    m_status->setContentsMargins(8, 0, 8, 0);
+    m_status->setContentsMargins(theme::space::S, 0, theme::space::S, 0);
     theme::setRole(m_status, theme::Role::EmptyState);
     m_status->hide();
 
@@ -214,7 +297,7 @@ void CalendarSidebar::buildUi()
     m_name->setPlaceholderText(QStringLiteral("Название календаря"));
     editorLayout->addWidget(m_name);
     auto *swatches = new QHBoxLayout;
-    swatches->setSpacing(4);
+    swatches->setSpacing(theme::space::Xs);
     for (const auto &color : colorChoices()) {
         auto *swatch = new QPushButton(m_editor);
         swatch->setCheckable(true);
@@ -286,8 +369,8 @@ void CalendarSidebar::buildUi()
 
     m_body = new QWidget(this);
     auto *body = new QVBoxLayout(m_body);
-    body->setContentsMargins(0, 0, 0, 8);
-    body->setSpacing(6);
+    body->setContentsMargins(0, 0, 0, theme::space::S);
+    body->setSpacing(theme::space::S);
     body->addWidget(m_mini);
     body->addWidget(scroll, 1);
     body->addWidget(m_status);
@@ -295,7 +378,7 @@ void CalendarSidebar::buildUi()
     body->addWidget(m_confirm);
     body->addWidget(m_peopleBlock);
     auto *buttons = new QVBoxLayout;
-    buttons->setContentsMargins(8, 0, 8, 0);
+    buttons->setContentsMargins(theme::space::S, 0, theme::space::S, 0);
     buttons->addWidget(create);
     buttons->addWidget(add);
     body->addLayout(buttons);
@@ -305,20 +388,39 @@ void CalendarSidebar::buildUi()
     layout->setSpacing(0);
     layout->addLayout(header);
     layout->addWidget(m_body, 1);
+    layout->addStretch(0); // folded, the body is gone: the header stays at the top
 }
 
 void CalendarSidebar::setCollapsed(bool collapsed)
 {
     m_collapsed = collapsed;
+    // Opening it in a window that is too narrow for it is the user's choice, which the window size does not undo.
+    m_openedOverFit = !collapsed && m_fitCollapsed;
+    auto settings = preferences();
+    settings.setValue(QStringLiteral("calendar/sidebarCollapsed"), m_collapsed);
+    applyCollapsed();
+}
+
+void CalendarSidebar::setFitCollapsed(bool tight)
+{
+    if (m_fitCollapsed == tight)
+        return;
+    m_fitCollapsed = tight;
+    if (!tight)
+        m_openedOverFit = false;
+    applyCollapsed();
+}
+
+void CalendarSidebar::applyCollapsed()
+{
+    const bool collapsed = isCollapsed();
     m_body->setVisible(!collapsed);
     m_title->setVisible(!collapsed);
-    m_toggle->setText(collapsed ? QStringLiteral("›") : QStringLiteral("‹"));
+    m_toggle->setGlyph(collapsed ? Glyph::ChevronRight : Glyph::ChevronLeft);
     const auto name = collapsed ? QStringLiteral("Показать список календарей") : QStringLiteral("Скрыть список календарей");
     m_toggle->setAccessibleName(name);
     m_toggle->setToolTip(name);
     setFixedWidth(collapsed ? 48 : kSidebarWidth);
-    auto settings = preferences();
-    settings.setValue(QStringLiteral("calendar/sidebarCollapsed"), collapsed);
 }
 
 void CalendarSidebar::setSelectedDate(const QDate &date)
@@ -335,6 +437,9 @@ void CalendarSidebar::setCalendars(const QVector<bx::CalendarSection> &calendars
 
 void CalendarSidebar::rebuildList()
 {
+    // A row is as high as the round button at its end, with or without it.
+    if (m_rowHeight == 0)
+        m_rowHeight = GlyphButton(Glyph::More, QString(), nullptr).height();
     while (auto *item = m_list->takeAt(0)) {
         if (auto *widget = item->widget()) {
             widget->hide();
@@ -359,7 +464,7 @@ void CalendarSidebar::addGroup(const QString &title, const QVector<bx::CalendarS
     heading->setObjectName(QStringLiteral("calendarGroup"));
     heading->setAccessibleName(title);
     theme::setRole(heading, theme::Role::EmptyState);
-    heading->setContentsMargins(0, 8, 0, 2);
+    heading->setContentsMargins(0, theme::space::S, 0, theme::space::Xxs);
     m_list->addWidget(heading);
     for (const auto &calendar : calendars)
         m_list->addWidget(calendarRow(calendar));
@@ -370,9 +475,9 @@ QWidget *CalendarSidebar::calendarRow(const bx::CalendarSection &calendar)
     auto *row = new QWidget;
     auto *layout = new QHBoxLayout(row);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(2);
-    auto *check = new QCheckBox(calendar.name, row);
-    check->setIcon(dotIcon(QColor(calendar.color)));
+    layout->setSpacing(theme::space::Xxs);
+    row->setFixedHeight(m_rowHeight);
+    auto *check = new CalendarCheck(calendar.name, QColor(calendar.color), row);
     check->setChecked(calendar.visible);
     check->setAccessibleName(QStringLiteral("Показывать: %1").arg(calendar.name));
     check->setToolTip(calendar.name);
@@ -392,9 +497,11 @@ QWidget *CalendarSidebar::calendarRow(const bx::CalendarSection &calendar)
         menu->addAction(QStringLiteral("Изменить"), this, [this, id] { openEditor(id); });
         menu->addAction(QStringLiteral("Удалить"), this, [this, calendar] { askDelete(calendar); });
         more->setMenu(menu);
+        more->setQuiet(true);
         layout->addWidget(more);
     } else if (calendar.ownership == CalendarOwnership::Foreign) {
         auto *remove = new GlyphButton(Glyph::Close, QStringLiteral("Убрать календарь: %1").arg(calendar.name), row);
+        remove->setQuiet(true);
         connect(remove, &QPushButton::clicked, this, [this, id] { track(m_api->untrackCalendar(id)); });
         layout->addWidget(remove);
     }

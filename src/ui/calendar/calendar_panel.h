@@ -11,6 +11,8 @@
 #include <functional>
 
 class QButtonGroup;
+class QHBoxLayout;
+class QResizeEvent;
 class QLabel;
 class QPushButton;
 class QStackedWidget;
@@ -20,6 +22,7 @@ namespace bx::ui {
 
 class AgendaList;
 class MonthGrid;
+class TaskPickerValueLabel;
 class TimeGrid;
 
 // The calendar's views: a toolbar (today, back, forward, day/week/month/list, period title) over a
@@ -50,6 +53,8 @@ public:
     // active section of a visible, not minimized window (Section::windowStateChanged).
     void refreshClock();
     bool clockRunning() const;
+    // The date the clock shows (in the portal's zone); todayChanged tells when it moves on.
+    QDate today() const { return m_today; }
 
     const CalendarPeriod &period() const { return m_period; }
     void setPeriod(const CalendarPeriod &period);
@@ -73,7 +78,11 @@ public:
     // The start «Создать» offers: the next whole hour in the viewer's zone (also a meeting from a chat).
     QDateTime nextHour() const;
 
+protected:
+    void resizeEvent(QResizeEvent *event) override;
+
 signals:
+    void todayChanged(const QDate &today);
     // The view mode changed (the switch, «ещё N» opening a day): the section remembers it.
     void viewModeChanged(bx::ui::CalendarViewMode mode);
     void eventOpenRequested(const bx::CalendarEvent &event);
@@ -86,6 +95,7 @@ signals:
 
 private:
     void buildUi();
+    void fitTitle();
     void requestEvents();
     void requestMore(bool past);
     void goToday();
@@ -132,8 +142,13 @@ private:
     bool m_active = false;
     bool m_reading = false; // reload() was called: a new period is read at once
     bool m_scrolled = false;
+    QDate m_today;
+    QHBoxLayout *m_toolbar = nullptr;
+    QHBoxLayout *m_titleRow = nullptr;
+    int m_titleIndex = 0;
+    bool m_titleBelow = false;
 
-    QLabel *m_title = nullptr;
+    TaskPickerValueLabel *m_title = nullptr;
     QButtonGroup *m_modes = nullptr;
     QStackedWidget *m_body = nullptr;
     QStackedWidget *m_views = nullptr;

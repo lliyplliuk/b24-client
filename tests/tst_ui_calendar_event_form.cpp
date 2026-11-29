@@ -10,6 +10,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCompleter>
 #include <QDateEdit>
 #include <QLabel>
 #include <QLineEdit>
@@ -507,6 +508,46 @@ private slots:
         child<QCheckBox>(day, "eventFormAllDay")->setChecked(false);
         event = day.collect();
         QCOMPARE(event.start.secsTo(event.end), qint64(bx::tunables::kNewEventSeconds));
+    }
+
+    void zoneIsFoundByAnyPartOfItsName()
+    {
+        StubCalendar api;
+        const QDateTime start(kTuesday, QTime(14, 0), QTimeZone(kMoscow.toUtf8()));
+        EventForm form(api, calendars(), EventForm::newDraft(start, false, calendars(), kMoscow), false);
+        auto *zone = child<QComboBox>(form, "eventFormZone");
+        QVERIFY(zone->isEditable());
+        auto *completer = zone->completer();
+        QVERIFY(completer);
+        QCOMPARE(completer->filterMode(), Qt::MatchContains);
+        QCOMPARE(completer->caseSensitivity(), Qt::CaseInsensitive);
+        completer->setCompletionPrefix(QStringLiteral("EKATER"));
+        QVERIFY(completer->completionCount() > 0);
+        bool found = false;
+        for (int i = 0; i < completer->completionCount(); ++i) {
+            completer->setCurrentRow(i);
+            found = found || completer->currentCompletion() == kYekaterinburg;
+        }
+        QVERIFY(found);
+        // Typed in another case, accepted: the zone is the listed one.
+        zone->lineEdit()->setText(kYekaterinburg.toLower());
+        emit zone->lineEdit()->editingFinished();
+        QCOMPARE(zone->currentText(), kYekaterinburg);
+        QCOMPARE(form.collect().timeZone, kYekaterinburg);
+    }
+
+    void unknownZoneTextGoesBackToTheLastZone()
+    {
+        StubCalendar api;
+        const QDateTime start(kTuesday, QTime(14, 0), QTimeZone(kMoscow.toUtf8()));
+        EventForm form(api, calendars(), EventForm::newDraft(start, false, calendars(), kMoscow), false);
+        auto *zone = child<QComboBox>(form, "eventFormZone");
+        zone->lineEdit()->setText(QStringLiteral("Нигде/Нет такого"));
+        // Until it is accepted, what the form sends is still the last valid zone.
+        QCOMPARE(form.collect().timeZone, kMoscow);
+        emit zone->lineEdit()->editingFinished();
+        QCOMPARE(zone->currentText(), kMoscow);
+        QCOMPARE(form.collect().timeZone, kMoscow);
     }
 
     void zonesDefaultToTheUsersAndSplitOnDemand()

@@ -315,6 +315,8 @@ add_library(bxwidgets STATIC
     src/ui/calendar/calendar_panel.cpp
     src/ui/calendar/calendar_sidebar.h
     src/ui/calendar/calendar_sidebar.cpp
+    src/ui/calendar/mini_calendar.h
+    src/ui/calendar/mini_calendar.cpp
     src/ui/calendar/calendar_section.h
     src/ui/calendar/calendar_section.cpp
     src/ui/employees/employee_filter_bar.h
