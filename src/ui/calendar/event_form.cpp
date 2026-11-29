@@ -92,9 +92,15 @@ void selectZone(QComboBox *box, const QString &zone)
     box->setCurrentIndex(index);
 }
 
-// The zone the box stands on: its last listed choice, not the text being typed.
+// The zone the box stands on: the typed text when it is a listed zone (a save by Ctrl+Enter or the
+// button comes before the field is left), otherwise the last listed choice.
 QString chosenZone(const QComboBox *box)
 {
+    if (box->isEditable()) {
+        const int listed = box->findText(box->lineEdit()->text().trimmed(), Qt::MatchFixedString);
+        if (listed >= 0)
+            return box->itemText(listed);
+    }
     return box->itemText(box->currentIndex());
 }
 

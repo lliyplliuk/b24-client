@@ -12,6 +12,8 @@
 #include "ui/workspace_directory.h"
 
 #include <QEvent>
+
+#include <algorithm>
 #include <QHBoxLayout>
 #include <QTimeZone>
 
@@ -40,6 +42,7 @@ CalendarSection::CalendarSection(const SectionContext &context)
     layout->addWidget(m_sidebar);
     layout->addWidget(m_panel, 1);
     m_root->installEventFilter(this);
+    m_panel->installEventFilter(this); // its own minimum changes with the layout and the font
     connect(m_panel, &CalendarPanel::todayChanged, m_sidebar, &CalendarSidebar::setToday);
     m_sidebar->setToday(m_panel->today());
     connect(m_panel, &CalendarPanel::calendarsUpdated, m_sidebar, &CalendarSidebar::setCalendars);
@@ -83,17 +86,22 @@ CalendarSection::CalendarSection(const SectionContext &context)
 
 bool CalendarSection::eventFilter(QObject *watched, QEvent *event)
 {
-    if (watched == m_root && (event->type() == QEvent::Resize || event->type() == QEvent::Show))
+    const auto type = event->type();
+    // fitSidebar only sets a state that is already set when nothing changed, so a layout request it
+    // causes ends there.
+    if ((watched == m_root && (type == QEvent::Resize || type == QEvent::Show))
+        || (watched == m_panel && (type == QEvent::LayoutRequest || type == QEvent::FontChange)))
         fitSidebar();
     return Section::eventFilter(watched, event);
 }
 
 void CalendarSection::fitSidebar()
 {
-    // What the views need is what their own layout will not go below (the toolbar's buttons); the
-    // sidebar is the part that gives way, and a user who opened it anyway is not overruled.
+    // The sidebar is the part that gives way, and a user who opened it anyway is not overruled. It
+    // folds before the title leaves the toolbar: the fold gives the panel its width back, so the
+    // other order would send the title under the buttons and back again.
     const int free = m_root->width() - CalendarSidebar::expandedWidth();
-    m_sidebar->setFitCollapsed(free < m_panel->minimumSizeHint().width());
+    m_sidebar->setFitCollapsed(free < std::max(m_panel->minimumSizeHint().width(), m_panel->wholeToolbarWidth()));
 }
 
 QWidget *CalendarSection::widget() const

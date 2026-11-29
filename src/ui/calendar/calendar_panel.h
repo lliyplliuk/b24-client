@@ -38,6 +38,8 @@ class TimeGrid;
 class CalendarPanel final : public QWidget {
     Q_OBJECT
 public:
+    // The width at which the toolbar holds the buttons and the whole period title on one line.
+    int wholeToolbarWidth() const;
     using Clock = std::function<QDateTime()>;
 
     CalendarPanel(CalendarApi *api, const CalendarCulture &culture, QWidget *parent = nullptr,

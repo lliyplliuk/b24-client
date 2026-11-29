@@ -78,6 +78,10 @@ const Palette &palette();
 // "#rrggbb" of a token, for style-sheet text.
 QString css(const QColor &color);
 
+// Whether black text reads better on the color than white (relative luminance at the equal-contrast
+// point, 0.179): the one test for text and ticks over a user-chosen color.
+bool isLightColor(const QColor &color);
+
 // Sets the application palette from the tokens (window, text, base, highlight, button, tooltip), so
 // every widget the style sheet does not reach still takes its colors from the same table.
 void installPalette(QApplication &app);

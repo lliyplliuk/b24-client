@@ -27,7 +27,7 @@ ChatPanel::ChatPanel(Backend *backend, bool readOnly, Workspace workspace, QWidg
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
 
-    auto *splitter = new DirectorySplitter(QStringLiteral("ui/chatDirectoryWidth"), 272, 218, this);
+    auto *splitter = new DirectorySplitter(QStringLiteral("ui/chatDirectoryWidth"), directoryWidthRegular, directoryWidthCompact, this);
     splitter->setObjectName(QStringLiteral("chatDirectorySplitter"));
     splitter->setAccessibleName(QStringLiteral("Ширина списка чатов"));
     root->addWidget(splitter);

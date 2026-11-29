@@ -536,6 +536,19 @@ private slots:
         QCOMPARE(form.collect().timeZone, kYekaterinburg);
     }
 
+    // Saved by Ctrl+Enter or the button, the field never sent editingFinished: a typed known zone counts.
+    void typedKnownZoneCountsWithoutLeavingTheField()
+    {
+        StubCalendar api;
+        const QDateTime start(kTuesday, QTime(14, 0), QTimeZone(kMoscow.toUtf8()));
+        EventForm form(api, calendars(), EventForm::newDraft(start, false, calendars(), kMoscow), false);
+        auto *zone = child<QComboBox>(form, "eventFormZone");
+        zone->lineEdit()->setText(kYekaterinburg.toLower());
+        QCOMPARE(form.collect().timeZone, kYekaterinburg);
+        zone->lineEdit()->setText(QStringLiteral("Нигде/Нет такого"));
+        QCOMPARE(form.collect().timeZone, kMoscow); // unknown text: the last zone (the box's) stays
+    }
+
     void unknownZoneTextGoesBackToTheLastZone()
     {
         StubCalendar api;

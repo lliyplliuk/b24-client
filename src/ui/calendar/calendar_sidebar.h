@@ -62,8 +62,12 @@ signals:
     // The checkbox was clicked: the views hide or show the calendar's events at once.
     void calendarVisibilityChanged(const QString &calendarId, bool visible);
 
+protected:
+    void changeEvent(QEvent *event) override;
+
 private:
     void buildUi();
+    int measureRowHeight() const;
     void rebuildList();
     QWidget *calendarRow(const bx::CalendarSection &calendar);
     void addGroup(const QString &title, const QVector<bx::CalendarSection> &calendars);

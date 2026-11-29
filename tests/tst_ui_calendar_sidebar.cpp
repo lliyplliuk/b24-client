@@ -126,7 +126,10 @@ private slots:
             if (calendar.name == QStringLiteral("Мой календарь"))
                 color = QColor(calendar.color).name();
         QVERIFY(!color.isEmpty());
-        QCOMPARE(check->property("calendarColor").toString(), color); // the box takes the calendar's colour
+        // The box takes the calendar's colour (its edge, clear of the tick).
+        check->resize(check->sizeHint());
+        const auto image = check->grab().toImage();
+        QCOMPARE(image.pixelColor(2, image.height() / 2).name(), color);
         QVERIFY(check->icon().isNull()); // no separate dot beside it
         QVERIFY(shown(section.widget(), QStringLiteral("Календарь компании")));
         QVERIFY(shown(section.widget(), QStringLiteral("Переговорная «Байкал»")));
@@ -278,6 +281,7 @@ private slots:
         backend->domains().add(&api);
         {
             ui::CalendarSection section(ui::SectionContext{backend.get(), false, nullptr, nullptr});
+            section.widget()->resize(1300, 600); // wide: nothing folds by itself
             section.widget()->show();
             QVERIFY(!section.sidebar()->isCollapsed());
             const auto expanded = section.sidebar()->width();
@@ -287,6 +291,7 @@ private slots:
             QVERIFY(!named<QCalendarWidget>(section.widget(), QStringLiteral("Мини-календарь"))->isVisible());
         }
         ui::CalendarSection again(ui::SectionContext{backend.get(), false, nullptr, nullptr});
+        again.widget()->resize(1300, 600);
         again.widget()->show();
         QVERIFY(again.sidebar()->isCollapsed());
         button(again.widget(), QStringLiteral("Показать список календарей"))->click();
@@ -360,6 +365,57 @@ private slots:
         host.resize(1170, 600);
         QTest::qWait(50);
         QVERIFY(section.sidebar()->isCollapsed());
+        forgetCollapsedState();
+    }
+
+    // Sweeping the width over the border and back: the title's place and the sidebar's state change
+    // once each way, and the same width twice gives the same layout (no flapping at the border).
+    void layoutDecisionsAreStableAcrossTheBorder()
+    {
+        int unstable = 0;
+        forgetCollapsedState();
+        DemoBackend backend;
+        QWidget host;
+        host.setMinimumSize(100, 100);
+        auto *layout = new QHBoxLayout(&host);
+        layout->setContentsMargins(0, 0, 0, 0);
+        ui::CalendarSection section(ui::SectionContext{&backend, false, &host, nullptr});
+        layout->addWidget(section.widget());
+        host.setStyleSheet(workspace::styleSheet());
+        host.resize(1300, 600);
+        host.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&host));
+        const auto *root = section.widget();
+        auto *title = named<QLabel>(root, QStringLiteral("Период"));
+        auto *today = button(root, QStringLiteral("Сегодня"));
+        const auto state = [&] {
+            for (int round = 0; round < 4; ++round) // the sidebar folds, then the panel is wider: let it settle
+                QCoreApplication::processEvents();
+            const bool below = title->mapTo(section.panel(), QPoint(0, 0)).y() > today->mapTo(section.panel(), QPoint(0, 0)).y();
+            return QPair<bool, bool>(below, section.sidebar()->isCollapsed());
+        };
+        const auto sweep = [&](int from, int to) {
+            int changesBelow = 0, changesFolded = 0;
+
+            auto last = state();
+            const int step = from < to ? 1 : -1;
+            for (int width = from; width != to + step; width += step) {
+                host.resize(width, 600);
+                const auto now = state();
+                const auto again = (host.resize(width, 600), state());
+                unstable += again != now; // the same width twice must change nothing
+                changesBelow += now.first != last.first;
+                changesFolded += now.second != last.second;
+                last = now;
+            }
+            return QPair<int, int>(changesBelow, changesFolded);
+        };
+        const auto down = sweep(1300, 600);
+        QCOMPARE(unstable, 0);
+        QVERIFY2(down.first <= 1 && down.second <= 1, qPrintable(QStringLiteral("down %1 %2").arg(down.first).arg(down.second)));
+        const auto up = sweep(600, 1300);
+        QCOMPARE(unstable, 0);
+        QVERIFY2(up.first <= 1 && up.second <= 1, qPrintable(QStringLiteral("up %1 %2").arg(up.first).arg(up.second)));
         forgetCollapsedState();
     }
 

@@ -1,5 +1,7 @@
 #include "ui/theme.h"
 
+#include <cmath>
+
 #include <QApplication>
 #include <QPalette>
 
@@ -30,6 +32,16 @@ void installPalette(QApplication &app)
     for (const auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText})
         p.setColor(QPalette::Disabled, role, c.disabledInk);
     app.setPalette(p);
+}
+
+bool isLightColor(const QColor &color)
+{
+    const auto linear = [](qreal channel) {
+        return channel <= 0.04045 ? channel / 12.92 : std::pow((channel + 0.055) / 1.055, 2.4);
+    };
+    const qreal luminance = 0.2126 * linear(color.redF()) + 0.7152 * linear(color.greenF())
+        + 0.0722 * linear(color.blueF());
+    return luminance >= 0.179;
 }
 
 QString css(const QColor &color)

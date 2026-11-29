@@ -97,6 +97,8 @@ void CalendarPanel::buildUi()
     m_title = new TaskPickerValueLabel(this);
     m_title->setObjectName(QStringLiteral("sectionTitle"));
     m_title->setAccessibleName(QStringLiteral("Период"));
+    // The title never raises the panel's minimum: it is elided, or moved under the buttons (fitTitle).
+    m_title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     m_toolbar->addWidget(today);
     m_toolbar->addWidget(back);
     m_toolbar->addWidget(forward);
@@ -218,12 +220,29 @@ void CalendarPanel::resizeEvent(QResizeEvent *event)
 }
 
 // The buttons keep their size and the title takes what is left; when that is less than the title
-// needs, the title goes under the buttons, where it has the whole width.
+// needs, the title goes under the buttons, where it has the whole width. What the buttons need is
+// summed without the title's own minimum (it is the same wherever the title is), so the decision
+// at a given width does not depend on where the title is now.
+int CalendarPanel::wholeToolbarWidth() const
+{
+    const auto margins = m_toolbar->contentsMargins();
+    int needed = margins.left() + margins.right();
+    int others = 0;
+    for (int i = 0; i < m_toolbar->count(); ++i) {
+        const auto *item = m_toolbar->itemAt(i);
+        if (item->widget() == m_title)
+            continue;
+        needed += item->minimumSize().width();
+        ++others;
+    }
+    needed += others * m_toolbar->spacing() // a gap before each item and the title's own place
+        + m_title->fontMetrics().horizontalAdvance(m_period.title());
+    return needed;
+}
+
 void CalendarPanel::fitTitle()
 {
-    const int needed = m_toolbar->minimumSize().width() + m_toolbar->spacing()
-        + m_title->fontMetrics().horizontalAdvance(m_period.title());
-    const bool below = width() < needed;
+    const bool below = width() < wholeToolbarWidth();
     if (below == m_titleBelow)
         return;
     m_titleBelow = below;
@@ -481,6 +500,7 @@ void CalendarPanel::showPeriod()
 {
     m_title->setFullText(m_period.title());
     fitTitle();
+    updateGeometry(); // the section re-checks its sidebar against the new title
     if (auto *button = m_modes->button(int(m_period.mode())))
         button->setChecked(true);
     switch (m_period.mode()) {

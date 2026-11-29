@@ -20,12 +20,7 @@ QString stageHeaderStyle(const QString &color)
 {
     const QColor supplied(QLatin1Char('#') + color);
     const QColor background = supplied.isValid() ? supplied : theme::palette().badge;
-    const auto linear = [](qreal channel) {
-        return channel <= 0.04045 ? channel / 12.92 : std::pow((channel + 0.055) / 1.055, 2.4);
-    };
-    const qreal luminance = 0.2126 * linear(background.redF())
-        + 0.7152 * linear(background.greenF()) + 0.0722 * linear(background.blueF());
-    const bool light = luminance >= 0.179;
+    const bool light = theme::isLightColor(background);
     const auto text = light ? QStringLiteral("#000000") : QStringLiteral("#ffffff");
     const auto outline = light ? QStringLiteral("rgba(0,0,0,75)") : QStringLiteral("rgba(255,255,255,120)");
     return QStringLiteral(

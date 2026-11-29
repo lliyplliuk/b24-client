@@ -7,6 +7,8 @@
 #include "ui/widget_role.h"
 
 #include <QCheckBox>
+#include <QEvent>
+#include <QFocusEvent>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -79,20 +81,6 @@ QFrame *block(const QString &name, QWidget *parent)
     return frame;
 }
 
-double luminance(const QColor &color)
-{
-    const auto channel = [](double value) {
-        return value <= 0.03928 ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4);
-    };
-    return 0.2126 * channel(color.redF()) + 0.7152 * channel(color.greenF()) + 0.0722 * channel(color.blueF());
-}
-
-double contrast(const QColor &a, const QColor &b)
-{
-    const auto first = luminance(a), second = luminance(b);
-    return (std::max(first, second) + 0.05) / (std::min(first, second) + 0.05);
-}
-
 // The «show» checkbox of a calendar: its own box is the calendar's colour (filled with a check when
 // shown, an outline when not), so the colour needs no separate dot beside the name.
 class CalendarCheck final : public QCheckBox {
@@ -100,7 +88,7 @@ public:
     CalendarCheck(const QString &text, const QColor &color, QWidget *parent)
         : QCheckBox(text, parent), m_color(color.isValid() ? color : theme::palette().accent)
     {
-        setProperty("calendarColor", theme::css(m_color));
+        setAttribute(Qt::WA_Hover);
     }
 
     QSize sizeHint() const override
@@ -121,34 +109,47 @@ protected:
         painter.setRenderHint(QPainter::Antialiasing);
         const double side = theme::space::L;
         const QRectF box(0.5, (height() - side) / 2.0 + 0.5, side - 1, side - 1);
+        const bool enabled = isEnabled();
+        const QColor base = enabled ? m_color : colors.muted;
+        // Hover and press darken the box; a disabled one is the muted token.
+        const QColor fill = !enabled ? base : isDown() ? base.darker(130) : underMouse() ? base.darker(112) : base;
         if (isChecked()) {
             painter.setPen(Qt::NoPen);
-            painter.setBrush(m_color);
+            painter.setBrush(fill);
             painter.drawRoundedRect(box, theme::radius::Handle, theme::radius::Handle);
             // The tick is white on a dark colour and ink on a light one (the lime and the orange).
-            const auto tick = contrast(m_color, colors.onAccent) >= contrast(m_color, colors.ink) ? colors.onAccent
-                                                                                                   : colors.ink;
+            const auto tick = theme::isLightColor(fill) ? colors.ink : colors.onAccent;
             paintGlyph(painter, Glyph::Check, box.adjusted(1, 1, -1, -1), tick);
         } else {
-            painter.setPen(QPen(m_color, 1.5));
-            painter.setBrush(colors.surface);
+            painter.setPen(QPen(fill, 1.5));
+            painter.setBrush(!enabled ? colors.disabled : isDown() ? colors.iconHover : underMouse() ? colors.buttonHover
+                                                                                                     : colors.surface);
             painter.drawRoundedRect(box, theme::radius::Handle, theme::radius::Handle);
         }
-        if (hasFocus()) {
+        if (m_keyboardFocus && hasFocus()) {
             painter.setPen(QPen(colors.accent, 1.5));
             painter.setBrush(Qt::NoBrush);
             painter.drawRoundedRect(box.adjusted(-2, -2, 2, 2), theme::radius::Handle + 2, theme::radius::Handle + 2);
         }
         const int left = int(side) + theme::space::S;
-        painter.setPen(isEnabled() ? colors.ink : colors.disabledInk);
+        painter.setPen(enabled ? colors.ink : colors.muted);
         painter.setFont(font());
         const QRect textRect(left, 0, std::max(0, width() - left), height());
         painter.drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter,
                          painter.fontMetrics().elidedText(text(), Qt::ElideRight, textRect.width()));
     }
 
+    void focusInEvent(QFocusEvent *event) override
+    {
+        // The ring is for the keyboard; a click that focuses the box does not draw it.
+        m_keyboardFocus = event->reason() == Qt::TabFocusReason || event->reason() == Qt::BacktabFocusReason
+            || event->reason() == Qt::ShortcutFocusReason;
+        QCheckBox::focusInEvent(event);
+    }
+
 private:
     QColor m_color;
+    bool m_keyboardFocus = false;
 };
 
 QString ownershipTitle(CalendarOwnership ownership)
@@ -435,11 +436,31 @@ void CalendarSidebar::setCalendars(const QVector<bx::CalendarSection> &calendars
     rebuildList();
 }
 
+int CalendarSidebar::measureRowHeight() const
+{
+    return GlyphButton(Glyph::More, QString(), nullptr).height();
+}
+
+// The font or the scale changed: the rows already built are fitted again to the new button height.
+void CalendarSidebar::changeEvent(QEvent *event)
+{
+    QWidget::changeEvent(event);
+    if (event->type() != QEvent::FontChange && event->type() != QEvent::StyleChange)
+        return;
+    const int height = measureRowHeight();
+    if (height == m_rowHeight)
+        return;
+    m_rowHeight = height;
+    for (auto *check : findChildren<CalendarCheck *>())
+        if (auto *row = check->parentWidget(); row && row != this)
+            row->setFixedHeight(m_rowHeight);
+}
+
 void CalendarSidebar::rebuildList()
 {
     // A row is as high as the round button at its end, with or without it.
     if (m_rowHeight == 0)
-        m_rowHeight = GlyphButton(Glyph::More, QString(), nullptr).height();
+        m_rowHeight = measureRowHeight();
     while (auto *item = m_list->takeAt(0)) {
         if (auto *widget = item->widget()) {
             widget->hide();
