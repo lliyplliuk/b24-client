@@ -17,6 +17,7 @@
 #include <QToolButton>
 #include <QPainter>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QSet>
 #include <QTest>
 
@@ -214,6 +215,25 @@ private slots:
         palette.setColor(QPalette::PlaceholderText, QColor("#ff0000"));
         edit.setPalette(palette);
         QCOMPARE(shown(), drawnWith(QColor("#ff0000")));
+    }
+
+    // An application style sheet set later recolors the placeholder; the icon follows it too.
+    void clearButtonFollowsAStyleSheetChange()
+    {
+        QWidget host;
+        auto *edit = new QLineEdit(&host);
+        QVERIFY(ui::enableClearButton(edit));
+        auto *action = edit->findChild<QAction *>(QStringLiteral("_q_qlineeditclearaction"));
+        QVERIFY(action);
+        host.show();
+        const auto before = edit->palette().color(QPalette::PlaceholderText);
+        const auto reset = qScopeGuard([] { qApp->setStyleSheet(QString()); });
+        qApp->setStyleSheet(QStringLiteral("QLineEdit { color: #00aa00; }"));
+        QCoreApplication::processEvents();
+        const auto placeholder = edit->palette().color(QPalette::PlaceholderText);
+        QVERIFY(placeholder != before);
+        QCOMPARE(action->icon().pixmap(16).toImage(),
+                 ui::glyphIcon(ui::Glyph::Close, placeholder, 16).pixmap(16).toImage());
     }
 
     void dangerSoftCarriesDangerTextReadably()

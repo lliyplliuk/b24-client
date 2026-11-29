@@ -36,7 +36,7 @@ protected:
     void paintEvent(QPaintEvent *) override
     {
         QPainter painter(this);
-        painter.setPen(QPen(QColor(QStringLiteral("#294d59")), 2));
+        painter.setPen(QPen(theme::palette().dialogFrame, 2));
         painter.drawRect(rect().adjusted(1, 1, -1, -1));
     }
 };
@@ -86,8 +86,8 @@ public:
         setStyleSheet(theme::expand(QStringLiteral(R"(
             QWidget#dialogWindowTitleBar { background: @rail@; }
             QToolButton { background: transparent; color: @surface@; border: 0; border-radius: 4px; }
-            QToolButton:hover, QToolButton:focus { background: #345763; }
-            QToolButton#dialogWindowClose:hover { background: #a23543; }
+            QToolButton:hover, QToolButton:focus { background: @dialogControlHover@; }
+            QToolButton#dialogWindowClose:hover { background: @dialogCloseHover@; }
         )")));
         auto *row = new QHBoxLayout(this);
         row->setContentsMargins(5, 4, 5, 4);

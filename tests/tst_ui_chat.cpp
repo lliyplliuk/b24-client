@@ -1076,14 +1076,14 @@ private slots:
         auto *chats = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
         auto *search = findAccessible<QLineEdit>(&window, QStringLiteral("Поиск чатов"));
         QVERIFY(chats && search);
-        QVERIFY(!findAccessible<QPushButton>(&window, QStringLiteral("Очистить поиск")) ||
-                !findAccessible<QPushButton>(&window, QStringLiteral("Очистить поиск"))->isVisible());
+        QVERIFY(!findAccessible<QPushButton>(&window, QStringLiteral("Сбросить поиск чатов")) ||
+                !findAccessible<QPushButton>(&window, QStringLiteral("Сбросить поиск чатов"))->isVisible());
         search->setText(QStringLiteral("ничего"));
         QTest::keyClick(search, Qt::Key_Return);
         emit backend->chatsFound(QStringLiteral("ничего"), {});
         QTRY_COMPARE(chats->count(), 1);
         QCOMPARE(chats->item(0)->data(workspace::Detail).toString(), QStringLiteral("Чатов по «ничего» нет"));
-        auto *reset = findAccessible<QPushButton>(&window, QStringLiteral("Очистить поиск"));
+        auto *reset = findAccessible<QPushButton>(&window, QStringLiteral("Сбросить поиск чатов"));
         QVERIFY(reset && reset->isVisible());
         reset->click();
         QVERIFY(search->text().isEmpty());
@@ -1100,7 +1100,7 @@ private slots:
         window.show();
         QApplication::setActiveWindow(&window);
         auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
-        auto *reset = findAccessible<QPushButton>(&window, QStringLiteral("Очистить поиск"));
+        auto *reset = findAccessible<QPushButton>(&window, QStringLiteral("Сбросить поиск чатов"));
         QVERIFY(tabs && reset);
         // A found-nothing search on the recent chats offers the reset; the other tab does not inherit it.
         auto *search = findAccessible<QLineEdit>(&window, QStringLiteral("Поиск чатов"));

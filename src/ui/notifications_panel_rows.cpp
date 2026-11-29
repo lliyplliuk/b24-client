@@ -70,7 +70,7 @@ void NotificationsPanel::showNotifications(bool markVisible, bool preserveScroll
         else if (!remoteSearch && m_noticeHistory.isEmpty() && m_noticeHistoryState == NoticeHistoryState::Failed)
             message = QStringLiteral("Не удалось загрузить уведомления");
         else if (!m_noticeQuery.isEmpty())
-            message = QStringLiteral("Уведомлений по запросу нет");
+            message = QStringLiteral("Уведомлений по «%1» нет").arg(m_noticeQuery);
         else if (m_noticeUnreadOnly->isChecked())
             message = QStringLiteral("Непрочитанных уведомлений нет");
         showEmpty(m_notifications, m_notificationsEmpty, message, loading);

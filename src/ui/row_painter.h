@@ -150,6 +150,8 @@ private:
     static int bubbleWidth(int available, const QString &text, int headingWidth, bool block);
     QRect messageBubble(const QRect &row, const QModelIndex &index) const;
     static int messageAvatarSpace(int width);
+    // Left and right inset of an empty-state note in a message-style list.
+    int emptyNoteInset() const;
     int messageBubbleWidth(int outerWidth, const QModelIndex &index) const;
     int messageContext(const QModelIndex &index) const;
     static int messageHeader(const QModelIndex &index);

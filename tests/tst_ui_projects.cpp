@@ -1639,7 +1639,7 @@ private slots:
         QCOMPARE(projects->count(), 1);
         QCOMPARE(projects->item(0)->data(workspace::Id).toString(), second.id);
         search->setText(QStringLiteral("Нет совпадений"));
-        QCOMPARE(projects->item(0)->data(workspace::Detail).toString(), QStringLiteral("Проектов по запросу нет"));
+        QCOMPARE(projects->item(0)->data(workspace::Detail).toString(), QStringLiteral("Проектов по «Нет совпадений» нет"));
         sections->setCurrentRow(2);
         auto *notices = findAccessible<QListWidget>(&window, QStringLiteral("Уведомления"));
         QVERIFY(notices && notices->count() == 1);

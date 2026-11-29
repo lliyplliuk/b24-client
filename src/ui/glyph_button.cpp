@@ -32,7 +32,7 @@ QAction *clearAction(QLineEdit *edit)
     return edit->findChild<QAction *>(QStringLiteral("_q_qlineeditclearaction"));
 }
 
-// The icon is the glyph in the field's placeholder color, so it follows the palette.
+// The icon is the glyph in the field's placeholder color, so it follows the palette and style sheet.
 void paintClearIcon(QLineEdit *edit)
 {
     if (auto *action = clearAction(edit))
@@ -46,7 +46,7 @@ public:
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override
     {
-        if (watched == m_edit && event->type() == QEvent::PaletteChange)
+        if (watched == m_edit && (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange))
             paintClearIcon(m_edit);
         return false;
     }

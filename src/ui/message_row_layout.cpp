@@ -32,6 +32,13 @@ QRect RowPainter::messageBubble(const QRect &row, const QModelIndex &index) cons
                  row.height() - dividers - messageRowTop - messageRowBottom);
 }
 
+int RowPainter::emptyNoteInset() const
+{
+    // A task card has no bubbles: its note («Файлов пока нет») stands in the column of the description
+    // text, the bubble offset plus the body padding.
+    return m_style == Row::TaskContent ? 4 + 12 : 8;
+}
+
 int RowPainter::messageAvatarSpace(int width)
 {
     return width >= 250 ? 33 : 0;
@@ -205,7 +212,7 @@ int RowPainter::messageDividers(const QModelIndex &index)
 QRect RowPainter::messageContentRect(const QRect &row, const QModelIndex &index) const
 {
     if (index.data(Id).toString().isEmpty())
-        return row.adjusted(8, 3, -8, 0);
+        return row.adjusted(emptyNoteInset(), 3, -emptyNoteInset(), 0);
     const auto bubble = messageBubble(row, index);
     const auto entries = files(index, MessageFiles);
     const auto width = bubble.width() - 20;

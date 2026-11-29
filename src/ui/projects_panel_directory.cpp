@@ -192,7 +192,7 @@ void ProjectsPanel::showProjects()
         else if (selected)
             m_projects->setCurrentItem(selected);
         if (ordered.isEmpty()) {
-            const auto noMatches = !m_projectsMoreAvailable ? QStringLiteral("Проектов по запросу нет")
+            const auto noMatches = !m_projectsMoreAvailable ? QStringLiteral("Проектов по «%1» нет").arg(m_projectNameQuery)
                 : QStringLiteral("В загруженных проектах совпадений нет");
             workspace::emptyRow(m_projects, m_projectNameQuery.isEmpty()
                 ? QStringLiteral("Проектов пока нет") : noMatches);

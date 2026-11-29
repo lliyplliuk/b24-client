@@ -32,6 +32,10 @@ AgendaList::AgendaList(QWidget *parent) : QListWidget(parent)
     setFrameShape(QFrame::NoFrame);
     setSelectionMode(QAbstractItemView::SingleSelection);
     setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    // Rows take the viewport width; when the vertical bar appears they shrink with it instead of
+    // showing a horizontal bar one bar-width long.
+    setResizeMode(QListView::Adjust);
+    setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setUniformItemSizes(false);
     setFocusPolicy(Qt::StrongFocus);
     connect(this, &QListWidget::itemActivated, this, [this](QListWidgetItem *item) {

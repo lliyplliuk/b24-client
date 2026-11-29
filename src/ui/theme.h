@@ -47,6 +47,9 @@ namespace bx::theme {
     X(railActionPressed, "#3a646a")                                                                \
     X(railActionInk, "#e3f2ed")                                                                    \
     X(railActionFocus, "#a3d1c4")                                                                  \
+    X(dialogFrame, "#294d59")                                                                      \
+    X(dialogControlHover, "#345763")                                                               \
+    X(dialogCloseHover, "#a23543")                                                                 \
     X(dangerSoft, "#fbecec")                                                                       \
     X(directory, "#f6f7f1")                                                                        \
     X(directoryBorder, "#dbe6e0")                                                                  \

@@ -153,7 +153,7 @@ bool ChatPanel::eventFilter(QObject *watched, QEvent *event)
     if (event->type() == QEvent::KeyPress && watched == m_chatSearch
         && static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape
         && (!m_chatSearch->text().isEmpty() || !m_chatDirectories[m_chatScope].query.isEmpty())) {
-        clearChatSearch(); // Esc in the search field clears the search, like «Очистить поиск»
+        clearChatSearch(); // Esc in the search field clears the search, like «Сбросить поиск»
         return true;
     }
     if (event->type() == QEvent::KeyPress && watched == m_chatInput && !m_chatComposer->composing()) {

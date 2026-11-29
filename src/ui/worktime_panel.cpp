@@ -215,7 +215,7 @@ WorktimePanel::WorktimePanel(Backend *backend, WorktimeApi *worktime, QWidget *p
         QTableView { background: @surface@; alternate-background-color: @directory@;
                      color: @ink@; border: 1px solid @border@; gridline-color: @border@;
                      selection-background-color: @selected@; selection-color: @ink@; }
-        QHeaderView { background: @tabSelected@; }
+        QHeaderView { background: @surface@; }
         QHeaderView::section { color: @ink@; background: @tabSelected@; padding: @sXs@ @sS@;
                                border: 0; border-bottom: 1px solid @border@; }
         QTableCornerButton::section { background: @tabSelected@; border: 0; }

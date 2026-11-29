@@ -13,7 +13,7 @@ QSize MessageRowPainter::sizeHint(int width, const QModelIndex &index) const
 {
     const auto detail = index.data(Detail).toString();
     const int bubbleWidth = rows.messageBubbleWidth(width, index);
-    const int bodyWidth = index.data(Id).toString().isEmpty() ? width - 16 : bubbleWidth - 24;
+    const int bodyWidth = index.data(Id).toString().isEmpty() ? width - 2 * rows.emptyNoteInset() : bubbleWidth - 24;
     const auto entries = rows.files(index, MessageFiles);
     const int textHeight = detail.isEmpty() && (!entries.isEmpty() || SpecialMessagePainter::hasCard(index)) ? 0 : rows.bodyHeight(index, detail, bodyWidth);
     return QSize(0, RowPainter::messageRowTop + RowPainter::messageRowBottom + RowPainter::messageBodyTop + RowPainter::messageBodyBottom
@@ -30,7 +30,7 @@ void MessageRowPainter::paintMessage(QPainter &p, const QStyleOptionViewItem &op
     const QRect r = option.rect;
     const auto &colors = theme::palette();
     if (index.data(Id).toString().isEmpty()) {
-        rows.body(p, r.adjusted(8, 3, -8, 0), index, detail, Muted);
+        rows.body(p, rows.messageContentRect(r, index), index, detail, Muted);
         return;
     }
     const auto day = index.data(DayDivider).toString();

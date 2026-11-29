@@ -106,7 +106,7 @@ QWidget *ChatPanel::createDirectory(QWidget *splitter)
     connect(m_clearUnreadFilter, &QPushButton::clicked, this,
             [this] { m_chatTabs->setState(m_chatTabs->view(), false); });
     sideLayout->insertWidget(3, m_clearUnreadFilter);
-    m_resetChatSearch = ui::button(QStringLiteral("Очистить поиск"), QStringLiteral("Очистить поиск"), side);
+    m_resetChatSearch = ui::button(QStringLiteral("Сбросить поиск"), QStringLiteral("Сбросить поиск чатов"), side);
     m_resetChatSearch->hide();
     connect(m_resetChatSearch, &QPushButton::clicked, this, &ChatPanel::clearChatSearch);
     sideLayout->insertWidget(4, m_resetChatSearch);
