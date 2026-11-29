@@ -12,47 +12,46 @@ QString editorStyles()
     return theme::expand(QStringLiteral(R"(
         QDialog[workspaceDialog="true"] { background: @background@; }
         QLineEdit#workspaceEditor, QPlainTextEdit#workspaceEditor, QComboBox#workspaceEditor, QDateTimeEdit#workspaceEditor {
-            color: @ink@; background: @surface@; border: 1px solid #cad7d7;
-            border-radius: 7px; padding: 5px 7px;
+            color: @ink@; background: @surface@; border: 1px solid @inputBorder@;
+            border-radius: @rControl@px; padding: @sXs@px @sS@px;
             selection-background-color: @accent@; selection-color: @surface@;
         }
         QLineEdit#workspaceEditor:focus, QPlainTextEdit#workspaceEditor:focus,
-        QComboBox#workspaceEditor:focus { border-color: @accent@; }
-        QLineEdit#workspaceEditor:read-only, QPlainTextEdit#workspaceEditor:read-only { background: #f5f5ef; }
-        QLabel#fieldCaption { color: #435d68; font-size: 14px; font-weight: 600; }
-        QWidget#taskSection { background: @surface@; border: 1px solid #dfe7e0; border-radius: 9px; }
+        QComboBox#workspaceEditor:focus, QDateTimeEdit#workspaceEditor:focus { border-color: @accent@; }
+        QLineEdit#workspaceEditor:read-only, QPlainTextEdit#workspaceEditor:read-only { background: @directory@; }
+        QLabel#fieldCaption, QLabel#taskPickerCaption { color: @inkSoft@; font-size: 14px; font-weight: 600; }
+        QWidget#taskSection { background: @surface@; border: 1px solid @border@; border-radius: @rBrand@px; }
         QWidget#taskDetailsPane, QScrollArea#taskDetailsScroll { background: @background@; border: 0; }
-        QLabel#taskCardHeading { color: @ink@; font-size: 20px; font-weight: 650; }
-        QLabel#taskSectionHeading { color: @accent@; font-size: 17px; font-weight: 650; }
-        QPushButton#taskRequisiteRow { background: #f4f8f5; border: 1px solid #dce7e3; border-radius: 6px; }
-        QPushButton#taskRequisiteRow:hover { background: #e7f1ed; border-color: #96b6ad; }
+        QLabel#taskCardHeading { color: @ink@; font-size: 18px; font-weight: 650; }
+        QLabel#taskSectionHeading { color: @accent@; font-size: 18px; font-weight: 650; }
+        QPushButton#taskRequisiteRow { background: @button@; border: 1px solid @borderSoft@; border-radius: @rSmall@px; }
+        QPushButton#taskRequisiteRow:hover { background: @buttonHover@; border-color: @borderFocus@; }
         QPushButton#taskRequisiteRow:focus { border-color: @accent@; }
         QPushButton#taskRequisiteRow:disabled { background: transparent; border-color: transparent; }
         QLabel#taskRequisiteValue { color: @ink@; }
         QPushButton#taskRequisiteRow[stageField="true"]:enabled QLabel#taskRequisiteValue { color: @accent@; font-weight: 600; }
-        QWidget#taskRequisiteDivider { background: #dfe7e0; }
-        QFrame#taskRequisitePopup { background: @surface@; border: 1px solid #9fbdb4; border-radius: 8px; }
+        QWidget#taskRequisiteDivider { background: @border@; }
+        QFrame#taskRequisitePopup { background: @surface@; border: 1px solid @borderFocus@; border-radius: @rBadge@px; }
         QListWidget#taskRequisiteChoices { background: @surface@; border: 0; outline: none; color: @ink@; }
-        QWidget#taskPickerCurrent { background: #e8f2ed; border: 1px solid #cfe1d9; border-radius: 7px; }
-        QWidget#taskPickerPending { background: #edf3f6; border: 1px solid #d5e2e8; border-radius: 7px; }
-        QLabel#taskPickerCaption { color: #435d68; font-size: 14px; font-weight: 600; }
+        QWidget#taskPickerCurrent { background: @tabSelected@; border: 1px solid @tabSelectedBorder@; border-radius: @rControl@px; }
+        QWidget#taskPickerPending { background: @selected@; border: 1px solid @directoryBorder@; border-radius: @rControl@px; }
         QLabel#taskPickerValue { color: @ink@; font-weight: 600; }
         QLabel#taskCopyFeedback { color: @accent@; font-size: 14px; }
-        QFrame#taskSelectionField { background: @surface@; border: 1px solid #8fb3a9; border-radius: 7px; }
+        QFrame#taskSelectionField { background: @surface@; border: 1px solid @borderFocus@; border-radius: @rControl@px; }
         QLineEdit#taskSelectionSearch { background: transparent; border: 0; color: @ink@; }
         QScrollArea#taskInlineSelectionScroll, QWidget#taskInlineSelectionItems { background: transparent; border: 0; }
-        QWidget#taskInlineSelectionPill { background: #e3f0e9; border-radius: 5px; }
-        QWidget#taskInlineSelectionPill[pending="true"] { background: #dfedf4; }
-        QLabel#taskInlineSelectionValue { color: #173b43; font-weight: 600; }
-        QWidget#taskInlineDraftDot { background: #28657b; border-radius: 3px; }
+        QWidget#taskInlineSelectionPill { background: @tabSelected@; border-radius: @rSmall@px; }
+        QWidget#taskInlineSelectionPill[pending="true"] { background: @selected@; }
+        QLabel#taskInlineSelectionValue { color: @ink@; font-weight: 600; }
+        QWidget#taskInlineDraftDot { background: @accent@; border-radius: @rHandle@px; }
         QPushButton#taskInlineSelectionRemove { padding: 0; background: transparent; border: 0;
-                                               color: #2f5b63; font-size: 14px; }
+                                               color: @inkSoft@; font-size: 14px; }
         QPushButton#taskInlineSelectionRemove:hover, QPushButton#taskInlineSelectionRemove:focus {
-            background: #c8e0d6; border: 1px solid #759f92; }
+            background: @iconHover@; border: 1px solid @splitterHover@; }
         QListWidget#taskContent { background: transparent; }
         QSplitter#taskCardSplitter::handle:hover { background: @splitterHover@; }
         QPushButton#viewToggle:checked { border-color: @accent@; background: @selected@; }
-    )"));;
+    )"));
 }
 
 void editor(QWidget *widget)

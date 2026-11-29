@@ -3,6 +3,8 @@
 #include <QColor>
 #include <QString>
 
+class QApplication;
+
 // The single source of the workspace's colors and corner radii. Widgets and painters take colors
 // from palette(), the style sheet is generated from the same table (workspace_theme.cpp), so a
 // second (dark) palette replaces values in one place. No color literals belong in widgets.
@@ -23,6 +25,7 @@ namespace bx::theme {
     X(surface, "#fffefa")                                                                          \
     X(selected, "#dcecf0")                                                                         \
     X(border, "#dce4e4")                                                                           \
+    X(inputBorder, "#7f949b")                                                                      \
     X(borderSoft, "#d9e5df")                                                                       \
     X(borderComposer, "#d2e2da")                                                                   \
     X(borderFocus, "#8fb6aa")                                                                      \
@@ -75,8 +78,13 @@ const Palette &palette();
 // "#rrggbb" of a token, for style-sheet text.
 QString css(const QColor &color);
 
+// Sets the application palette from the tokens (window, text, base, highlight, button, tooltip), so
+// every widget the style sheet does not reach still takes its colors from the same table.
+void installPalette(QApplication &app);
+
 // Style-sheet text with @token@ placeholders (color member names above, radii as @rPanel@, @rBrand@,
-// @rBadge@, @rControl@, @rSmall@, @rHandle@) replaced by the values of the active palette.
+// @rBadge@, @rControl@, @rSmall@, @rHandle@, spacing as @sXxs@ ... @sXl@) replaced by the values of
+// the active palette and scales.
 QString expand(QString sheet);
 
 // Corner radii in pixels.
@@ -88,5 +96,15 @@ constexpr int Badge = 8;
 constexpr int Brand = 9;
 constexpr int Panel = 10;
 } // namespace radius
+
+// Spacing scale in pixels (4-unit base): margins, gaps and paddings are taken from here.
+namespace space {
+constexpr int Xxs = 2;
+constexpr int Xs = 4;
+constexpr int S = 8;
+constexpr int M = 12;
+constexpr int L = 16;
+constexpr int Xl = 24;
+} // namespace space
 
 } // namespace bx::theme

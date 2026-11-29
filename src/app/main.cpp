@@ -13,6 +13,7 @@
 #include "ui/connection_dialog.h"
 #include "ui/dialog_chrome.h"
 #include "ui/main_window.h"
+#include "ui/theme.h"
 #include "ui/typography.h"
 
 #include <QApplication>
@@ -650,6 +651,7 @@ int main(int argc, char **argv) {
 #endif
     QApplication app(argc, argv);
     ui::installApplicationTypography(app);
+    theme::installPalette(app);
     ui::installDialogChrome(app);
     QTranslator qtTranslator;
     if (qtTranslator.load(QStringLiteral("qtbase_ru"), QLibraryInfo::path(QLibraryInfo::TranslationsPath)))

@@ -8,7 +8,7 @@ namespace bx::ui {
 enum class Glyph {
     Chat, Projects, Notices, Clock, Search, Refresh, Close, Attach, Emoji, Send, Check, Unread, Plus, Copy, Link, More,
     Task, Person, File, Archive, Android, Pdf, Document, Spreadsheet, Presentation, Image, Audio, Video, Code, Executable, Calendar,
-    ChevronLeft, ChevronRight
+    ChevronLeft, ChevronRight, ChevronDown
 };
 
 inline void paintGlyph(QPainter &p, Glyph glyph, const QRectF &box, const QColor &color)
@@ -73,6 +73,10 @@ inline void paintGlyph(QPainter &p, Glyph glyph, const QRectF &box, const QColor
         break;
     case Glyph::ChevronRight:
         path.moveTo(9.5, 6); path.lineTo(15.5, 12); path.lineTo(9.5, 18);
+        p.drawPath(path);
+        break;
+    case Glyph::ChevronDown:
+        path.moveTo(6, 9.5); path.lineTo(12, 15.5); path.lineTo(18, 9.5);
         p.drawPath(path);
         break;
     case Glyph::Close:
