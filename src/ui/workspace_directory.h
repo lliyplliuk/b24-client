@@ -12,6 +12,10 @@ namespace bx {
 inline const QString composerSendByEnterKey = QStringLiteral("ui/composer/sendByEnter");
 QSettings chatPreferences();
 
+// Widths of the left directory (chats, projects): regular and compact.
+inline constexpr int directoryWidthRegular = 272;
+inline constexpr int directoryWidthCompact = 218;
+
 class DirectorySplitter final : public QSplitter {
 public:
     DirectorySplitter(const QString &key, int regularWidth, int compactWidth, QWidget *parent);

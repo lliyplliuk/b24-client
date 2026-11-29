@@ -853,6 +853,12 @@ private slots:
         QCOMPARE(timeline->count(), 0);
         QVERIFY(range->text().contains(QStringLiteral("Среди загруженных задач нет «архив»")));
 
+        // A query of spaces is no query: every task stays and there is nothing to reset.
+        filter->setText(QStringLiteral("   "));
+        QCOMPARE(timeline->count(), 2);
+        auto *searchReset = findAccessible<QPushButton>(&window, QStringLiteral("Сбросить поиск"));
+        QVERIFY(!searchReset || !searchReset->isVisible());
+
         filter->clear();
         const auto before = backend->timelineRequests.size();
         auto third = second;

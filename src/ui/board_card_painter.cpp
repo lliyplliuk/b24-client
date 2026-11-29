@@ -1,7 +1,7 @@
 #include "ui/board_card_painter.h"
 #include "core/models.h"
 #include "ui/avatar_painter.h"
-#include "ui/task_detail_editor.h"
+#include "ui/task_dates.h"
 #include "ui/theme.h"
 #include "ui/typography.h"
 #include "ui/workspace_rows.h"
@@ -180,7 +180,7 @@ QListWidgetItem *BoardCardPainter::addTask(QListWidget *list, const Task &task)
     };
     if (!tags.isEmpty())
         information.append(QStringLiteral("Теги: %1").arg(tags.join(QStringLiteral(", "))));
-    const auto due = ui::TaskDetailEditor::formattedDate(task.due);
+    const auto due = ui::formatTaskDate(task.due);
     if (!due.isEmpty())
         information.append(QStringLiteral("Срок: %1").arg(due));
     auto *item = workspace::addRow(list, task.name, information.join(QLatin1Char('\n')), {}, task.id);

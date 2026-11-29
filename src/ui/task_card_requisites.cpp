@@ -1,5 +1,7 @@
 #include "ui/task_card_requisites.h"
 
+#include "ui/task_dates.h"
+
 #include "ui/task_card_dialog.h"
 #include "ui/task_dialog_controls.h"
 #include "ui/task_picker_choices.h"
@@ -187,7 +189,7 @@ void TaskCardRequisites::showTask(const Task &task, bool changedProject)
     setRequisite(m_creator, personName(task.createdBy, task.creatorId), task.creatorAvatarUrl);
     setRequisite(m_assignee, personName(task.assignee, task.assigneeId), task.assigneeAvatarUrl);
     setRequisite(m_deadline, task.due.isEmpty()
-        ? QStringLiteral("Без срока") : TaskDetailEditor::formattedDate(task.due));
+        ? QStringLiteral("Без срока") : formatTaskDate(task.due));
     const auto deadline = QDateTime::fromString(task.due, Qt::ISODate);
     static const QStringList openStatuses{QStringLiteral("1"), QStringLiteral("2"), QStringLiteral("3"),
         QStringLiteral("6"), QStringLiteral("pending"), QStringLiteral("in_progress"), QStringLiteral("deferred")};

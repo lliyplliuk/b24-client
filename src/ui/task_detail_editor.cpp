@@ -1,5 +1,7 @@
 #include "ui/task_detail_editor.h"
 
+#include "ui/task_dates.h"
+
 #include "ui/nullable_date_time_input.h"
 
 #include "ui/task_selection_field.h"
@@ -137,14 +139,6 @@ TaskDetailEditor::TaskDetailEditor(QWidget *parent, Mode mode)
     buttons->addWidget(m_apply);
     layout->addLayout(buttons);
     hide();
-}
-
-QString TaskDetailEditor::formattedDate(const QString &value)
-{
-    if (const auto date = QDate::fromString(value, Qt::ISODate); value.size() == 10 && date.isValid())
-        return date.toString(QStringLiteral("dd.MM.yyyy"));
-    const auto timestamp = QDateTime::fromString(value, Qt::ISODate);
-    return timestamp.isValid() ? timestamp.toLocalTime().toString(QStringLiteral("dd.MM.yyyy  HH:mm")) : value;
 }
 
 void TaskDetailEditor::setTask(const Task &task)
@@ -711,7 +705,7 @@ void TaskDetailEditor::refreshSummary()
     const bool summaryVisible = m_active == Field::Deadline || m_active == Field::Status;
     m_summary->setVisible(summaryVisible);
     if (m_active == Field::Deadline)
-        m_summary->setCurrent(m_task.due.isEmpty() ? QStringLiteral("Без срока") : formattedDate(m_task.due));
+        m_summary->setCurrent(m_task.due.isEmpty() ? QStringLiteral("Без срока") : formatTaskDate(m_task.due));
     else if (m_active == Field::Status)
         m_summary->setCurrent(m_task.status);
 }
@@ -720,7 +714,7 @@ void TaskDetailEditor::showPending(const TaskEdit &edit)
 {
     QString pending;
     if (edit.deadline)
-        pending = edit.deadline->isEmpty() ? QStringLiteral("Без срока") : formattedDate(*edit.deadline);
+        pending = edit.deadline->isEmpty() ? QStringLiteral("Без срока") : formatTaskDate(*edit.deadline);
     else if (edit.statusAction)
         pending = actionLabel(*edit.statusAction);
     m_summary->setPending(pending, edit.statusAction ? QStringLiteral("Действие") : QStringLiteral("Будет"));

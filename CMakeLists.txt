@@ -411,6 +411,8 @@ add_library(bxwidgets STATIC
     src/ui/task_card_dialog.cpp
     src/ui/task_card_requisites.cpp
     src/ui/task_content_list.cpp
+    src/ui/task_dates.cpp
+    src/ui/task_dates.h
     src/ui/task_description/bb_code.cpp
     src/ui/task_description/decoder.cpp
     src/ui/task_description/input.cpp

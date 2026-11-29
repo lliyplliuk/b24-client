@@ -24,6 +24,7 @@ class EntitySearch;
 namespace bx::ui {
 
 class FieldCellPainter;
+class FitTable;
 class RecordFilterBar;
 class RecordListModel;
 
@@ -43,7 +44,7 @@ public:
     explicit RecordListView(RecordSource *source, QWidget *parent = nullptr);
 
     RecordListModel *model() const { return m_model; }
-    QTableView *table() const { return m_table; }
+    QTableView *table() const;
     QLineEdit *searchField() const { return m_search; }
     QToolButton *columnsButton() const { return m_columns; }
     RecordFilterBar *filterBar() const { return m_filters; }
@@ -110,7 +111,7 @@ private:
     QToolButton *m_columns;
     QMenu *m_menu;
     RecordFilterBar *m_filters;
-    QTableView *m_table;
+    FitTable *m_table;
     QStackedWidget *m_stack;
     QWidget *m_emptyPage;
     QBoxLayout *m_emptyLayout;

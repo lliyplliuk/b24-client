@@ -24,7 +24,6 @@ public:
     enum class Mode { ExistingTask, NewTask };
 
     explicit TaskDetailEditor(QWidget *parent, Mode mode = Mode::ExistingTask);
-    static QString formattedDate(const QString &value);
     static QString actionLabel(TaskStatusAction action);
     void setTask(const Task &task);
     void setProjectChoices(const QVector<Project> &projects);

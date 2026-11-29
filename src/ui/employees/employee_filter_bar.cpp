@@ -16,7 +16,7 @@ EmployeeFilterBar::EmployeeFilterBar(QWidget *parent)
     setObjectName(QStringLiteral("employeeFilters"));
     auto *layout = new QHBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(theme::space::M);
+    layout->setSpacing(theme::space::S);
     m_department->setAccessibleName(QStringLiteral("Подразделение"));
     m_department->addItem(QStringLiteral("Все подразделения"), QString());
     m_department->setSizeAdjustPolicy(QComboBox::AdjustToContents);
@@ -69,14 +69,9 @@ void EmployeeFilterBar::clear()
 
 void EmployeeFilterBar::reset()
 {
-    {
-        const QSignalBlocker department(m_department);
-        const QSignalBlocker online(m_online);
-        const QSignalBlocker absent(m_absent);
-        m_department->setCurrentIndex(0);
-        m_online->setChecked(false);
-        m_absent->setChecked(false);
-    }
+    const EmployeeFilter before = m_last; // clear() is silent: changed() still has to see the difference
+    clear();
+    m_last = before;
     changed();
 }
 

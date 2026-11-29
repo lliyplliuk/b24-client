@@ -30,7 +30,7 @@ ProjectsPanel::ProjectsPanel(Backend *backend, Workspace workspace, QWidget *par
     auto *root = new QHBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
-    auto *splitter = new DirectorySplitter(QStringLiteral("ui/projectDirectoryWidth"), 272, 218, this);  // same widths as the chat list, project names are not clipped
+    auto *splitter = new DirectorySplitter(QStringLiteral("ui/projectDirectoryWidth"), directoryWidthRegular, directoryWidthCompact, this);
     splitter->setObjectName(QStringLiteral("projectDirectorySplitter"));
     splitter->setAccessibleName(QStringLiteral("Ширина списка проектов"));
     root->addWidget(splitter);

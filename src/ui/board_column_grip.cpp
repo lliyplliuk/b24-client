@@ -18,7 +18,7 @@ BoardColumnGrip::BoardColumnGrip(QWidget *column, const QString &title, std::fun
     setFocusPolicy(Qt::StrongFocus);
     setAccessibleName(QStringLiteral("Ширина колонки %1").arg(title));
     setAccessibleDescription(QStringLiteral("Перетащите границу или используйте стрелки влево и вправо"));
-    setToolTip(accessibleDescription());
+    setToolTip(QStringLiteral("Потяните, чтобы изменить ширину колонки"));
     setMouseTracking(true);
     column->installEventFilter(this);
     positionGrip();

@@ -46,6 +46,8 @@ QString keyPart(const QString &text)
     return QString::fromLatin1(QUrl::toPercentEncoding(text.isEmpty() ? QStringLiteral("-") : text));
 }
 
+} // namespace
+
 // QTableView::sizeHintForColumn is protected: the cells' width the list fits columns to.
 class FitTable final : public QTableView {
 public:
@@ -53,7 +55,7 @@ public:
     using QTableView::sizeHintForColumn;
 };
 
-} // namespace
+QTableView *RecordListView::table() const { return m_table; }
 
 RecordListView::RecordListView(RecordSource *source, QWidget *parent)
     : QWidget(parent), m_model(new RecordListModel(source, this)), m_painter(new FieldCellPainter(this)),
@@ -206,8 +208,8 @@ RecordListView::RecordListView(RecordSource *source, QWidget *parent)
     connect(m_model, &RecordListModel::schemaChanged, this, &RecordListView::applySavedColumns);
     connect(m_model, &RecordListModel::schemaChanged, this, [this] { m_columnsFitted = false; m_columnsSizedByUser = false; });
     connect(header, &QHeaderView::sectionResized, this, [this] {
-        // A drag of a divider is the user's width; our own resizes and the header's bookkeeping are not.
-        if (!m_fitting && (QGuiApplication::mouseButtons() & Qt::LeftButton))
+        // Only fitColumns/distributeFreeWidth raise m_fitting: any other width change is the user's.
+        if (!m_fitting)
             m_columnsSizedByUser = true;
     });
     connect(m_model, &RecordListModel::schemaChanged, this, [this] {
@@ -497,7 +499,7 @@ void RecordListView::resetSearchAndFilters()
 
 int RecordListView::fittedWidth(int column) const
 {
-    return std::max(m_table->horizontalHeader()->sectionSizeHint(column), static_cast<FitTable *>(m_table)->sizeHintForColumn(column));
+    return std::max(m_table->horizontalHeader()->sectionSizeHint(column), m_table->sizeHintForColumn(column));
 }
 
 void RecordListView::fitColumns()

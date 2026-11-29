@@ -73,6 +73,11 @@ void FieldCellPainter::paint(QPainter *painter, const QStyleOptionViewItem &opti
         if (cell.check)
             paintGlyph(*painter, Glyph::Check,
                        QRectF(text.left(), box.center().y() - kCheckSize / 2.0 + 1, kCheckSize, kCheckSize), colors.accent);
+        else { // «Нет» is a pale dash: it must differ from an empty value, which stays blank
+            painter->setFont(option.font);
+            painter->setPen(colors.muted);
+            painter->drawText(text, int(Qt::AlignLeft | Qt::AlignVCenter), QStringLiteral("—"));
+        }
         painter->restore();
         return;
     }

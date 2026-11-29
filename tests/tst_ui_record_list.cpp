@@ -799,6 +799,30 @@ private slots:
         QVERIFY(header->sectionSize(0) > view.fittedWidth(0));
     }
 
+    void aWidthSetOutsideTheFitIsTheUsersAndSurvivesTheNextFit()
+    {
+        const EntitySchema schema = demoRecordSchema();
+        ScriptedSource source(schema);
+        RecordListView view(&source);
+        view.setCulture(moscowCulture());
+        view.resize(1280, 420);
+        view.show();
+        view.load();
+        source.answerSchema();
+        view.model()->setVisibleColumns({QStringLiteral("title"), QStringLiteral("stage"), QStringLiteral("amount"),
+                                         QStringLiteral("paid")});
+        source.answerPage(0, demoRecords(schema));
+        QApplication::processEvents();
+        QHeaderView *header = view.table()->horizontalHeader();
+        const int width = view.fittedWidth(1) + 137;
+        header->resizeSection(1, width); // no mouse: not the fit's own resize, so it is the user's
+        QFont font = view.table()->font();
+        font.setPointSizeF(font.pointSizeF() + 3); // a font change refits the columns
+        view.table()->setFont(font);
+        QApplication::processEvents();
+        QCOMPARE(header->sectionSize(1), width);
+    }
+
     void booleanCellsAreAMarkNotAWord()
     {
         const EntitySchema schema = demoRecordSchema();
@@ -813,7 +837,7 @@ private slots:
         QVERIFY(yes.accessibleName.endsWith(QStringLiteral("Да")));
         QVERIFY(no.accessibleName.endsWith(QStringLiteral("Нет")));
 
-        // The painter draws the accent mark for «Да» and nothing for «Нет».
+        // The painter draws the accent mark for «Да», a pale dash for «Нет», nothing for an empty value.
         FieldCellPainter painter;
         auto paint = [&painter](const FieldCell &cell) {
             class OneCell final : public QAbstractListModel {
@@ -843,7 +867,10 @@ private slots:
             return drawn;
         };
         QVERIFY(paint(yes) > 0);
-        QCOMPARE(paint(no), 0);
+        QVERIFY2(paint(no) > 0, "«Нет» is a pale dash, not a blank cell");
+        QVERIFY(paint(no) < paint(yes) * 2);
+        const FieldCell empty = FieldCellRenderer::render(*paid, FieldValue(), moscowCulture());
+        QCOMPARE(paint(empty), 0); // an empty value stays blank
     }
 
     void enterOpensTheRecord()
