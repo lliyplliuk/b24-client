@@ -39,7 +39,7 @@ endforeach()
 add_library(cloud_fixture STATIC cloud_fixture.cpp cloud_fixture.h)
 target_link_libraries(cloud_fixture PUBLIC bxcloud bxwidgets Qt6::Test)
 
-foreach(feature IN ITEMS http chats notifications projects tasks pull account calendar employee_source)
+foreach(feature IN ITEMS http chats notifications projects tasks pull account calendar calendar_wire employee_source)
     bx_add_test(tst_cloud_${feature})
     target_link_libraries(tst_cloud_${feature} PRIVATE cloud_fixture)
 endforeach()
@@ -150,3 +150,35 @@ add_test(NAME tst_session_store COMMAND tst_session_store)
 set_tests_properties(tst_session_store PROPERTIES ENVIRONMENT "DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/bus")
 add_test(NAME tst_session_store_deadline COMMAND tst_session_store keyringDeadlineCancelsASilentBus)
 set_tests_properties(tst_session_store_deadline PROPERTIES ENVIRONMENT "BX_TEST_SILENT_BUS=1")
+
+# Chrome sign-in against a fake Chrome (DevTools over a pipe) and a local HTTPS portal (test certificate).
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_executable(fake_chrome fake_chrome.cpp)
+    add_executable(tst_chrome_cdp tst_chrome_cdp.cpp)
+    target_link_libraries(tst_chrome_cdp PRIVATE cloud_fixture bxchromesignin Qt6::Test)
+    target_compile_definitions(tst_chrome_cdp PRIVATE FAKE_CHROME_PATH="$<TARGET_FILE:fake_chrome>")
+    add_dependencies(tst_chrome_cdp fake_chrome)
+    add_test(NAME tst_chrome_cdp COMMAND tst_chrome_cdp)
+    set_tests_properties(tst_chrome_cdp PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
+
+# The application shell: src/app/main.cpp in-process, main() renamed, one ctest entry per scenario.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_executable(tst_app_main tst_app_main.cpp ../src/app/main.cpp ../src/app/desktop_notification.cpp
+        ../src/app/unread_attention.cpp ../src/app/incoming_call_presenter.cpp ../src/app/incoming_call_sound.cpp
+        ../src/app/client_update.cpp ../assets/application.qrc)
+    set_target_properties(tst_app_main PROPERTIES AUTORCC ON)
+    set_source_files_properties(../src/app/main.cpp PROPERTIES COMPILE_DEFINITIONS main=bx_client_main)
+    target_link_libraries(tst_app_main PRIVATE pilot_fixture cloud_fixture bxsections bxcloud bxchromesignin
+        Qt6::DBus Qt6::Test)
+    target_compile_definitions(tst_app_main PRIVATE FAKE_CHROME_PATH="$<TARGET_FILE:fake_chrome>")
+    add_dependencies(tst_app_main fake_chrome)
+    foreach(scenario IN ITEMS options options-demo-portal stdin-invalid probe readonly demo signin-without-chrome
+            signin-blocked browser-workspace)
+        add_test(NAME tst_app_main_${scenario} COMMAND tst_app_main ${scenario})
+    endforeach()
+endif()
+
+add_executable(tst_demo_backend_edits tst_demo_backend_edits.cpp)
+target_link_libraries(tst_demo_backend_edits PRIVATE bxcore Qt6::Test)
+add_test(NAME tst_demo_backend_edits COMMAND tst_demo_backend_edits)
