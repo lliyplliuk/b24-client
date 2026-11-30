@@ -125,6 +125,58 @@ private slots:
         }
     }
 
+    void viewSelectorButtonShowsOnlyItsTitle_data()
+    {
+        QTest::addColumn<int>("view");
+        QTest::newRow("all") << int(ui::ChatViewBar::All);
+        QTest::newRow("personal") << int(ui::ChatViewBar::Personal);
+        QTest::newRow("groups") << int(ui::ChatViewBar::Groups);
+        QTest::newRow("tasks") << int(ui::ChatViewBar::Tasks);
+    }
+
+    // The button face is its title only: no icon, no default action, and nothing drawn in the gap between
+    // the words (a stray chevron once landed on the space when a ":disabled::menu-indicator" rule was misordered).
+    void viewSelectorButtonShowsOnlyItsTitle()
+    {
+        QFETCH(int, view);
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(1280, 800);
+        window.show();
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
+        QVERIFY(tabs);
+        tabs->setState(view, false);
+        tabs->resize(320, tabs->height());
+        auto *button = tabs->viewButton();
+        QVERIFY(button->icon().isNull());
+        QVERIFY(!button->defaultAction());
+        QCOMPARE(button->text(), tabs->viewTitle(view));
+        const QImage image = button->grab().toImage().convertToFormat(QImage::Format_RGB32);
+        const QString dir = qEnvironmentVariable("BX_SELECT_CHECK_DIR");
+        if (!dir.isEmpty())
+            image.save(QStringLiteral("%1/view%2.png").arg(dir).arg(view));
+        if (!button->text().contains(QLatin1Char(' ')))
+            return;
+        // Ink columns inside the label (left of the chevron); the widest empty run between them is the word gap.
+        const QRgb background = image.pixel(image.width() / 2, 3);
+        QList<bool> ink;
+        for (int x = 8; x < image.width() - 28; ++x) {
+            bool any = false;
+            for (int y = 6; y < image.height() - 6 && !any; ++y)
+                any = qAbs(qGray(image.pixel(x, y)) - qGray(background)) > 40;
+            ink << any;
+        }
+        const int first = ink.indexOf(true), last = ink.lastIndexOf(true);
+        QVERIFY(first >= 0 && last > first);
+        int gap = 0, run = 0;
+        for (int i = first; i <= last; ++i) {
+            run = ink[i] ? 0 : run + 1;
+            gap = qMax(gap, run);
+        }
+        QVERIFY2(gap >= button->fontMetrics().horizontalAdvance(QLatin1Char(' ')),
+                 qPrintable(QStringLiteral("word gap %1px is filled").arg(gap)));
+    }
+
     void newChatShortcutSwitchesFromProjects()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());

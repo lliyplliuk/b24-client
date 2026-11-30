@@ -104,7 +104,7 @@ QString styleSheet()
             image: url(@imgChevronDown@); width: @menuGlyph@px; height: @menuGlyph@px;
             subcontrol-origin: padding; subcontrol-position: right center; right: @sS@px; }
         QPushButton#primary::menu-indicator { image: url(@imgChevronDownOnAccent@); }
-        QPushButton:disabled::menu-indicator, QToolButton[role="toolButton"]:disabled::menu-indicator { image: url(@imgChevronDownDisabled@); }
+        QPushButton::menu-indicator:disabled, QToolButton[role="toolButton"]::menu-indicator:disabled { image: url(@imgChevronDownDisabled@); }
         QLineEdit, QAbstractSpinBox, QComboBox {
             color: @ink@; background: @surface@; border: 1px solid @inputBorder@;
             border-radius: @rControl@px; padding: @sXs@px @sS@px;
