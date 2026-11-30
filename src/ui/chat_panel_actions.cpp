@@ -7,6 +7,7 @@
 #include "ui/task_dialogs.h"
 #include "ui/reaction_palette.h"
 #include "ui/message_menu_window.h"
+#include "ui/prompt_dialogs.h"
 
 #include "ui/workspace_presentation.h"
 
@@ -20,9 +21,6 @@
 #include <array>
 #include <memory>
 #include <utility>
-#include <QComboBox>
-#include <QInputDialog>
-#include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPersistentModelIndex>
@@ -284,31 +282,12 @@ void ChatPanel::addMessageActions(QMenu &menu, const QPersistentModelIndex &mess
                 recipientIds.insert(name, chat.id);
             }
         }
-        // open(), not getItem(): a dialog with its own event loop inside the menu activation let the menu,
-        // which deletes itself once hidden, be deleted while QMenu was still on the stack (crash on return).
-        auto *prompt = new QInputDialog(window());
-        prompt->setAttribute(Qt::WA_DeleteOnClose);
-        prompt->setObjectName(QStringLiteral("forwardMessageDialog"));
-        prompt->setWindowTitle(QStringLiteral("Переслать сообщение"));
-        prompt->setLabelText(QStringLiteral("Получатель или ID диалога"));
-        prompt->setComboBoxEditable(true);
-        prompt->setComboBoxItems(recipients);
-        prompt->setTextValue(recipients.value(0));
-        prompt->setOkButtonText(QStringLiteral("Переслать"));
-        prompt->setCancelButtonText(QStringLiteral("Отмена"));
-        connect(m_backend, &Backend::accountScopeChanged, prompt, &QDialog::reject);
-        connect(prompt, &QInputDialog::textValueSelected, this,
-                [this, resolve, dialog, id, recipientIds](const QString &value) {
-            const auto choice = value.trimmed();
-            if (!choice.isEmpty() && writable() && resolve().isValid())
+        ui::openItemPrompt(window(), {QStringLiteral("Переслать сообщение"), QStringLiteral("Получатель или ID диалога"),
+                                      QStringLiteral("Переслать"), QStringLiteral("forwardMessageDialog")},
+                           recipients, m_backend, this, [this, resolve, dialog, id, recipientIds](const QString &choice) {
+            if (writable() && resolve().isValid())
                 m_backend->forwardMessage(dialog, id, recipientIds.value(choice, choice));
         });
-        prompt->open();
-        // The suggested recipient is a choice to confirm, not text to overwrite: keep it unselected.
-        if (auto *field = prompt->findChild<QComboBox *>(); field && field->lineEdit()) {
-            field->lineEdit()->deselect();
-            field->lineEdit()->end(false);
-        }
     });
 
     if (!message.data(workspace::SystemMessage).toBool()) {

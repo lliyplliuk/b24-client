@@ -66,6 +66,7 @@ private slots:
         QTRY_VERIFY(prompt());
         auto *dialog = prompt();
         QVERIFY(backend->chatMemberChanges.isEmpty());
+        QCOMPARE(dialog->windowModality(), Qt::WindowModal);
         dialog->setTextValue(QStringLiteral(" 42 "));
         dialog->accept();
         QCOMPARE(backend->chatMemberChanges,

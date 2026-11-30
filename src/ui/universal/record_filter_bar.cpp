@@ -10,7 +10,7 @@
 
 #include <QAction>
 #include <QHBoxLayout>
-#include <QInputDialog>
+#include "ui/prompt_dialogs.h"
 #include <QLineEdit>
 #include <QMenu>
 #include <QToolButton>
@@ -255,22 +255,16 @@ void RecordFilterBar::rebuildSavedMenu()
 
 void RecordFilterBar::promptSave()
 {
-    bool ok = false;
-    const QString name =
-        QInputDialog::getText(this, QStringLiteral("Сохранить фильтры"), QStringLiteral("Название набора"),
-                              QLineEdit::Normal, QString(), &ok);
-    if (ok)
-        saveCurrent(name);
+    openTextPrompt(this, {QStringLiteral("Сохранить фильтры"), QStringLiteral("Название набора"),
+                          QStringLiteral("Сохранить"), QStringLiteral("saveFiltersDialog")},
+                   {}, nullptr, this, [this](const QString &name) { saveCurrent(name); });
 }
 
 void RecordFilterBar::promptRename(const QString &name)
 {
-    bool ok = false;
-    const QString next =
-        QInputDialog::getText(this, QStringLiteral("Переименовать набор"), QStringLiteral("Новое название"),
-                              QLineEdit::Normal, name, &ok);
-    if (ok)
-        renameSaved(name, next);
+    openTextPrompt(this, {QStringLiteral("Переименовать набор"), QStringLiteral("Новое название"),
+                          QStringLiteral("Переименовать"), QStringLiteral("renameFiltersDialog")},
+                   name, nullptr, this, [this, name](const QString &next) { renameSaved(name, next); });
 }
 
 } // namespace bx::ui

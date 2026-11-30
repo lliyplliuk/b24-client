@@ -1832,6 +1832,7 @@ private slots:
         QVERIFY(backend->forwarded.isEmpty());
         auto *field = dialog->findChild<QComboBox *>();
         QVERIFY(field && field->isEditable() && field->lineEdit());
+        QCOMPARE(dialog->windowModality(), Qt::WindowModal);
         QCoreApplication::processEvents();
         QCOMPARE(dialog->textValue(), QStringLiteral("Рабочий чат · chat91"));
         QVERIFY2(!field->lineEdit()->hasSelectedText(), "the suggested recipient opens selected");

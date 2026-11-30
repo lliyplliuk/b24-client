@@ -13,6 +13,9 @@
 #include "ui/universal/record_list_view.h"
 
 #include <QAction>
+#include <QTimer>
+#include <QPointer>
+#include <QInputDialog>
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
@@ -465,6 +468,90 @@ private slots:
         // Opening the menu again does not pile up entries.
         emit bar.savedMenu()->aboutToShow();
         QCOMPARE(bar.savedMenu()->actions().size(), texts.size());
+    }
+
+    void savedSetPromptsOpenAfterTheMenuActivation()
+    {
+        QWidget host;
+        auto *bar = new RecordFilterBar(&host);
+        bar->setSchema(demoRecordSchema());
+        bar->setStorageKey(QStringLiteral("test/prompt/filters"));
+        bar->addCondition(condition(QStringLiteral("amount"), FilterOp::Empty));
+        QVERIFY(bar->saveCurrent(QStringLiteral("Мои")));
+        host.resize(600, 200);
+        host.show();
+        QApplication::setActiveWindow(&host);
+        const auto prompt = [&host](const QString &title) -> QInputDialog * {
+            for (auto *dialog : host.findChildren<QInputDialog *>())
+                if (dialog->isVisible() && dialog->windowTitle() == title)
+                    return dialog;
+            return nullptr;
+        };
+        // A prompt with its own event loop inside the menu activation outlived what the menu acts on: the
+        // bar (and its menu) could be gone when the prompt returned.
+        const auto choose = [&host](QMenu *menu, const QString &text) {
+            bool shownInsideMenu = false;
+            bool returned = false;
+            QTimer guard;
+            guard.setInterval(10);
+            QObject::connect(&guard, &QTimer::timeout, &host, [&] {
+                for (auto *dialog : host.findChildren<QInputDialog *>())
+                    if (dialog->isVisible() && !returned) {
+                        shownInsideMenu = true;
+                        dialog->reject();
+                    }
+            });
+            guard.start();
+            for (auto *action : menu->actions())
+                if (action->text() == text)
+                    menu->setActiveAction(action);
+            QTest::keyClick(menu, Qt::Key_Return);
+            returned = true;
+            return !shownInsideMenu;
+        };
+        const auto unselectedModal = [](QInputDialog *dialog) {
+            QCoreApplication::processEvents();
+            if (dialog->windowModality() != Qt::WindowModal)
+                return false;
+            for (auto *field : dialog->findChildren<QLineEdit *>())
+                if (field->hasSelectedText())
+                    return false;
+            return true;
+        };
+
+        auto *menu = bar->savedMenu();
+        menu->popup(host.mapToGlobal(QPoint(10, 10)));
+        QTRY_VERIFY(menu->isVisible());
+        QVERIFY2(choose(menu, QStringLiteral("Сохранить текущие…")), "the save prompt ran inside the menu");
+        QTRY_VERIFY(prompt(QStringLiteral("Сохранить фильтры")));
+        auto *save = prompt(QStringLiteral("Сохранить фильтры"));
+        QVERIFY(unselectedModal(save));
+        save->setTextValue(QStringLiteral(" Рабочие "));
+        save->accept();
+        QCOMPARE(bar->savedNames(), (QStringList{QStringLiteral("Мои"), QStringLiteral("Рабочие")}));
+
+        menu->popup(host.mapToGlobal(QPoint(10, 10)));
+        QTRY_VERIFY(menu->isVisible());
+        QMenu *rename = nullptr;
+        for (auto *action : menu->actions())
+            if (action->text() == QStringLiteral("Переименовать"))
+                rename = action->menu();
+        QVERIFY(rename);
+        rename->popup(host.mapToGlobal(QPoint(40, 40)));
+        QTRY_VERIFY(rename->isVisible());
+        QVERIFY2(choose(rename, QStringLiteral("Мои")), "the rename prompt ran inside the menu");
+        menu->close();
+        QTRY_VERIFY(prompt(QStringLiteral("Переименовать набор")));
+        const QPointer<QInputDialog> renaming(prompt(QStringLiteral("Переименовать набор")));
+        QCOMPARE(renaming->textValue(), QStringLiteral("Мои"));
+        QVERIFY(unselectedModal(renaming));
+        // The list is rebuilt while the prompt is open: the prompt goes with the bar, nothing is renamed.
+        delete bar;
+        QVERIFY(renaming.isNull());
+        RecordFilterBar reopened;
+        reopened.setSchema(demoRecordSchema());
+        reopened.setStorageKey(QStringLiteral("test/prompt/filters"));
+        QCOMPARE(reopened.savedNames(), (QStringList{QStringLiteral("Мои"), QStringLiteral("Рабочие")}));
     }
 
     void savedSetsWaitForAStorageKey()

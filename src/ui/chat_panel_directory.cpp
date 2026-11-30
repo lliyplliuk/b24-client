@@ -5,7 +5,7 @@
 #include "ui/workspace_presentation.h"
 #include "ui/workspace_directory.h"
 #include <QToolButton>
-#include <QInputDialog>
+#include "ui/prompt_dialogs.h"
 #include "ui/new_chat_dialog.h"
 #include "ui/chat_view_bar.h"
 #include "ui/glyph_button.h"
@@ -593,22 +593,14 @@ void ChatPanel::promptChatMember(const QString &dialog, bool add)
 {
     if (!writable())
         return;
-    // open(), not getText(): this runs from the directory menu, which deletes itself once hidden; a dialog
-    // with its own event loop let that deletion run while QMenu was still on the stack (crash on return).
-    auto *prompt = new QInputDialog(window());
-    prompt->setAttribute(Qt::WA_DeleteOnClose);
-    prompt->setObjectName(QStringLiteral("chatMemberDialog"));
-    prompt->setWindowTitle(add ? QStringLiteral("Добавить участника") : QStringLiteral("Удалить участника"));
-    prompt->setLabelText(QStringLiteral("ID сотрудника"));
-    prompt->setOkButtonText(add ? QStringLiteral("Добавить") : QStringLiteral("Удалить"));
-    prompt->setCancelButtonText(QStringLiteral("Отмена"));
-    connect(m_backend, &Backend::accountScopeChanged, prompt, &QDialog::reject);
-    connect(prompt, &QInputDialog::textValueSelected, this, [this, dialog, add](const QString &value) {
-        const auto id = value.trimmed();
-        if (!id.isEmpty() && writable())
+    const auto title = add ? QStringLiteral("Добавить участника") : QStringLiteral("Удалить участника");
+    ui::openTextPrompt(window(), {title, QStringLiteral("ID сотрудника"),
+                                  add ? QStringLiteral("Добавить") : QStringLiteral("Удалить"),
+                                  QStringLiteral("chatMemberDialog")},
+                       {}, m_backend, this, [this, dialog, add](const QString &id) {
+        if (writable())
             m_backend->changeChatMember(dialog, id, add);
     });
-    prompt->open();
 }
 
 } // namespace bx

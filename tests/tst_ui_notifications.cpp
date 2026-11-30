@@ -1,3 +1,8 @@
+#include <QMenu>
+#include <QPushButton>
+#include <QMessageBox>
+#include <QTimer>
+#include <QPointer>
 #include "pilot_fixture.h"
 #include "ui/incoming_call_banner.h"
 #include "ui/row_painter.h"
@@ -698,17 +703,74 @@ private slots:
         readAll->click();
         QCOMPARE(backend->noticeReadAll, 1);
         emit backend->notificationActionFinished(QStringLiteral("read-all-notifications"));
-        QTimer::singleShot(0, &window, [] {
-            auto *dialog = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
-            if (dialog)
-                dialog->button(QMessageBox::Yes)->click();
-        });
         remove->trigger();
+        QVERIFY(backend->noticeDeleteId.isEmpty());
+        auto *confirm = window.findChild<QMessageBox *>(QStringLiteral("deleteNoticeConfirm"));
+        QVERIFY(confirm && confirm->isVisible());
+        QCOMPARE(confirm->windowModality(), Qt::WindowModal);
+        findAccessible<QPushButton>(confirm, QStringLiteral("Удалить"))->click();
         QCOMPARE(backend->noticeDeleteId, recent.id);
         QCOMPARE(rows->count(), 2);
         emit backend->notificationRemoved(recent.id);
         emit backend->notificationActionFinished(QStringLiteral("delete-notification"));
         QCOMPARE(rows->count(), 1);
+    }
+
+    void deleteFromTheNoticeMenuConfirmsAfterTheMenuIsGone()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        Notification notice;
+        notice.id = QStringLiteral("61");
+        notice.title = QStringLiteral("Задача");
+        notice.createdAt = QDateTime::currentDateTimeUtc();
+        notice.read = true;
+        backend->notifications = {notice};
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.show();
+        QApplication::setActiveWindow(&window);
+        findAccessible<QListWidget>(&window, QStringLiteral("Разделы"))->setCurrentRow(2);
+        auto *rows = findAccessible<QListWidget>(&window, QStringLiteral("Уведомления"));
+        auto *remove = window.findChild<QAction *>(QStringLiteral("deleteNotice"));
+        QVERIFY(rows && remove);
+        QTRY_COMPARE(rows->count(), 1);
+        rows->setCurrentRow(0);
+        rows->setFocus();
+        QTest::keyClick(rows, Qt::Key_F10, Qt::ShiftModifier);
+        const QPointer<QMenu> menu(rows->findChild<QMenu *>(QStringLiteral("noticeMenu")));
+        QTRY_VERIFY(menu && menu->isVisible());
+        QVERIFY(remove->isEnabled());
+        // The menu deletes itself once hidden: a confirmation with its own event loop inside the menu
+        // activation let that deletion run while QMenu was still on the stack.
+        const auto confirmation = [&window]() -> QMessageBox * {
+            for (auto *box : window.findChildren<QMessageBox *>())
+                if (box->isVisible())
+                    return box;
+            return nullptr;
+        };
+        bool shownInsideMenu = false;
+        bool returned = false;
+        QTimer guard;
+        guard.setInterval(10);
+        connect(&guard, &QTimer::timeout, &window, [&] {
+            if (auto *box = confirmation(); box && !returned) {
+                shownInsideMenu = true;
+                box->reject();
+            }
+        });
+        guard.start();
+        menu->setActiveAction(remove);
+        QTest::keyClick(menu, Qt::Key_Return);
+        returned = true;
+        guard.stop();
+        QVERIFY2(!shownInsideMenu, "the delete confirmation ran its own event loop inside the menu activation");
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QTRY_VERIFY(menu.isNull());
+        auto *box = confirmation();
+        QVERIFY(box);
+        QCOMPARE(box->windowModality(), Qt::WindowModal);
+        QVERIFY(backend->noticeDeleteId.isEmpty());
+        findAccessible<QPushButton>(box, QStringLiteral("Удалить"))->click();
+        QCOMPARE(backend->noticeDeleteId, notice.id);
     }
 
     void notificationButtonsAnswerAndHideOrRestoreOnFailure()

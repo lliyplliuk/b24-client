@@ -1,9 +1,9 @@
 #include "ui/notifications_panel.h"
+#include "ui/prompt_dialogs.h"
 
 #include "core/notification_targets.h"
 #include "ui/workspace_presentation.h"
 #include <QMenu>
-#include <QMessageBox>
 #include <QPushButton>
 #include <algorithm>
 
@@ -64,12 +64,14 @@ void NotificationsPanel::connectNoticeActions()
         if (!row || !m_noticeDelete->isEnabled())
             return;
         const auto id = row->data(workspace::Id).toString();
-        if (QMessageBox::question(this, QStringLiteral("Удалить уведомление"),
-                QStringLiteral("Удалить выбранное уведомление?"), QMessageBox::Yes | QMessageBox::Cancel,
-                QMessageBox::Cancel) != QMessageBox::Yes || !writable() || !m_noticeAction.isEmpty())
-            return;
-        beginAction(operationKey(OperationKind::DeleteNotification));
-        m_backend->deleteNotification(id);
+        ui::openConfirmation(this, {QStringLiteral("Удалить уведомление"), QStringLiteral("Удалить выбранное уведомление?"),
+                                    QStringLiteral("Удалить"), QStringLiteral("deleteNoticeConfirm")},
+                             m_backend, this, [this, beginAction, id] {
+            if (!writable() || !m_noticeAction.isEmpty() || !noticeItem(id))
+                return;
+            beginAction(operationKey(OperationKind::DeleteNotification));
+            m_backend->deleteNotification(id);
+        });
     });
 }
 
