@@ -38,6 +38,8 @@ private slots:
     void coalescesManualHistoryRefreshWhileLatestReadIsInFlight();
     void manualRefreshReloadsHistoryAfterNetworkFailure();
     void pullReconnectReloadsFailedHistory();
+    void pullReconnectRefreshesCountersInsideTheCooldown();
+    void pullReconnectDuringCounterLoadRequestsAFreshSnapshot();
     void historyReadsDoNotShareOneMultiplexedConnection();
     void reconcilesUnreadFromScopedActiveHistory();
     void ignoresParticipantCountsInUnreadBadges();
@@ -2665,6 +2667,97 @@ void TestCloudChats::pullReconnectReloadsFailedHistory()
     QTRY_VERIFY_WITH_TIMEOUT(online.size() >= 2 && online.last().first().toBool(), 10000);
     QTRY_COMPARE_WITH_TIMEOUT(history.size(), 1, 3000);
     QCOMPARE(history.first().first().toString(), dialog);
+}
+
+void TestCloudChats::pullReconnectRefreshesCountersInsideTheCooldown()
+{
+    // Messages written while the pull was down must count even if the counters were loaded a moment ago.
+    CloudFixture fixture;
+    fixture.chatBadgesFixture = true;
+    const auto page = [](int other) {
+        return QByteArray(R"HTML(<script>
+        BX.Messenger.v2.Application.Launch('messenger', {"currentUser":{"id":11},
+            "counters":[{"chatId":91,"counter":0,"recentSections":["default"]},
+                        {"chatId":92,"counter":)HTML") + QByteArray::number(other) + R"HTML(,"recentSections":["default"]}]});
+        </script>)HTML";
+    };
+    fixture.messengerPage = page(0);
+    fixture.ordinaryRecentBadgeFixture = R"({"userId":11,
+        "recentItems":[{"dialogId":"chat91","chatId":91,"counter":0},{"dialogId":"chat92","chatId":92,"counter":0}],
+        "chats":[{"id":91,"dialogId":"chat91","type":"chat","name":"Open"},
+                 {"id":92,"dialogId":"chat92","type":"chat","name":"Other"}]})";
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy online(&backend, &Backend::connectionChanged);
+    QSignalSpy recent(&backend, &Backend::recentChatsLoaded);
+    const auto unread = [&recent](const QString &id) {
+        if (recent.isEmpty())
+            return -1;
+        const auto rows = recent.last().first().value<QVector<Chat>>();
+        const auto row = std::find_if(rows.cbegin(), rows.cend(), [&id](const Chat &chat) { return chat.id == id; });
+        return row == rows.cend() ? -1 : row->unread;
+    };
+    backend.start();
+    backend.requestRecentChats();
+    QTRY_COMPARE(unread(QStringLiteral("chat92")), 0);
+    QTRY_COMPARE(backend.unreadChatCount().value_or(-1), 0);
+    backend.requestChatMessages(QStringLiteral("chat91"));
+    QTRY_VERIFY(!online.isEmpty() && online.last().first().toBool());
+
+    online.clear();
+    fixture.closePull();
+    fixture.messengerPage = page(1);
+    QTRY_VERIFY_WITH_TIMEOUT(online.size() >= 2 && online.last().first().toBool(), 10000);
+    QTRY_COMPARE(unread(QStringLiteral("chat92")), 1);
+    QCOMPARE(backend.unreadChatCount().value_or(-1), 1);
+}
+
+void TestCloudChats::pullReconnectDuringCounterLoadRequestsAFreshSnapshot()
+{
+    // A counter snapshot requested before the pull dropped cannot know the messages written meanwhile.
+    CloudFixture fixture;
+    fixture.chatBadgesFixture = true;
+    const auto page = [](int other) {
+        return QByteArray(R"HTML(<script>
+        BX.Messenger.v2.Application.Launch('messenger', {"currentUser":{"id":11},
+            "counters":[{"chatId":91,"counter":0,"recentSections":["default"]},
+                        {"chatId":92,"counter":)HTML") + QByteArray::number(other) + R"HTML(,"recentSections":["default"]}]});
+        </script>)HTML";
+    };
+    fixture.messengerPage = page(0);
+    fixture.ordinaryRecentBadgeFixture = R"({"userId":11,
+        "recentItems":[{"dialogId":"chat91","chatId":91,"counter":0},{"dialogId":"chat92","chatId":92,"counter":0}],
+        "chats":[{"id":91,"dialogId":"chat91","type":"chat","name":"Open"},
+                 {"id":92,"dialogId":"chat92","type":"chat","name":"Other"}]})";
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy online(&backend, &Backend::connectionChanged);
+    QSignalSpy recent(&backend, &Backend::recentChatsLoaded);
+    const auto unread = [&recent](const QString &id) {
+        if (recent.isEmpty())
+            return -1;
+        const auto rows = recent.last().first().value<QVector<Chat>>();
+        const auto row = std::find_if(rows.cbegin(), rows.cend(), [&id](const Chat &chat) { return chat.id == id; });
+        return row == rows.cend() ? -1 : row->unread;
+    };
+    backend.start();
+    backend.requestRecentChats();
+    QTRY_COMPARE(unread(QStringLiteral("chat92")), 0);
+    QTRY_COMPARE(backend.unreadChatCount().value_or(-1), 0);
+    QTRY_VERIFY(!online.isEmpty() && online.last().first().toBool());
+
+    // The next snapshot is answered with the state before the gap and held until after the reconnect.
+    CloudTestAccess::expireChatBadgeCooldown(backend);
+    fixture.holdNextOnlineResponse = true;
+    backend.requestRecentChats();
+    QTRY_VERIFY(!fixture.holdNextOnlineResponse);
+    online.clear();
+    fixture.closePull();
+    fixture.messengerPage = page(1);
+    QTRY_VERIFY_WITH_TIMEOUT(online.size() >= 2 && online.last().first().toBool(), 10000);
+    fixture.releaseHeldOnlineResponse();
+    QTRY_COMPARE(unread(QStringLiteral("chat92")), 1);
+    QCOMPARE(backend.unreadChatCount().value_or(-1), 1);
 }
 
 void TestCloudChats::historyReadsDoNotShareOneMultiplexedConnection()

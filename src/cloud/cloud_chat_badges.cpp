@@ -99,6 +99,24 @@ QJsonObject messengerConfig(const QString &html)
 
 } // namespace
 
+void CloudBackend::reloadChatBadgesAfterGap()
+{
+    // Messages may have come while the pull or the session was down: the counters loaded before
+    // the gap are stale whatever the refresh interval says.
+    if (m_badgePagePending || m_portalHttp.contains(snapshotOperation)) {
+        m_chatBadgeReloadNeeded = true; // the snapshot in flight may predate the gap
+        return;
+    }
+    m_chatBadgeRefresh.invalidate();
+    loadChatBadges();
+}
+
+void CloudBackend::finishChatBadgeLoad()
+{
+    if (std::exchange(m_chatBadgeReloadNeeded, false))
+        reloadChatBadgesAfterGap();
+}
+
 void CloudBackend::loadChatBadges()
 {
     if (!m_started || m_authExpired || m_badgePagePending || m_portalHttp.contains(snapshotOperation)
@@ -110,6 +128,7 @@ void CloudBackend::loadChatBadges()
     const auto anchorRevision = m_anchorRevision;
     m_badgePagePending = true;
     m_badgePageOvertaken = false;
+    m_chatBadgeReloadNeeded = false;
     m_chatBadgeRefresh.start();
     const auto url = OriginGuard(m_session.origin).resolve(QStringLiteral("/online/"));
     fetchPortalHtml(url, [this, revision, scope, statusRevision, anchorRevision](const QString &html) {
@@ -121,8 +140,10 @@ void CloudBackend::loadChatBadges()
         const auto userId = positiveId(config.value(QStringLiteral("currentUserId")));
         if (m_userId.isEmpty() && userId > 0)
             rememberCurrentUser(QString::number(userId));
-        if (userId > 0 && QString::number(userId) != m_userId)
+        if (userId > 0 && QString::number(userId) != m_userId) {
+            finishChatBadgeLoad();
             return;
+        }
         if (statusRevision == m_portalStatusRevision)
             rememberPortalStatus(config.value(QStringLiteral("portalStatus")).toString());
         loadInitialPortalStatus();
@@ -140,6 +161,7 @@ void CloudBackend::loadChatBadges()
         const auto counters = config.value(QStringLiteral("counters"));
         if (counters.isArray()) {
             applyChatCounterSnapshot(counters.toArray(), revision);
+            finishChatBadgeLoad();
         } else {
             ajax(QStringLiteral("im.v2.Counter.get"), {}, snapshotOperation, [this, revision, scope](const QJsonValue &data) {
                 if (scope != m_accountScopeRevision)
@@ -147,6 +169,7 @@ void CloudBackend::loadChatBadges()
                 const auto rows = data.toObject().value(QStringLiteral("userCounters"));
                 if (rows.isArray())
                     applyChatCounterSnapshot(rows.toArray(), revision);
+                finishChatBadgeLoad();
             });
         }
     });
@@ -268,6 +291,7 @@ void CloudBackend::resetChatCounters()
     m_chats.invalidateRecentStatuses();
     m_badgePagePending = false;
     m_badgePageOvertaken = false;
+    m_chatBadgeReloadNeeded = false;
     m_chatBadgeRefresh.invalidate();
     m_haveCounterSnapshot = false;
     m_chatCounterSnapshotTotal = 0;

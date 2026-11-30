@@ -187,7 +187,7 @@ CloudBackend::CloudBackend(Session session, bool allowLoopback, QObject *parent)
         if (refreshPopupSettings)
             loadChatPopupSettings();
         if (m_resumed) {
-            loadChatBadges();
+            reloadChatBadgesAfterGap();
             invalidateActiveView();
             m_watches.pullReconnected();
         }
@@ -689,7 +689,7 @@ void CloudBackend::recoverSession(const Session &candidate, std::function<bool()
         emit sessionRecovered();
         m_pull.connectPull();
         resumeRasterAssets();
-        loadChatBadges();
+        reloadChatBadgesAfterGap();
         invalidateActiveView();
         updateHistoryCatchup();
     }, verified);

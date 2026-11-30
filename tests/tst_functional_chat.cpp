@@ -517,11 +517,6 @@ private slots:
         world.add(92, ChatWorld::colleague, QStringLiteral("И здесь тоже"));
         QTRY_VERIFY_WITH_TIMEOUT(world.fixture.socketRequests.size() > sockets, 15000);
         QTRY_VERIFY_WITH_TIMEOUT(ws.messageRow(missedHere), 10000);
-        if (soonAfterCounters)
-            QEXPECT_FAIL("within 15 s of the last counter load",
-                         "Scenario 5: after a pull reconnect the client reloads the recent list but takes counters only "
-                         "from the badge snapshot, which loadChatBadges() skips for 15 s (cloud_chat_badges.cpp:21, "
-                         ":104); a message missed while offline in another chat stays without a counter", Abort);
         QTRY_COMPARE_WITH_TIMEOUT(ws.chatCount(QStringLiteral("chat92")), 1, 10000);
         QTRY_VERIFY(ws.atBottom());
         ws.deliverRead();

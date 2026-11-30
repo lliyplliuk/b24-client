@@ -398,6 +398,8 @@ private:
     };
     struct PendingAnchorEvent { QString command; QJsonObject params; quint64 revision; };
     void loadChatBadges() override;
+    void reloadChatBadgesAfterGap();
+    void finishChatBadgeLoad();
     void applyChatCounterSnapshot(const QJsonArray &rows, quint64 revision);
     void publishUnreadChatCount() override;
     void resetChatCounters();
@@ -414,6 +416,7 @@ private:
     void readVisibleAnchors(qint64 chatId, const QStringList &visible);
     quint64 m_anchorRevision = 0;
     bool m_badgePagePending = false;
+    bool m_chatBadgeReloadNeeded = false; // a gap came while a snapshot was loading
     QElapsedTimer m_chatBadgeRefresh;
     bool m_badgePageOvertaken = false;
     qsizetype m_chatAnchorCount = 0;
