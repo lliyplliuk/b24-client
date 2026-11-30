@@ -12,6 +12,8 @@
 #include <QSet>
 #include <QTimer>
 
+class CloudTestAccess;
+
 namespace bx {
 
 class Backend;
@@ -68,6 +70,11 @@ public:
     virtual void decorateProjectTaskChat(Chat &chat) const = 0;
     virtual void loadChatBadges() = 0;
     virtual void publishUnreadChatCount() = 0;
+    void publishUnreadCounts()
+    {
+        publishUnreadChatCount();
+        publishProjectChatCounts();
+    }
     virtual bool hasCounterSnapshot() const = 0;
 };
 
@@ -94,6 +101,9 @@ public:
     void loadRecentChats(bool task, bool badgesOnly = false);
     void notifyChatTyping(const QString &dialog);
     void publishRecentChats(QVector<Chat> chats, bool task);
+    std::optional<bool> knownChatDismissal(const QString &dialog) const;
+    QHash<QString, qint64> dismissedPersonalChats() const;
+    void rememberPersonalChatId(const QString &dialog, qint64 chatId);
     QString recentTitle(const QString &dialog, const QString &fallback) const;
     void rememberTaskTitle(const QString &id, const QString &title);
     void requestOlderChatMessages(const QString &scopeId, const QString &beforeId, bool task);
@@ -125,6 +135,7 @@ signals:
     void chatHistoryRemoved(const QString &dialogId, const QStringList &messageIds, qint64 through = 0);
     void chatMessagesLoaded(const QString &chatId, const QVector<Message> &messages);
     void chatOwnReactionChanged(const QString &dialogId, const QString &messageId, const QString &code, bool present);
+    void chatDismissalChanged(const QString &dialog, bool dismissed);
     void chatPinChanged(const QString &dialogId, bool pinned);
     void chatsFound(const QString &query, const QVector<Chat> &chats);
     void failed(const QString &operation, const QString &reason);
@@ -142,13 +153,14 @@ signals:
     void taskMessagesLoaded(const QString &taskId, const QVector<Message> &messages);
 
 private:
+    friend class ::CloudTestAccess;
     void requestChatFolders();
     void handlePinnedPull(const QString &command, const QJsonObject &params);
     bool acceptsRecentRead(const QString &dialog, const QJsonObject &params, const QJsonObject &extra) const;
     void applyRecentPull(const QString &command, const QString &dialog, const QString &chatId,
                          const QJsonObject &params, const QJsonObject &extra);
     Chat chatFromMetadata(const QString &dialog, const QJsonObject &row, const QJsonObject &chat,
-                          const QJsonObject &user);
+                          const QJsonObject &user, qint64 serverChatId);
     void sendTaskMessage(const QString &taskId, const QString &text, const QString &replyId);
     void refreshChangedChat(const QString &dialog, bool pins = false);
     void rememberUnreadHistoryRows(const QString &dialog, qint64 chatId, const QJsonArray &rows, quint64 revision);
@@ -174,19 +186,27 @@ private:
     void handleHistoryRemovalPull(const QString &command, const QString &dialog, const QString &chatId, const QJsonObject &params);
     void handleMutePull(const QString &dialog, const QJsonObject &params);
     void acceptPinnedSnapshot(const QString &dialog, const QJsonObject &payload);
-    std::optional<bool> cachedDismissalStatus(const QString &id) const;
+    struct PersonalChatStatus {
+        std::optional<bool> dismissed;
+        qint64 expiresAt = 0;
+        qint64 serverChatId = 0;
+        quint64 lastUsed = 0;
+    };
+    PersonalChatStatus *personalChatStatus(const QString &id);
+    bool currentDismissal(const Chat &chat) const;
+    void publishPersonalStatusChanges();
     QVector<Message> decodePinnedMessages(const QJsonObject &payload) const;
     void hydrateRecentUserStatuses(const QStringList &ids, quint64 generation);
     void publishPinnedMessages();
-    void rememberDismissalStatus(const QString &id, std::optional<bool> dismissed);
+    void rememberDismissalStatus(const QString &id, std::optional<bool> dismissed, qint64 serverChatId = 0);
     void rememberRecentHistoryPreview(const QString &dialog, const QJsonObject &history);
     void resolveTaskChatTitles(QVector<Chat> &chats);
     void sendMessage(const QString &key, const QString &dialogId, const QString &text, bool task,
                      const QString &replyId = {});
     struct PendingRecentPull { QString command; QString dialog; QString chatId; QJsonObject params; QJsonObject extra; };
     QVector<PendingRecentPull> m_recentPullsAwaitingIdentity;
-    struct PersonalChatStatus { std::optional<bool> dismissed; qint64 expiresAt; };
-    QCache<QString, PersonalChatStatus> m_personalChatStatuses{2 * tunables::kPageSizeChats};
+    QHash<QString, PersonalChatStatus> m_personalChatStatuses;
+    quint64 m_statusUseOrder = 0;
     quint64 m_recentStatusGeneration = 0;
     quint64 m_taskTitleGeneration = 0;
     struct HistoryRequest { QString key; QString dialog; bool task; };

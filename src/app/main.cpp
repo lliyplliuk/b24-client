@@ -600,13 +600,8 @@ WorkspaceResult runWorkspace(QApplication &app, const QIcon &icon, Backend &back
         if (window->isMinimized())
             window->setWindowState(window->windowState() & ~Qt::WindowMinimized);
         window->show();
-        if (creating) {
+        if (creating)
             unreadAttention.setWindow(window);
-            QObject::connect(window, &MainWindow::railUnreadChanged, &tray, [&](const QString &section, qint64 count) {
-                if (section == area::chats)
-                    unreadAttention.setWindowUnread(count);
-            });
-        }
         if (cloud && creating && window->windowHandle())
             QObject::connect(window->windowHandle(), &QWindow::visibilityChanged, &tray, updateWorkspaceActivity);
         window->raise();

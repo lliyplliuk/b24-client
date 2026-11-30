@@ -29,6 +29,7 @@ class Backend : public QObject {
 public:
     explicit Backend(QObject *parent = nullptr) : QObject(parent)
     {
+        connect(this, &Backend::accountScopeChanged, this, &Backend::invalidateChatVisibilityPreference);
         connect(&m_domains, &DomainRegistry::failed, this, &Backend::failed);
     }
     ~Backend() override = default;
@@ -43,6 +44,9 @@ public:
     virtual QUrl portalOrigin() const = 0;
     virtual QUrl messageMediaOrigin() const { return portalOrigin(); }
     virtual bool portalSendByEnter() const { return true; }
+    virtual std::optional<bool> knownChatDismissal(const QString &) const { return std::nullopt; }
+    bool showDismissedChats() const;
+    void setShowDismissedChats(bool show);
     virtual QString settingsScope() const { return {}; }
     // Date formats, zone and first day of the week of the portal; the defaults until it answers.
     virtual PortalCulture portalCulture() const { return {}; }
@@ -67,6 +71,7 @@ public:
             emit projectTaskChatsLoaded(projectId, offset, {}, -1);
     }
     virtual std::optional<qint64> unreadChatCount() const { return std::nullopt; }
+    virtual std::optional<qint64> unreadChatDialogCount() const { return std::nullopt; }
     virtual void requestAvatar(const QUrl &) {}
     using MessageViewersHandler = std::function<void(std::optional<MessageViewers>)>;
     virtual void requestMessageViewers(const QString &, const QString &, bool, MessageViewersHandler complete)
@@ -250,6 +255,7 @@ signals:
     void projectTaskChatBadgesChanged(const QString &projectId, const QVector<Chat> &chats);
     void projectUnreadCountsChanged(const QHash<QString, qint64> &counts, bool complete);
     void unreadChatCountChanged(qint64 count);
+    void unreadChatDialogCountChanged(qint64 count);
     void avatarLoaded(const QUrl &url, const QByteArray &bytes);
     void messageImageLoaded(const QUrl &url, const QByteArray &bytes);
     void messageLinkPreviewAccessChanged(bool available);
@@ -320,6 +326,7 @@ signals:
     void boardUpdated(const QString &projectId);
     void chatsFound(const QString &query, const QVector<Chat> &chats);
     void taskChatsFound(const QString &query, const QVector<Chat> &chats);
+    void chatDismissalChanged(const QString &dialog, bool dismissed);
     void chatPinChanged(const QString &dialogId, bool pinned);
     void projectPinChanged(const QString &projectId, bool pinned);
     void projectTasksFound(const QString &projectId, const QString &query, const QVector<Task> &tasks);
@@ -330,9 +337,14 @@ signals:
     void failed(const QString &operation, const QString &reason);
     void connectionChanged(bool online);
     void accountScopeChanged();
+    void showDismissedChatsChanged();
     void portalCultureChanged();
 
+protected:
+    void invalidateChatVisibilityPreference() { m_showDismissedChats.reset(); }
+
 private:
+    mutable std::optional<bool> m_showDismissedChats;
     DomainRegistry m_domains;
 };
 

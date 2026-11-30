@@ -354,6 +354,8 @@ void TestCloudEmployeeSource::listIsReadOnly()
     QVERIFY(startBackend(backend));
     auto *source = sourceOf(backend);
     Answers answers(source);
+    // A connected pull channel can precede the remaining startup HTTP replies.
+    QTRY_VERIFY(CloudTestAccess::http(backend).pendingRequests().isEmpty());
     const auto before = fixture.requests.size();
 
     const auto saved = source->save(QStringLiteral("11"), RecordPatch{});

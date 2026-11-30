@@ -257,6 +257,8 @@ void ChatPanel::openLinkedChat(const NotificationTarget &target, Chat linkedChat
         linkedChat.title = QStringLiteral("Диалог %1").arg(target.id);
         linkedChat.taskChat = scope == 1;
     }
+    if (scope == 0)
+        linkedChat.dismissed = m_backend->knownChatDismissal(target.id).value_or(linkedChat.dismissed);
     directory.linked = linkedChat;
     if (target.messageId.isEmpty()) {
         resetMessageContext();

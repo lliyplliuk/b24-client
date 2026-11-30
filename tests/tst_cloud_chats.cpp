@@ -53,6 +53,15 @@ private slots:
     void streamsOnlyRegisteredMessageFilesAndProtectsTargetOnMismatch();
     void refusingUnsafeDownloadTargetsLeavesLinkDestinationUntouched();
     void marksOnlyDismissedPersonalChatsAndUsesOneHydration();
+    void unchangedDismissalHydrationDoesNotRequestIdentityAgain();
+    void excludesKnownDismissedDialogsFromDock();
+    void togglingDismissedChatsUpdatesDock();
+    void dismissedRecentFallbackTracksReactivation();
+    void excludesDismissedDialogWithUnknownServerChatId_data();
+    void excludesDismissedDialogWithUnknownServerChatId();
+    void expiredPersonalStatusesSurviveUntilNewEvidence();
+    void reconcilesPersonalStatusesAcrossRecentSearchPullAndHydration_data();
+    void reconcilesPersonalStatusesAcrossRecentSearchPullAndHydration();
     void immediatelyUpdatesLiveRecentAndProtectsItFromOldSnapshots();
     void dropsLivePreviewWhenTheLastMessageIsDeletedOrEdited_data();
     void dropsLivePreviewWhenTheLastMessageIsDeletedOrEdited();
@@ -252,6 +261,7 @@ void TestCloudChats::totalsUnreadChatsOutsideRecentAndTracksPush()
     QTRY_COMPARE(online.size(), 1);
     QTRY_COMPARE_WITH_TIMEOUT(backend.unreadChatCount().value_or(-1), 137, 1200);
     QCOMPARE(counts.last().at(0).toLongLong(), 137);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 4);
 
     fixture.pushIm(QStringLiteral("read-off-page"), QStringLiteral("readMessageChat"),
                    {{"chatId", 88}, {"lastId", 800}, {"counter", 0}});
@@ -259,6 +269,7 @@ void TestCloudChats::totalsUnreadChatsOutsideRecentAndTracksPush()
     fixture.pushIm(QStringLiteral("unmark-off-page"), QStringLiteral("chatUnread"),
                    {{"chatId", 777}, {"active", false}});
     QTRY_COMPARE(backend.unreadChatCount().value_or(-1), 134);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 2);
     fixture.pushIm(QStringLiteral("incoming-off-page"), QStringLiteral("messageChat"),
                    {{"chatId", 91}, {"counter", 130},
                     {"message", QJsonObject{{"id", 900}, {"senderId", 22}, {"text", "New message"}}}});
@@ -266,12 +277,14 @@ void TestCloudChats::totalsUnreadChatsOutsideRecentAndTracksPush()
     fixture.pushIm(QStringLiteral("mark-zero"), QStringLiteral("chatUnread"),
                    {{"chatId", 999}, {"active", true}});
     QTRY_COMPARE(backend.unreadChatCount().value_or(-1), 138);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 3);
 
     QCOMPARE(fixture.requestsFor(QStringLiteral("im.v2.Recent.load")).size(), 0);
     QCOMPARE(fixture.requestsFor(QStringLiteral("im.v2.Counter.get")).size(), 0);
     backend.stop();
     QCOMPARE(backend.unreadChatCount().value_or(-1), 0);
     QCOMPARE(counts.last().at(0).toLongLong(), 0);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 0);
 }
 
 void TestCloudChats::deduplicatesRecentFallbackAndKeepsPushNewerThanTheSnapshot()
@@ -298,6 +311,7 @@ void TestCloudChats::deduplicatesRecentFallbackAndKeepsPushNewerThanTheSnapshot(
     backend.requestTaskChats();
     QTRY_COMPARE(online.size(), 1);
     QTRY_COMPARE_WITH_TIMEOUT(backend.unreadChatCount().value_or(-1), 4, 1200);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 2);
 
     fixture.pushIm(QStringLiteral("personal-push"), QStringLiteral("message"),
                    {{"dialogId", "201"}, {"chatId", 91}, {"counter", 5},
@@ -1815,6 +1829,41 @@ void TestCloudChats::dropsLivePreviewWhenTheLastMessageIsDeletedOrEdited()
     QVERIFY(previewOf() != QStringLiteral("Удаляемое"));
 }
 
+void TestCloudChats::unchangedDismissalHydrationDoesNotRequestIdentityAgain()
+{
+    CloudFixture fixture;
+    fixture.holdNextOnlineResponse = true;
+    fixture.ordinaryRecentBadgeFixture = R"({"recentItems":[{"dialogId":"103","type":"user","counter":3}]})";
+    const auto statuses = QStringLiteral("/rest/im.user.list.get.json");
+    const auto identity = QStringLiteral("main.bitrix.main.controller.loadext.resolveextensions");
+    fixture.route(statuses, QByteArray(R"({"result":[{"id":103,"active":false}]})"));
+    // An unavailable identity leaves the account scope unresolved for the next hydration.
+    fixture.currentUserId = 0;
+    fixture.hold(identity);
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    backend.start();
+    backend.requestRecentChats();
+    QTRY_VERIFY(fixture.isHeld(identity));
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 0);
+    const auto firstIdentity = CloudTestAccess::pendingReplyForRoute(backend, identity);
+    QVERIFY(firstIdentity);
+    fixture.release(identity);
+    QTRY_VERIFY(firstIdentity.isNull());
+
+    QVERIFY(CloudTestAccess::expirePersonalStatus(backend, QStringLiteral("103")));
+    fixture.hold(statuses);
+    backend.requestRecentChats();
+    QTRY_VERIFY(fixture.isHeld(statuses));
+    const auto secondHydration = CloudTestAccess::pendingReplyForRoute(backend, statuses);
+    QVERIFY(secondHydration);
+    fixture.release(statuses);
+    QTRY_VERIFY(secondHydration.isNull());
+    QCOMPARE(fixture.requestsFor(statuses).size(), 2);
+    QCOMPARE(fixture.requestsFor(identity).size(), 1);
+    QVERIFY(!CloudTestAccess::pendingReplyForRoute(backend, identity));
+}
+
 void TestCloudChats::marksOnlyDismissedPersonalChatsAndUsesOneHydration()
 {
     CloudFixture fixture;
@@ -1855,6 +1904,270 @@ void TestCloudChats::marksOnlyDismissedPersonalChatsAndUsesOneHydration()
     QCOMPARE(found.size(), 2);
     QVERIFY(found.first().dismissed);
     QVERIFY(!found.last().dismissed);
+}
+
+void TestCloudChats::togglingDismissedChatsUpdatesDock()
+{
+    CloudFixture fixture;
+    fixture.messengerPage = R"HTML(<script>
+        BX.Messenger.v2.Application.Launch('messenger', {"currentUser":{"id":11},"counters":[
+            {"chatId":201,"counter":3}]});
+        </script>)HTML";
+    fixture.ordinaryRecentBadgeFixture = R"({"userId":11,"recentItems":[{"dialogId":"103","chatId":201}],
+        "users":[{"id":103,"active":false}]})";
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    backend.start();
+    QTRY_COMPARE(backend.unreadChatDialogCount().value_or(-1), 1);
+    backend.requestRecentChats();
+    QTRY_COMPARE(backend.unreadChatDialogCount().value_or(-1), 0);
+    QSignalSpy counts(&backend, &Backend::unreadChatDialogCountChanged);
+    backend.setShowDismissedChats(true);
+    QCOMPARE(counts.size(), 1);
+    QCOMPARE(counts.last().first().toLongLong(), 1);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 1);
+    backend.setShowDismissedChats(false);
+    QCOMPARE(counts.size(), 2);
+    QCOMPARE(counts.last().first().toLongLong(), 0);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 0);
+}
+
+void TestCloudChats::excludesKnownDismissedDialogsFromDock()
+{
+    CloudFixture fixture;
+    fixture.dismissedChatsFixture = true;
+    fixture.messengerPage = R"HTML(<script>
+        BX.Messenger.v2.Application.Launch('messenger', {"currentUser":{"id":11},"counters":[
+            {"chatId":201,"counter":0,"isMarkedAsUnread":true},{"chatId":202,"counter":5},
+            {"chatId":203,"counter":4},{"chatId":103,"counter":2},{"chatId":404,"counter":3}]});
+        </script>)HTML";
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy recent(&backend, &Backend::recentChatsLoaded);
+    QSignalSpy online(&backend, &Backend::connectionChanged);
+    backend.start();
+    QTRY_COMPARE(online.size(), 1);
+    QTRY_COMPARE(backend.unreadChatDialogCount().value_or(-1), 5);
+    // This personal dialog is known only through a pull, outside the recent page.
+    fixture.pushIm(QStringLiteral("dismissed-off-page"), QStringLiteral("readMessage"),
+                   {{"chatId", 404}, {"dialogId", "110"}, {"lastId", 799}, {"counter", 2},
+                    {"users", QJsonObject{{"110", QJsonObject{{"id", 110}, {"active", false}}}}}});
+    QTRY_COMPARE(backend.unreadChatDialogCount().value_or(-1), 4);
+    backend.requestRecentChats();
+    QTRY_VERIFY(!recent.isEmpty() && recent.last().first().value<QVector<Chat>>().value(3).dismissed);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 2);
+    QCOMPARE(backend.unreadChatCount().value_or(-1), 14);
+    fixture.ordinaryRecentBadgeFixture = R"({"userId":11,"recentItems":[{"dialogId":"109","chatId":203}],
+        "users":[{"id":109,"active":true}]})";
+    const auto pages = recent.size();
+    backend.requestRecentChats();
+    QTRY_VERIFY(recent.size() > pages);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 2);
+    fixture.pushIm(QStringLiteral("read-dismissed"), QStringLiteral("readMessageChat"),
+                   {{"chatId", 202}, {"lastId", 800}, {"counter", 0}});
+    QTRY_COMPARE(backend.unreadChatCount().value_or(-1), 9);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 2);
+}
+
+void TestCloudChats::dismissedRecentFallbackTracksReactivation()
+{
+    CloudFixture fixture;
+    fixture.holdNextOnlineResponse = true;
+    fixture.ordinaryRecentBadgeFixture = R"({"userId":11,
+        "recentItems":[{"dialogId":"103","type":"user","unread":true},{"dialogId":"chat103","counter":3}],
+        "users":[{"id":103,"active":false}]})";
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    backend.start();
+    backend.requestRecentChats();
+    QTRY_COMPARE(backend.unreadChatCount().value_or(-1), 4);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 1);
+    fixture.ordinaryRecentBadgeFixture.replace(R"("active":false)", R"("active":true)");
+    backend.requestRecentChats();
+    QTRY_COMPARE(backend.unreadChatDialogCount().value_or(-1), 2);
+    QCOMPARE(backend.unreadChatCount().value_or(-1), 4);
+}
+
+void TestCloudChats::excludesDismissedDialogWithUnknownServerChatId_data()
+{
+    QTest::addColumn<bool>("fromPull");
+    QTest::addColumn<bool>("denied");
+    QTest::newRow("snapshot") << false << false;
+    QTest::newRow("pull-after-empty-snapshot") << true << false;
+    QTest::newRow("lookup-denied") << false << true;
+}
+
+void TestCloudChats::excludesDismissedDialogWithUnknownServerChatId()
+{
+    QFETCH(bool, fromPull);
+    QFETCH(bool, denied);
+    CloudFixture fixture;
+    fixture.messengerPage = R"HTML(<script>
+        BX.Messenger.v2.Application.Launch('messenger', {"currentUser":{"id":11},"counters":[
+            {"chatId":201,"counter":4},{"chatId":103,"counter":2}]});
+        </script>)HTML";
+    if (fromPull)
+        fixture.messengerPage = R"HTML(<script>
+            BX.Messenger.v2.Application.Launch('messenger', {"currentUser":{"id":11},"counters":[]});
+            </script>)HTML";
+    const auto lookup = QStringLiteral("im.v2.Chat.load");
+    if (denied) {
+        fixture.hold(lookup);
+        fixture.chatResponseStatus = "403 Forbidden";
+    }
+    fixture.ordinaryRecentBadgeFixture = R"({"userId":11,"recentItems":[{"dialogId":"103","counter":4}],
+        "users":[{"id":103,"active":false}]})";
+    fixture.chatResponseOverride = R"({"status":"success","data":{"chatId":201}})";
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy online(&backend, &Backend::connectionChanged);
+    QSignalSpy failed(&backend, &Backend::failed);
+    backend.start();
+    QTRY_COMPARE(online.size(), 1);
+    if (fromPull) {
+        QTRY_COMPARE(backend.unreadChatDialogCount().value_or(-1), 0);
+        fixture.pushIm(QStringLiteral("remaining-201"), QStringLiteral("readMessageChat"),
+                       {{"chatId", 201}, {"lastId", 790}, {"counter", 4}});
+        fixture.pushIm(QStringLiteral("remaining-103"), QStringLiteral("readMessageChat"),
+                       {{"chatId", 103}, {"lastId", 790}, {"counter", 2}});
+    }
+    QTRY_COMPARE(backend.unreadChatDialogCount().value_or(-1), 2);
+    backend.requestRecentChats();
+    if (denied) {
+        QTRY_VERIFY(fixture.isHeld(lookup));
+        const auto reply = CloudTestAccess::pendingReplyForRoute(backend, lookup);
+        QVERIFY(reply);
+        fixture.release(lookup);
+        QTRY_VERIFY(reply.isNull());
+        QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 2);
+        QVERIFY(std::none_of(failed.cbegin(), failed.cend(), [](const auto &failure) {
+            return failure.first().toString() == operationKey(OperationKind::ChatBadgesSnapshot);
+        }));
+        return;
+    }
+    QTRY_COMPARE(backend.unreadChatDialogCount().value_or(-1), 1);
+    QCOMPARE(backend.unreadChatCount().value_or(-1), 6);
+
+    // Group chat 103 and employee 103 have independent unread state.
+    fixture.pushIm(QStringLiteral("read-group-103"), QStringLiteral("readMessageChat"),
+                   {{"chatId", 103}, {"lastId", 800}, {"counter", 0}});
+    QTRY_COMPARE(backend.unreadChatDialogCount().value_or(-1), 0);
+    QCOMPARE(backend.unreadChatCount().value_or(-1), 4);
+}
+
+void TestCloudChats::expiredPersonalStatusesSurviveUntilNewEvidence()
+{
+    CloudFixture fixture;
+    fixture.messengerPage = R"HTML(<script>
+        BX.Messenger.v2.Application.Launch('messenger', {"currentUser":{"id":11},"counters":[
+            {"chatId":201,"counter":3},{"chatId":202,"counter":4}]});
+        </script>)HTML";
+    fixture.ordinaryRecentBadgeFixture = R"({"userId":11,"recentItems":[
+        {"dialogId":"103","chatId":201},{"dialogId":"106","chatId":202}],
+        "users":[{"id":103,"active":false},{"id":106,"active":false}]})";
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy recent(&backend, &Backend::recentChatsLoaded);
+    backend.start();
+    QTRY_COMPARE(backend.unreadChatDialogCount().value_or(-1), 2);
+    backend.requestRecentChats();
+    QTRY_COMPARE(backend.unreadChatDialogCount().value_or(-1), 0);
+    QVERIFY(CloudTestAccess::expirePersonalStatus(backend, QStringLiteral("103")));
+    QVERIFY(CloudTestAccess::expirePersonalStatus(backend, QStringLiteral("106")));
+
+    // Only 103 returns on this page. Both still have unread snapshot counters.
+    recent.clear();
+    const auto statuses = QStringLiteral("/rest/im.user.list.get.json");
+    fixture.hold(statuses);
+    fixture.route(statuses, QByteArray(R"({"result":[{"id":103,"active":true}]})"));
+    fixture.ordinaryRecentBadgeFixture = R"({"userId":11,"recentItems":[{"dialogId":"103","chatId":201}]})";
+    backend.requestRecentChats();
+    QTRY_VERIFY(fixture.isHeld(statuses));
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 0);
+    QVERIFY(!recent.isEmpty());
+    const auto pending = recent.last().first().value<QVector<Chat>>();
+    QCOMPARE(pending.size(), 1);
+    QVERIFY(pending.first().dismissed);
+    fixture.release(statuses);
+    QTRY_COMPARE(backend.unreadChatDialogCount().value_or(-1), 1);
+    QVERIFY(!recent.last().first().value<QVector<Chat>>().first().dismissed);
+    QCOMPARE(backend.unreadChatCount().value_or(-1), 7);
+
+    // Expiring the reactivated contact's status requests fresh data while keeping it visible.
+    QVERIFY(CloudTestAccess::expirePersonalStatus(backend, QStringLiteral("103")));
+    fixture.hold(statuses);
+    backend.requestRecentChats();
+    QTRY_VERIFY(fixture.isHeld(statuses));
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 1);
+    QVERIFY(!recent.last().first().value<QVector<Chat>>().first().dismissed);
+    fixture.release(statuses);
+}
+
+void TestCloudChats::reconcilesPersonalStatusesAcrossRecentSearchPullAndHydration_data()
+{
+    QTest::addColumn<QByteArray>("hydratedUser");
+    QTest::addColumn<bool>("stillDismissed");
+    QTest::newRow("reactivated") << QByteArray(R"({"id":103,"active":true})") << false;
+    QTest::newRow("unknown") << QByteArray(R"({"id":103,"name":"Contact"})") << true;
+}
+
+void TestCloudChats::reconcilesPersonalStatusesAcrossRecentSearchPullAndHydration()
+{
+    QFETCH(QByteArray, hydratedUser);
+    QFETCH(bool, stillDismissed);
+    CloudFixture fixture;
+    fixture.holdNextOnlineResponse = true;
+    fixture.dismissedChatsFixture = true;
+    fixture.ordinaryRecentBadgeFixture = R"({"userId":11,"recentItems":[
+        {"dialogId":"103","chatId":201,"type":"user","counter":3}]})";
+    const auto statuses = QStringLiteral("/rest/im.user.list.get.json");
+    fixture.route(statuses, QByteArray(R"({"result":[)") + hydratedUser + R"(]})");
+    fixture.hold(statuses);
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy recent(&backend, &Backend::recentChatsLoaded);
+    QSignalSpy changes(&backend, &Backend::chatDismissalChanged);
+    QSignalSpy search(&backend, &Backend::chatsFound);
+    QSignalSpy online(&backend, &Backend::connectionChanged);
+    backend.start();
+    QTRY_COMPARE(online.size(), 1);
+    backend.requestRecentChats();
+    QTRY_VERIFY(fixture.isHeld(statuses));
+    const auto dismissed = [&recent](const QString &id) -> std::optional<bool> {
+        if (!recent.isEmpty()) {
+            const auto rows = recent.last().first().value<QVector<Chat>>();
+            for (const auto &row : rows)
+                if (row.id == id)
+                    return row.dismissed;
+        }
+        return std::nullopt;
+    };
+    const auto first = QStringLiteral("103");
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 1);
+    backend.searchChats(QStringLiteral("Имя"));
+    QTRY_COMPARE(search.size(), 1);
+    const auto searchDismissed = dismissed(first);
+    QVERIFY(changes.contains(QVariantList{first, true}));
+    changes.clear();
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 0);
+
+    QSignalSpy renewed(&backend, &CloudBackend::sessionUpdated);
+    fixture.release(statuses, "Set-Cookie: BITRIX_TEST=rotated; Path=/; HttpOnly\r\n");
+    QTRY_COMPARE(renewed.size(), 1);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), stillDismissed ? 0 : 1);
+    QCOMPARE(changes.size(), stillDismissed ? 0 : 1);
+    if (!stillDismissed)
+        QCOMPARE(changes.first(), (QVariantList{first, false}));
+    QVERIFY(dismissed(first) == stillDismissed);
+    QVERIFY(searchDismissed == true);
+    QCOMPARE(backend.unreadChatCount().value_or(-1), 3);
+
+    fixture.pushIm(QStringLiteral("contact-status-change"), QStringLiteral("readMessage"),
+                   {{"chatId", 201}, {"dialogId", first}, {"lastId", 799}, {"counter", 3},
+                    {"users", QJsonObject{{first, QJsonObject{{"id", 103}, {"active", stillDismissed}}}}}});
+    QVERIFY(fixture.waitForPullDelivery());
+    QVERIFY(dismissed(first) == !stillDismissed);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), stillDismissed ? 1 : 0);
 }
 
 void TestCloudChats::refusingUnsafeDownloadTargetsLeavesLinkDestinationUntouched()

@@ -245,6 +245,15 @@ public:
     static bx::PullWatches &watches(bx::CloudBackend &backend) { return backend.m_watches; }
     static quint64 sessionRevision(const bx::CloudBackend &backend) { return backend.m_sessionRevision; }
     static void expireChatBadgeCooldown(bx::CloudBackend &backend) { backend.m_chatBadgeRefresh.invalidate(); }
+    static bool expirePersonalStatus(bx::CloudBackend &backend, const QString &id)
+    {
+        auto &statuses = backend.m_chats.m_personalChatStatuses;
+        const auto it = statuses.find(id);
+        if (it == statuses.end())
+            return false;
+        it->expiresAt = 0;
+        return true;
+    }
     static void markRecentDirty(bx::CloudBackend &backend) { backend.m_timeline.invalidateRecent(); }
     static void stopRefresh(bx::CloudBackend &backend) { backend.m_refresh.stop(); }
     static bool refreshScheduled(const bx::CloudBackend &backend) { return backend.m_refresh.isActive(); }

@@ -38,6 +38,7 @@ public:
         std::optional<int> counter;
         std::optional<bool> markedUnread;
     };
+    void updatePreviewDismissal(const QString &dialog, bool dismissed);
     RecentOverlay &recentOverlay(const QString &dialog);
     struct DialogMessageState {
         qint64 lastReadId = -1;

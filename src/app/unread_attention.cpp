@@ -60,7 +60,7 @@ ITaskbarList3 *taskbarList()
     return list;
 }
 
-// A small overlay badge with the same caption the "Чаты" rail badge shows.
+// Use the rail badge formatter for the number of unread dialogs.
 HICON overlayIcon(qint64 unread)
 {
     const auto side = GetSystemMetrics(SM_CXSMICON);
@@ -110,10 +110,10 @@ QDBusMessage launcherEntryUpdate(qint64 unread)
 #endif
 
 UnreadAttention::UnreadAttention(Backend &backend, QSystemTrayIcon &tray, const QIcon &baseIcon, QObject *parent)
-    : QObject(parent), m_backend(backend), m_tray(tray), m_baseIcon(baseIcon)
+    : QObject(parent), m_tray(tray), m_baseIcon(baseIcon)
 {
-    connect(&backend, &Backend::unreadChatCountChanged, this, &UnreadAttention::update);
-    update();
+    connect(&backend, &Backend::unreadChatDialogCountChanged, this, &UnreadAttention::apply);
+    apply(backend.unreadChatDialogCount().value_or(0));
 }
 
 UnreadAttention::~UnreadAttention()
@@ -125,36 +125,13 @@ UnreadAttention::~UnreadAttention()
 
 void UnreadAttention::setWindow(QWidget *window)
 {
-    if (m_window)
-        m_window->disconnect(this);
     m_window = window;
-    m_windowUnread.reset();
-    if (window) {
-        connect(window, &QObject::destroyed, this, [this] {
-            m_windowUnread.reset();
-            update();
-        });
-    }
-    update();
     applyTaskbar();
-}
-
-void UnreadAttention::setWindowUnread(qint64 unread)
-{
-    if (!m_window)
-        return;
-    m_windowUnread = unread;
-    update();
 }
 
 void UnreadAttention::setPopupOwner(QObject *owner)
 {
     m_popupOwner = owner;
-}
-
-void UnreadAttention::update()
-{
-    apply(m_windowUnread.value_or(m_backend.unreadChatCount().value_or(0)));
 }
 
 void UnreadAttention::apply(qint64 unread)
@@ -192,7 +169,7 @@ void UnreadAttention::applyTaskbar()
         return;
     }
     const auto icon = overlayIcon(m_unread);
-    const auto description = QStringLiteral("Непрочитанных сообщений · %1").arg(m_unread).toStdWString();
+    const auto description = QStringLiteral("Чатов с непрочитанными · %1").arg(m_unread).toStdWString();
     list->SetOverlayIcon(hwnd, icon, description.c_str());
     if (icon)
         DestroyIcon(icon);

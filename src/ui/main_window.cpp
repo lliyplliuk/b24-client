@@ -72,6 +72,7 @@ MainWindow::MainWindow(Backend *backend, const ui::SectionRegistry &sections, bo
     connect(m_sections, &QListWidget::currentRowChanged, this, &MainWindow::onSectionChanged);
     connect(m_backend, &Backend::failed, this, &MainWindow::onFailed);
     connect(m_backend, &Backend::connectionChanged, this, &MainWindow::onConnectionChanged);
+    connect(m_backend, &Backend::showDismissedChatsChanged, this, &MainWindow::reloadChatVisibilityPreference);
     m_accountScope = m_backend->settingsScope();
     const auto loadComposerDefault = [this] {
         if (!m_accountScope.isEmpty() && !m_backend->isDemo())
@@ -200,17 +201,7 @@ void MainWindow::showProfileSettings()
         m_chatSettingsAccountHint = label(QStringLiteral("Настройка станет доступна после загрузки профиля."),
                                           "quiet", m_profileSettings);
         layout->addWidget(m_chatSettingsAccountHint);
-        connect(m_dismissedChatsCheck, &QCheckBox::toggled, this, [this](bool show) {
-            const auto key = chatPreferenceKey(m_backend->settingsScope(), QLatin1String("showDismissedChats"));
-            if (key.isEmpty() && !m_backend->isDemo())
-                return;
-            if (!key.isEmpty()) {
-                auto settings = chatPreferences();
-                settings.setValue(key, show);
-            }
-            if (m_chatPanel)
-                m_chatPanel->setShowDismissedChats(show);
-        });
+        connect(m_dismissedChatsCheck, &QCheckBox::toggled, m_backend, &Backend::setShowDismissedChats);
         auto *sendLabel = new QLabel(QStringLiteral("Отправка"), m_profileSettings);
         auto *sendKey = new QComboBox(m_profileSettings);
         sendLabel->setBuddy(sendKey);
@@ -263,11 +254,9 @@ void MainWindow::showProfileSettings()
 
 void MainWindow::reloadChatVisibilityPreference()
 {
-    const auto key = chatPreferenceKey(m_backend->settingsScope(), QLatin1String("showDismissedChats"));
-    auto settings = chatPreferences();
-    const bool show = !key.isEmpty() && settings.value(key, false).toBool();
+    const bool show = m_backend->showDismissedChats();
     if (m_dismissedChatsCheck) {
-        const bool canChange = !key.isEmpty() || m_backend->isDemo();
+        const bool canChange = !m_backend->settingsScope().isEmpty() || m_backend->isDemo();
         const QSignalBlocker blocker(m_dismissedChatsCheck);
         m_dismissedChatsCheck->setChecked(show);
         m_dismissedChatsCheck->setEnabled(canChange);

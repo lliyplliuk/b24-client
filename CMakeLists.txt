@@ -72,6 +72,8 @@ add_library(bxcore STATIC
     src/core/employees/demo_employees.h
     src/core/employees/demo_employees.cpp
     src/core/backend.h
+    src/core/chat_preferences.h
+    src/core/chat_preferences.cpp
     src/core/session.h
     src/signin/session_capture.h
     src/signin/session_capture.cpp

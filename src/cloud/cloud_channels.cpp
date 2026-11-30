@@ -181,7 +181,9 @@ void CloudBackend::resolveDialog(const QString &scopeId, bool task, const QStrin
         rememberDialog(dialog, data.toObject());
         const auto chatId = m_timeline.knownChatId(dialog);
         if (chatId == 0) {
-            failShape(operation);
+            const auto *spec = m_operations.parse(operation).spec;
+            if (!spec || spec->policy != RequestPolicy::Optional)
+                failShape(operation);
             return;
         }
         onDialog(dialog, chatId);

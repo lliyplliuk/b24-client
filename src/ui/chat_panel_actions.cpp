@@ -4,6 +4,7 @@
 #include "ui/message_files.h"
 #include "ui/workspace_message_previews.h"
 #include "core/operations.h"
+#include "core/chat_unread.h"
 #include "ui/task_dialogs.h"
 #include "ui/reaction_palette.h"
 #include "ui/message_menu_window.h"
@@ -274,7 +275,7 @@ void ChatPanel::addMessageActions(QMenu &menu, const QPersistentModelIndex &mess
         QSet<QString> seen;
         for (const auto &directory : m_chatDirectories) {
             for (const auto &chat : directory.recent + directory.found) {
-                if (chat.id.isEmpty() || seen.contains(chat.id) || (chat.dismissed && !m_showDismissedChats))
+                if (chat.id.isEmpty() || seen.contains(chat.id) || !isChatVisible(chat.dismissed, m_showDismissedChats))
                     continue;
                 seen.insert(chat.id);
                 const auto name = QStringLiteral("%1 · %2").arg(chat.title, chat.id);

@@ -49,6 +49,7 @@ CloudBackend::CloudBackend(Session session, bool allowLoopback, QObject *parent)
       }, this),
       m_pull(*this, m_portalHttp, m_pullRouter, this)
 {
+    connect(this, &Backend::showDismissedChatsChanged, this, &CloudBackend::publishUnreadChatCount);
     m_operations.add(PullWatches::extendOperation());
     // Backend-level pull routes: task events touch projects, task chats and link previews at once.
     m_pullRouter.subscribe(QLatin1String("tasks"), [this](const PullEvent &event) { handleTaskPull(event); });
@@ -99,6 +100,7 @@ CloudBackend::CloudBackend(Session session, bool allowLoopback, QObject *parent)
     connect(&m_chats, &ChatsService::chatHistoryRemoved, this, &Backend::chatHistoryRemoved);
     connect(&m_chats, &ChatsService::chatMessagesLoaded, this, &Backend::chatMessagesLoaded);
     connect(&m_chats, &ChatsService::chatOwnReactionChanged, this, &Backend::chatOwnReactionChanged);
+    connect(&m_chats, &ChatsService::chatDismissalChanged, this, &Backend::chatDismissalChanged);
     connect(&m_chats, &ChatsService::chatPinChanged, this, &Backend::chatPinChanged);
     connect(&m_chats, &ChatsService::chatsFound, this, &Backend::chatsFound);
     connect(&m_chats, &ChatsService::failed, this, &Backend::failed);
@@ -255,6 +257,7 @@ void CloudBackend::stop()
 {
     m_started = false;
     m_userId.clear();
+    invalidateChatVisibilityPreference();
     resetAccountScopedState();
     m_refresh.stop();
     m_sessionKeepalive.stop();
@@ -298,7 +301,7 @@ void CloudBackend::resetAccountScopedState()
     resetChatCounters();
     if (projectCountsChanged)
         emit projectUnreadCountsChanged({}, false);
-    publishUnreadChatCount();
+    publishUnreadCounts();
     m_notificationsDirty = false;
 
     m_portalHttp.reset(pending);
@@ -524,7 +527,14 @@ constexpr int dirtyViewRefreshDelayMs = 250;
 
 void CloudBackend::scheduleRefresh()
 {
-    if (!m_started || m_authExpired || m_refresh.isActive())
+    if (!m_started || m_authExpired)
+        return;
+    if (m_dismissedChatLookupDeferred && !m_portalHttp.atCapacity()) {
+        m_dismissedChatLookupDeferred = false;
+        // PortalHttp calls here before dispatching the completed request's response.
+        QMetaObject::invokeMethod(this, &CloudBackend::publishUnreadChatCount, Qt::QueuedConnection);
+    }
+    if (m_refresh.isActive())
         return;
     // Minimized or closed to the tray, only a chat list the workspace already loaded follows new messages: it
     // carries the counters for the tray dot and the dock, and the message must be listed when the window is back.
@@ -709,6 +719,8 @@ void CloudBackend::rememberCurrentUser(const QString &id)
     }
     bindPortalStatusIdentity(accountChanged);
     emit accountScopeChanged();
+    if (m_unreadChatDialogCount)
+        publishUnreadChatCount();
     m_chats.resumeRecentWithIdentity();
 }
 

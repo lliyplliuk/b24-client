@@ -6,6 +6,13 @@
 
 namespace bx {
 
+void ChatTimeline::updatePreviewDismissal(const QString &dialog, bool dismissed)
+{
+    const auto it = recentOverlays.find(dialog);
+    if (it != recentOverlays.end() && it->preview.id == dialog && !it->preview.taskChat)
+        it->preview.dismissed = dismissed;
+}
+
 ChatTimeline::RecentOverlay &ChatTimeline::recentOverlay(const QString &dialog)
 {
     if (!recentOverlays.contains(dialog) && recentOverlays.size() >= 3 * tunables::kPageSizeChats)

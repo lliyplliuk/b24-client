@@ -312,13 +312,8 @@ public:
         window = std::make_unique<MainWindow>(backend.get(), bx::test::workspaceSections());
         QObject::connect(window.get(), &MainWindow::historyClosed, backend.get(), &CloudBackend::clearOpenHistory);
         window->resize(1000, 640);
-        // main.cpp: the tray dot / dock count follows the window's Chats badge, then the portal counter.
         attention = std::make_unique<desktop::UnreadAttention>(*backend, tray, QIcon());
         attention->setWindow(window.get());
-        QObject::connect(window.get(), &MainWindow::railUnreadChanged, &tray, [this](const QString &section, qint64 count) {
-            if (section == area::chats)
-                attention->setWindowUnread(count);
-        });
         attention->setPopupOwner(backend.get());
     }
     ~Workspace()

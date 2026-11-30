@@ -372,7 +372,7 @@ void ChatsService::reconcileHistoryUnread(const QString &dialog, const QJsonObje
     live.counterRevision = revision;
     live.counter = 0;
     if (changed) {
-        m_badges.publishUnreadChatCount();
+        m_badges.publishUnreadCounts();
         m_badges.republishChatBadges(chatId);
     }
 }

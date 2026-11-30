@@ -1889,14 +1889,33 @@ private slots:
             QCOMPARE(backend->contextMessage, QStringLiteral("421"));
             QVERIFY(!contains(chats, dismissed.id));
 
+            // A navigation target can outlive its recent row.
+            auto page = backend->chats;
+            page.removeIf([&](const Chat &chat) { return chat.id == dismissed.id; });
+            emit backend->recentChatsLoaded(page);
+            emit backend->chatDismissalChanged(dismissed.id, false);
+            QVERIFY(contains(chats, dismissed.id));
+            emit backend->chatDismissalChanged(dismissed.id, true);
+            QVERIFY(!contains(chats, dismissed.id));
+            emit backend->recentChatsLoaded(backend->chats);
+
             query->setText(QStringLiteral("сотрудник"));
             QTest::keyClick(query, Qt::Key_Return);
             Chat external;
             external.id = QStringLiteral("765");
             external.title = QStringLiteral("Внешний участник");
+            external.kind = QStringLiteral("im");
             emit backend->chatsFound(query->text(), {dismissed, external});
             QVERIFY(!contains(chats, dismissed.id));
             QVERIFY(contains(chats, external.id));
+
+            // This personal dialog exists only in search results.
+            backend->searchedChats.clear();
+            emit backend->chatDismissalChanged(external.id, true);
+            QVERIFY(!contains(chats, external.id));
+            emit backend->chatDismissalChanged(external.id, false);
+            QVERIFY(contains(chats, external.id));
+            QVERIFY(backend->searchedChats.isEmpty());
 
             profile->click();
             auto *check = findAccessible<QCheckBox>(

@@ -1,4 +1,5 @@
 #include "ui/chat_panel.h"
+#include "core/chat_unread.h"
 #include "core/calendar/calendar_api.h"
 #include "ui/task_dialog_controls.h"
 #include "ui/chat_widgets.h"
@@ -188,7 +189,7 @@ void ChatPanel::updateChatUnreadBadges()
             const auto key = id > 0 ? QStringLiteral("server:%1").arg(id) : QStringLiteral("dialog:") + chat.id;
             // A row from the dedicated task list supersedes older copies in the ordinary list.
             const int source = scope == 1 ? 2 : int(chat.taskChat || !chat.taskId.isEmpty());
-            const auto unread = qMax(chat.unread, int(chat.markedUnread));
+            const auto unread = visibleUnreadCount(chat.unread, chat.markedUnread);
             auto &counter = counters[key];
             if (source > counter.source)
                 counter = {unread, source, chat.dismissed};
@@ -201,7 +202,7 @@ void ChatPanel::updateChatUnreadBadges()
         total += counter.unread;
         if (counter.source > 0)
             taskUnread += counter.unread;
-        else if (!counter.dismissed || m_showDismissedChats)
+        else if (countsAsUnreadDialog(counter.unread, counter.dismissed, m_showDismissedChats))
             ordinaryUnread += counter.unread;
     }
     m_chatTabs->setUnreadCount(ordinaryUnread);
@@ -371,7 +372,7 @@ void ChatPanel::showChatResults(const QVector<Chat> &chats, bool useSearchMode, 
         ordered.prepend(directory.linked);
     }
     const auto hidden = [this](const Chat &chat) {
-        return !m_showDismissedChats && chat.dismissed && !chat.taskChat;
+        return !chat.taskChat && !isChatVisible(chat.dismissed, m_showDismissedChats);
     };
     Chat hiddenLinked;
     if (!searching && !initialId.isEmpty() && initialId == directory.linked.id) {
@@ -396,7 +397,7 @@ void ChatPanel::showChatResults(const QVector<Chat> &chats, bool useSearchMode, 
         if (m_chatScope == 0 && (chat.taskChat || !chat.taskId.isEmpty() || taskDialogs.contains(chat.id)
                                 || taskServerIds.contains(directoryServerId(chat))))
             return true;
-        if (unreadOnly && chat.unread <= 0 && !chat.markedUnread && chat.id != m_unreadKeepId)
+        if (unreadOnly && visibleUnreadCount(chat.unread, chat.markedUnread) == 0 && chat.id != m_unreadKeepId)
             return true;
         switch (filter) {
         case Personal: return chat.kind != QLatin1String("im");
@@ -407,7 +408,7 @@ void ChatPanel::showChatResults(const QVector<Chat> &chats, bool useSearchMode, 
     const auto rank = [](const Chat &chat) {
         if (chat.pinned)
             return 0;
-        return chat.unread > 0 || chat.markedUnread ? 1 : 2;
+        return visibleUnreadCount(chat.unread, chat.markedUnread) > 0 ? 1 : 2;
     };
     std::stable_sort(ordered.begin(), ordered.end(), [&rank](const Chat &a, const Chat &b) {
         return rank(a) < rank(b);

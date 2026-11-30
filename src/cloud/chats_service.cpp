@@ -60,6 +60,7 @@ void ChatsService::resumeRecentWithIdentity()
 void ChatsService::reset()
 {
     m_personalChatStatuses.clear();
+    m_statusUseOrder = 0;
     m_recentPullsAwaitingIdentity.clear();
     m_supersededPollReads.clear();
     m_pinnedDialog.clear();
@@ -74,25 +75,102 @@ void ChatsService::reset()
     m_taskChatTitles.clear();
 }
 
-void ChatsService::rememberDismissalStatus(const QString &id, std::optional<bool> dismissed)
+ChatsService::PersonalChatStatus *ChatsService::personalChatStatus(const QString &id)
 {
-    const auto ttl = dismissed.has_value() ? 300 : 5;
-    const PersonalChatStatus status{dismissed, QDateTime::currentSecsSinceEpoch() + ttl};
-    storeChatMetadata(m_personalChatStatuses, id, status);
+    const auto it = m_personalChatStatuses.find(id);
+    if (it == m_personalChatStatuses.end())
+        return nullptr;
+    it->lastUsed = ++m_statusUseOrder;
+    return &it.value();
 }
 
-std::optional<bool> ChatsService::cachedDismissalStatus(const QString &id) const
+void ChatsService::rememberDismissalStatus(const QString &id, std::optional<bool> dismissed, qint64 serverChatId)
 {
-    const auto *cached = m_personalChatStatuses.object(id);
-    if (cached && cached->expiresAt > QDateTime::currentSecsSinceEpoch())
-        return cached->dismissed;
-    return std::nullopt;
+    auto *status = personalChatStatus(id);
+    if (!status) {
+        if (m_personalChatStatuses.size() >= 2 * tunables::kPageSizeChats) {
+            const auto oldest = std::min_element(m_personalChatStatuses.begin(), m_personalChatStatuses.end(),
+                [](const auto &a, const auto &b) { return a.lastUsed < b.lastUsed; });
+            m_personalChatStatuses.erase(oldest);
+        }
+        status = &m_personalChatStatuses[id];
+        status->lastUsed = ++m_statusUseOrder;
+    }
+    const bool changed = dismissed && status->dismissed != dismissed;
+    const auto ttl = dismissed.has_value() ? 300 : 5;
+    status->expiresAt = QDateTime::currentSecsSinceEpoch() + ttl;
+    if (dismissed)
+        status->dismissed = dismissed;
+    if (serverChatId <= 0)
+        serverChatId = m_timeline.knownChatId(id);
+    if (serverChatId > 0)
+        status->serverChatId = serverChatId;
+    if (changed) {
+        m_timeline.updatePreviewDismissal(id, *dismissed);
+        emit chatDismissalChanged(id, *dismissed);
+        if (*dismissed && m_directory.currentUserId().isEmpty())
+            m_session.withCurrentUser(settingsIdentityOp, [](qint64) {});
+    }
+}
+
+std::optional<bool> ChatsService::knownChatDismissal(const QString &dialog) const
+{
+    const auto it = m_personalChatStatuses.constFind(dialog);
+    return it != m_personalChatStatuses.cend() ? it->dismissed : std::nullopt;
+}
+
+bool ChatsService::currentDismissal(const Chat &chat) const
+{
+    if (chat.taskChat || chat.kind != QLatin1String("im"))
+        return chat.dismissed;
+    return knownChatDismissal(chat.id).value_or(chat.dismissed);
+}
+
+void ChatsService::publishPersonalStatusChanges()
+{
+    const auto &recent = m_timeline.recentChats(false);
+    if (std::any_of(recent.cbegin(), recent.cend(), [this](const Chat &chat) {
+            return currentDismissal(chat) != chat.dismissed;
+        })) {
+        publishRecentChats(recent, false);
+    } else {
+        m_badges.publishUnreadChatCount();
+    }
+}
+
+void ChatsService::rememberPersonalChatId(const QString &dialog, qint64 chatId)
+{
+    const auto status = m_personalChatStatuses.find(dialog);
+    if (status != m_personalChatStatuses.end())
+        status->serverChatId = chatId;
+    m_timeline.updateRecentChat(dialog, [chatId](Chat &chat) { chat.serverChatId = chatId; });
+}
+
+QHash<QString, qint64> ChatsService::dismissedPersonalChats() const
+{
+    // Counting in the background must not promote entries in the directory's LRU.
+    QHash<QString, qint64> dismissed;
+    for (const auto &chat : m_timeline.recentChats(false)) {
+        if (chat.dismissed && !chat.taskChat)
+            dismissed.insert(chat.id, chat.serverChatId);
+    }
+    for (auto it = m_personalChatStatuses.cbegin(); it != m_personalChatStatuses.cend(); ++it) {
+        const auto status = it->dismissed;
+        if (!status)
+            continue;
+        if (!*status)
+            dismissed.remove(it.key());
+        else if (it->serverChatId > 0 || !dismissed.contains(it.key()))
+            dismissed.insert(it.key(), it->serverChatId);
+    }
+    return dismissed;
 }
 
 Chat ChatsService::chatFromMetadata(const QString &dialog, const QJsonObject &row, const QJsonObject &chat,
-                                    const QJsonObject &user)
+                                    const QJsonObject &user, qint64 serverChatId)
 {
     Chat result;
+    result.serverChatId = serverChatId;
     result.id = dialog;
     auto type = field(chat, {"type", "kind"});
     if (type.isEmpty())
@@ -123,9 +201,18 @@ Chat ChatsService::chatFromMetadata(const QString &dialog, const QJsonObject &ro
     if (!result.taskChat && isPersonalMetadata(dialog, type)) {
         result.kind = QStringLiteral("im");
         const auto dismissed = dismissedPersonalUser(dialog, row, user);
-        result.dismissed = dismissed.value_or(cachedDismissalStatus(dialog).value_or(false));
-        if (dismissed)
-            rememberDismissalStatus(dialog, dismissed);
+        if (dismissed) {
+            result.dismissed = *dismissed;
+            rememberDismissalStatus(dialog, dismissed, serverChatId);
+        } else if (const auto *status = personalChatStatus(dialog); status && status->dismissed) {
+            result.dismissed = *status->dismissed;
+        } else {
+            // A visible row can outlive its entry in the bounded status cache.
+            const auto &recent = m_timeline.recentChats(false);
+            result.dismissed = std::any_of(recent.cbegin(), recent.cend(), [&dialog](const Chat &item) {
+                return item.id == dialog && item.dismissed;
+            });
+        }
         m_directory.rememberChatContact(dialog, user, false);
         m_directory.applyChatContact(result);
     }
@@ -234,16 +321,15 @@ void ChatsService::loadRecentChats(bool task, bool badgesOnly)
             auto user = users.value(dialogId);
             if (user.isEmpty())
                 user = object.value(QStringLiteral("user")).toObject();
-            auto chat = chatFromMetadata(dialogId, object, metadata, user);
+            auto rowChatId = recentChatId;
+            if (rowChatId.isEmpty())
+                rowChatId = field(metadata, {"id", "chatId"});
+            auto chat = chatFromMetadata(dialogId, object, metadata, user, numericId(rowChatId).toLongLong());
             if (chat.title.isEmpty())
                 chat.title = QStringLiteral("Диалог %1").arg(dialogId);
             if (task && chat.kind.isEmpty())
                 chat.taskChat = true; // A row in the dedicated server section may omit its type.
 
-            auto rowChatId = recentChatId;
-            if (rowChatId.isEmpty())
-                rowChatId = field(metadata, {"id", "chatId"});
-            chat.serverChatId = numericId(rowChatId).toLongLong();
             m_badges.trackProjectChat(chat);
             const auto counter = counters.value(rowChatId);
             bool hasCounterSnapshot = false;
@@ -314,7 +400,7 @@ void ChatsService::loadRecentChats(bool task, bool badgesOnly)
             if (!task && chat.taskChat && legacyTasks.size() < tunables::kPageSizeChats)
                 legacyTasks.append(chat);
             if (chat.taskChat == task && chats.size() < tunables::kPageSizeChats) {
-                const auto *status = m_personalChatStatuses.object(dialogId);
+                const auto *status = personalChatStatus(dialogId);
                 if (!task && chat.kind == QLatin1String("im")
                     && (!status || status->expiresAt <= QDateTime::currentSecsSinceEpoch())
                     && !usersWithoutStatus.contains(dialogId)) {
@@ -343,8 +429,6 @@ void ChatsService::loadRecentChats(bool task, bool badgesOnly)
         publishRecentChats(chats, task);
         if (!usersWithoutStatus.isEmpty())
             hydrateRecentUserStatuses(usersWithoutStatus, m_recentStatusGeneration);
-        if (!task && m_directory.currentUserId().isEmpty() && std::any_of(chats.cbegin(), chats.cend(), [](const Chat &chat) { return chat.dismissed; }))
-            m_session.withCurrentUser(settingsIdentityOp, [](qint64) {});
     });
 }
 
@@ -381,19 +465,7 @@ void ChatsService::hydrateRecentUserStatuses(const QStringList &ids, quint64 gen
                     record(user, id);
             }
         }
-        bool changed = false;
-        auto chats = m_timeline.recentChats(false);
-        for (auto &chat : chats) {
-            if (pending.contains(chat.id) && cachedDismissalStatus(chat.id) == true && !chat.dismissed) {
-                chat.dismissed = true;
-                changed = true;
-            }
-        }
-        if (changed) {
-            publishRecentChats(std::move(chats), false);
-            if (m_directory.currentUserId().isEmpty())
-                m_session.withCurrentUser(settingsIdentityOp, [](qint64) {});
-        }
+        publishPersonalStatusChanges();
     }, recentUserStatusOp + QLatin1Char(':') + QString::number(generation) + QLatin1Char(':') + ids.join(QLatin1Char(',')));
 }
 
@@ -454,6 +526,10 @@ void ChatsService::publishRecentChats(QVector<Chat> chats, bool task)
     }
     if (chats.size() > tunables::kPageSizeChats)
         chats.resize(tunables::kPageSizeChats);
+    if (!task) {
+        for (auto &chat : chats)
+            chat.dismissed = currentDismissal(chat);
+    }
     if (task) {
         m_timeline.replaceRecentChats(std::move(chats), true);
         emit taskChatsLoaded(m_timeline.recentChats(true));
@@ -461,8 +537,9 @@ void ChatsService::publishRecentChats(QVector<Chat> chats, bool task)
         m_timeline.replaceRecentChats(std::move(chats), false);
         emit recentChatsLoaded(m_timeline.recentChats(false));
     }
+    m_badges.publishUnreadChatCount();
     if (!m_badges.hasCounterSnapshot())
-        m_badges.publishUnreadChatCount();
+        m_badges.publishProjectChatCounts();
 }
 
 void ChatsService::rememberTaskTitle(const QString &id, const QString &title)
@@ -600,8 +677,7 @@ void ChatsService::applyRecentPull(const QString &command, const QString &dialog
     const bool listedTask = task != m_timeline.recentChats(true).cend();
     const auto chat = params.value(QStringLiteral("chat")).toObject().value(chatId).toObject();
     const auto user = params.value(QStringLiteral("users")).toObject().value(dialog).toObject();
-    auto candidate = chatFromMetadata(dialog, {}, chat, user);
-    candidate.serverChatId = chatId.toLongLong();
+    auto candidate = chatFromMetadata(dialog, {}, chat, user, chatId.toLongLong());
     candidate.taskChat = isRecentTaskChat(candidate.taskChat, listedTask, sections);
     const bool listed = candidate.taskChat ? listedTask : listedOrdinary;
     const auto previous = m_timeline.overlays().constFind(dialog);
@@ -643,6 +719,7 @@ void ChatsService::applyRecentPull(const QString &command, const QString &dialog
                 candidate.updated = date(extra.value(QStringLiteral("server_time_unix")));
             if (!candidate.updated.isValid())
                 candidate.updated = QDateTime::currentDateTimeUtc();
+            candidate.dismissed = currentDismissal(candidate);
             live.preview = candidate;
         }
     }
@@ -650,7 +727,7 @@ void ChatsService::applyRecentPull(const QString &command, const QString &dialog
         publishRecentChats(m_timeline.recentChats(candidate.taskChat), candidate.taskChat);
     if (inProjectScope)
         m_badges.publishProjectChatBadges(canonicalChatId);
-    m_badges.publishUnreadChatCount();
+    m_badges.publishUnreadCounts();
 }
 
 bool ChatsService::acceptsRecentRead(const QString &dialog, const QJsonObject &params, const QJsonObject &extra) const

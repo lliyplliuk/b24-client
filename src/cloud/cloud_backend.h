@@ -61,7 +61,9 @@ public:
     void requestTaskChats() override;
     void requestTaskChatBadges() override;
     void requestProjectTaskChats(const QString &projectId, int offset = 0) override;
+    std::optional<bool> knownChatDismissal(const QString &dialog) const override { return m_chats.knownChatDismissal(dialog); }
     std::optional<qint64> unreadChatCount() const override { return m_unreadChatCount; }
+    std::optional<qint64> unreadChatDialogCount() const override { return m_unreadChatDialogCount; }
     void downloadMessageFile(const QUrl &url, const QString &targetPath) override;
     void downloadMessagePhoto(const QUrl &url, const QString &targetPath) override;
     void cancelMessagePhoto(const QString &targetPath) override;
@@ -422,9 +424,18 @@ private:
     qsizetype m_chatAnchorCount = 0;
     bool m_haveCounterSnapshot = false;
     quint64 m_accountScopeRevision = 0;
-    qint64 m_chatCounterSnapshotTotal = 0;
+    struct UnreadTotals {
+        qint64 messages = 0;
+        qint64 dialogs = 0;
+        // The snapshot includes every dialog before dismissal metadata is applied.
+        void replace(int previous, int current, bool dismissed = false, bool showDismissed = false);
+    };
+    UnreadTotals m_chatCounterSnapshotTotal;
+    std::optional<qint64> m_unreadChatDialogCount;
     std::optional<qint64> m_unreadChatCount;
     QHash<qint64, ChatCounterBadge> m_chatCounterBadges;
+    QSet<QString> m_dismissedChatIdAttempts;
+    bool m_dismissedChatLookupDeferred = false;
     QHash<qint64, QVector<ChatBadgeAnchor>> m_chatAnchors;
     QVector<PendingAnchorEvent> m_pendingAnchorEvents;
     QString m_userId;

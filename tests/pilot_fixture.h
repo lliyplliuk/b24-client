@@ -168,6 +168,8 @@ public:
     bool provideTaskBadges = false;
     std::optional<qint64> unreadChatCount() const override { return railUnread; }
     std::optional<qint64> railUnread;
+    std::optional<qint64> unreadChatDialogCount() const override { return unreadDialogs; }
+    std::optional<qint64> unreadDialogs;
     void requestAvatar(const QUrl &url) override;
     void requestMessageImage(const QUrl &url) override;
     bool holdMessageImages = false;

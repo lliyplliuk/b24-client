@@ -1,5 +1,6 @@
 #include "core/operations.h"
 #include "core/demo_backend.h"
+#include "core/chat_unread.h"
 #include <utility>
 #include "core/stage_color.h"
 #include "core/tunables.h"
@@ -113,6 +114,12 @@ QVector<T> latest(const QVector<T> &items, qsizetype limit)
 
 DemoBackend::DemoBackend(QObject *parent) : Backend(parent)
 {
+    connect(this, &Backend::showDismissedChatsChanged, this, [this] {
+        const bool show = showDismissedChats();
+        const auto count = countUnreadChatDialogs(show);
+        if (count != countUnreadChatDialogs(!show))
+            emit unreadChatDialogCountChanged(count);
+    });
     domains().add(new DemoWorktime(this));
     domains().add(new DemoCalendar(QDate::currentDate(), demoPeople(), this));
     domains().add(new DemoEmployees(demoPeople(), this));
@@ -147,13 +154,24 @@ DemoBackend::DemoBackend(QObject *parent) : Backend(parent)
                {QStringLiteral("2"), demoPersonName(QStringLiteral("2")), QStringLiteral("im"), 1,
                 QStringLiteral("Посмотри, пожалуйста, ТЗ"), ago(95)}};
     const QVector<Message> chatMessages{
-        {QStringLiteral("m-1"), QStringLiteral("Ирина Соколова"),
+        {{}, QStringLiteral("Ирина Соколова"),
          QStringLiteral("Добрый день! Отправьте, пожалуйста, счёт за август."), ago(12), false, {}},
-        {QStringLiteral("m-2"), QStringLiteral("Вы"),
+        {{}, QStringLiteral("Вы"),
          QStringLiteral("Добрый день! Счёт подготовлю до конца дня."), ago(9), true, {}},
-        {QStringLiteral("m-3"), QStringLiteral("Ирина Соколова"), QStringLiteral("Спасибо, жду."), ago(4), false, {}}};
-    for (const auto &chat : m_chats)
-        m_chatMessages.insert(chat.id, chatMessages);
+        {{}, QStringLiteral("Ирина Соколова"), QStringLiteral("Спасибо, жду."), ago(4), false, {}}};
+    for (const auto &chat : m_chats) {
+        auto messages = chatMessages;
+        for (auto &message : messages)
+            message.id = QString::number(++m_nextMessageId);
+        auto remaining = chat.unread;
+        for (auto it = messages.rbegin(); it != messages.rend() && remaining > 0; ++it) {
+            if (!it->outgoing) {
+                it->unread = true;
+                --remaining;
+            }
+        }
+        m_chatMessages.insert(chat.id, std::move(messages));
+    }
     {
         const auto &people = demoPeople();
         auto &sales = m_chatMessages[m_chats.first().id];
@@ -219,6 +237,85 @@ void DemoBackend::dismissIncomingCall(const QString &id, bool)
     if (id == m_demoCallId)
         m_demoCallId.clear();
     emit incomingCallEnded(id);
+}
+
+std::optional<qint64> DemoBackend::unreadChatDialogCount() const
+{
+    return countUnreadChatDialogs(showDismissedChats());
+}
+
+qint64 DemoBackend::countUnreadChatDialogs(bool showDismissed) const
+{
+    const auto unread = [showDismissed](const Chat &chat) {
+        return countsAsUnreadDialog(visibleUnreadCount(chat.unread, chat.markedUnread), chat.dismissed, showDismissed);
+    };
+    return std::count_if(m_chats.cbegin(), m_chats.cend(), unread)
+         + std::count_if(m_taskChats.cbegin(), m_taskChats.cend(), unread);
+}
+
+void DemoBackend::simulateIncomingMessage(const QString &dialog, const QString &text)
+{
+    const bool task = m_taskMessages.contains(dialog);
+    if (text.trimmed().isEmpty() || !ensureWritableHistory(dialog, task))
+        return;
+    auto &messages = task ? m_taskMessages[dialog] : m_chatMessages[dialog];
+    messages.append({QString::number(++m_nextMessageId), demoPeople().at(1).name, text,
+                     QDateTime::currentDateTimeUtc(), false, {}, true});
+    publishChatHistory(dialog, task, true);
+}
+
+void DemoBackend::readChatMessages(const QString &dialog, const QStringList &incoming, const QStringList &)
+{
+    const bool task = m_taskMessages.contains(dialog);
+    auto &history = task ? m_taskMessages : m_chatMessages;
+    const auto messages = history.find(dialog);
+    if (messages == history.end() || incoming.isEmpty())
+        return;
+    QStringList confirmed;
+    for (auto &message : *messages) {
+        if (message.unread && !message.outgoing && incoming.contains(message.id)) {
+            message.unread = false;
+            confirmed.append(message.id);
+        }
+    }
+    if (!confirmed.isEmpty()) {
+        publishChatHistory(dialog, task, false);
+        emit chatReadConfirmed(dialog, confirmed, 0);
+    }
+}
+
+void DemoBackend::readTaskChatMessages(const QString &task, const QStringList &incoming, const QStringList &visible)
+{
+    if (m_taskMessages.contains(task))
+        readChatMessages(task, incoming, visible);
+}
+
+void DemoBackend::publishChatHistory(const QString &dialog, bool task, bool appended)
+{
+    const auto &messages = task ? m_taskMessages[dialog] : m_chatMessages[dialog];
+    auto &chats = task ? m_taskChats : m_chats;
+    const auto before = unreadChatDialogCount();
+    for (auto &chat : chats) {
+        if (chat.id != dialog)
+            continue;
+        chat.unread = std::count_if(messages.cbegin(), messages.cend(), [](const Message &m) { return m.unread; });
+        if (appended) {
+            chat.lastMessage = messages.last().text;
+            chat.updated = messages.last().createdAt;
+        }
+        break;
+    }
+    const auto after = unreadChatDialogCount();
+    if (before != after)
+        emit unreadChatDialogCountChanged(*after);
+    const auto page = latest(messages, tunables::kPageSizeMessages);
+    emit chatMessagesLoaded(dialog, page);
+    if (task) {
+        emit taskMessagesLoaded(dialog, page);
+        emit taskChatsLoaded(latest(chats, tunables::kPageSizeChats));
+    } else {
+        emit recentChatsLoaded(latest(chats, tunables::kPageSizeChats));
+    }
 }
 
 void DemoBackend::requestRecentChats() {
@@ -431,23 +528,8 @@ void DemoBackend::sendMessage(const QString &scopeId, const QString &text, bool 
         const auto now = QDateTime::currentDateTimeUtc();
         auto &messages = history[scopeId];
         messages.append({id, QStringLiteral("Вы"), text, now, true, {}});
-        auto &chats = taskChat ? m_taskChats : m_chats;
-        for (auto &chat : chats) {
-            if (chat.id == scopeId) {
-                chat.lastMessage = text;
-                chat.updated = now;
-                break;
-            }
-        }
         emit messageSent(scope, id);
-        const auto page = latest(messages, tunables::kPageSizeMessages);
-        emit chatMessagesLoaded(scopeId, page);
-        if (taskChat) {
-            emit taskMessagesLoaded(scopeId, page);
-            emit taskChatsLoaded(latest(chats, tunables::kPageSizeChats));
-        } else {
-            emit recentChatsLoaded(latest(chats, tunables::kPageSizeChats));
-        }
+        publishChatHistory(scopeId, taskChat, true);
     });
 }
 

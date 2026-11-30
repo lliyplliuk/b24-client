@@ -309,7 +309,8 @@ void ChatsService::searchChats(const QString &query)
                 continue;
             const auto custom = item.value(QStringLiteral("customData")).toObject();
             const auto chat = custom.value(QStringLiteral("chat")).toObject();
-            auto result = chatFromMetadata(id, item, chat, custom.value(QStringLiteral("user")).toObject());
+            auto result = chatFromMetadata(id, item, chat, custom.value(QStringLiteral("user")).toObject(),
+                                           positiveId(field(chat, {"id", "chatId"})));
             if (result.title.isEmpty() || result.taskChat)
                 continue;
             seen.insert(id);
@@ -319,6 +320,7 @@ void ChatsService::searchChats(const QString &query)
             if (matches.size() >= tunables::kPageSizeChats)
                 break;
         }
+        publishPersonalStatusChanges();
         emit chatsFound(query, matches);
     });
 }

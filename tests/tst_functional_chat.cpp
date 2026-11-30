@@ -70,7 +70,11 @@ private slots:
         QCOMPARE(ws.shownIds(), before);
         QVERIFY(!ws.messageRow(id));
         QVERIFY(world.reads.isEmpty() || world.reads.last().first != 92);
-        QTRY_COMPARE(ws.attention->unread(), 1); // tray dot and dock count
+        QTRY_COMPARE(ws.attention->unread(), 1);
+
+        world.receive(92, QStringLiteral("Ещё одно сообщение в тот же чат"));
+        QTRY_COMPARE(ws.railCount(), 2);
+        QCOMPARE(ws.attention->unread(), 1);
     }
 
     // 1. Incoming message while the window is minimized or hidden (main.cpp marks the workspace

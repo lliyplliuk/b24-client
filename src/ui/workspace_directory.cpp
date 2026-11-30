@@ -1,16 +1,9 @@
 #include "ui/workspace_directory.h"
 #include "ui/workspace_style.h"
 
-#include <QCryptographicHash>
 #include <QVBoxLayout>
 
 namespace bx {
-
-QSettings chatPreferences()
-{
-    return QSettings(QSettings::defaultFormat(), QSettings::UserScope, QStringLiteral("bitrix24-client"),
-                     QStringLiteral("bitrix24-client"));
-}
 
 DirectorySplitter::DirectorySplitter(const QString &key, int regularWidth, int compactWidth, QWidget *parent)
     : QSplitter(Qt::Horizontal, parent), m_key(key), m_regularWidth(regularWidth),
@@ -77,14 +70,6 @@ void selectAvailable(QListWidget *list, QListWidgetItem *selection)
     if (!selection && list->count() > 0 && !list->item(0)->data(workspace::Id).toString().isEmpty())
         selection = list->item(0);
     list->setCurrentItem(selection);
-}
-
-QString chatPreferenceKey(const QString &accountScope, QLatin1String preference)
-{
-    if (accountScope.isEmpty())
-        return {};
-    const auto key = QCryptographicHash::hash(accountScope.toUtf8(), QCryptographicHash::Sha256).toHex();
-    return QStringLiteral("ui/accounts/") + QString::fromLatin1(key) + QLatin1Char('/') + preference;
 }
 
 } // namespace bx

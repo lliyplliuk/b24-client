@@ -1,16 +1,14 @@
 #pragma once
 
+#include "core/chat_preferences.h"
 #include "ui/workspace_style.h"
 
-#include <QCryptographicHash>
-#include <QSettings>
 #include <QSplitter>
 #include <QVBoxLayout>
 
 namespace bx {
 
 inline const QString composerSendByEnterKey = QStringLiteral("ui/composer/sendByEnter");
-QSettings chatPreferences();
 
 // Widths of the left directory (chats, projects): regular and compact.
 inline constexpr int directoryWidthRegular = 272;
@@ -36,7 +34,5 @@ private:
 QWidget *directory(const QString &title, QListWidget **list, QWidget *parent, QLabel **titleLabel = nullptr);
 
 void selectAvailable(QListWidget *list, QListWidgetItem *selection);
-
-QString chatPreferenceKey(const QString &accountScope, QLatin1String preference);
 
 } // namespace bx

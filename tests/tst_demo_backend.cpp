@@ -7,14 +7,27 @@
 #include <algorithm>
 #include <QTest>
 
+namespace bx {
+class DemoBackendTestAccess {
+public:
+    static void setRecentChats(DemoBackend &backend, const QVector<Chat> &chats)
+    {
+        backend.m_chats = chats;
+    }
+};
+} // namespace bx
+
 using namespace bx;
 
 class TestDemoBackend : public QObject {
     Q_OBJECT
 private slots:
     void chatsLoaded();
+    void togglingDismissedChatsUpdatesDock();
     void loadsPersonalChatFolders();
     void messagesLoaded();
+    void visibleReadsUpdateUnreadDialogs();
+    void incomingMessagesUpdateUnreadDialogs();
     void showsAnIncomingPoll();
     void servesDemoMediaOffline();
     void projectsAndBoard();
@@ -41,6 +54,28 @@ void TestDemoBackend::chatsLoaded() {
     const auto chats = spy.first().at(0).value<QVector<Chat>>();
     QVERIFY(!chats.isEmpty());
     QCOMPARE(chats.first().title, QStringLiteral("Отдел продаж"));
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 2);
+}
+
+void TestDemoBackend::togglingDismissedChatsUpdatesDock()
+{
+    DemoBackend backend;
+    Chat chat;
+    chat.id = QStringLiteral("103");
+    chat.kind = QStringLiteral("im");
+    chat.unread = 3;
+    chat.dismissed = true;
+    DemoBackendTestAccess::setRecentChats(backend, {chat});
+    QSignalSpy counts(&backend, &Backend::unreadChatDialogCountChanged);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 0);
+    backend.setShowDismissedChats(true);
+    QCOMPARE(counts.size(), 1);
+    QCOMPARE(counts.last().first().toLongLong(), 1);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 1);
+    backend.setShowDismissedChats(false);
+    QCOMPARE(counts.size(), 2);
+    QCOMPARE(counts.last().first().toLongLong(), 0);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 0);
 }
 
 void TestDemoBackend::loadsPersonalChatFolders()
@@ -65,6 +100,70 @@ void TestDemoBackend::messagesLoaded() {
     QCOMPARE(messages.size(), 3);
     QVERIFY(!messages.first().id.isEmpty());
     QVERIFY(messages.at(1).outgoing);
+}
+
+void TestDemoBackend::visibleReadsUpdateUnreadDialogs()
+{
+    DemoBackend backend;
+    QSignalSpy history(&backend, &Backend::chatMessagesLoaded);
+    QSignalSpy counts(&backend, &Backend::unreadChatDialogCountChanged);
+    QSignalSpy recent(&backend, &Backend::recentChatsLoaded);
+    const auto dialog = QStringLiteral("c-1");
+    backend.requestChatMessages(dialog);
+    QTRY_COMPARE(history.size(), 1);
+    const auto messages = history.first().at(1).value<QVector<Message>>();
+    backend.readChatMessages(dialog, {messages.first().id});
+    backend.readChatMessages(dialog, {messages.first().id, messages.at(1).id});
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 2);
+    QVERIFY(counts.isEmpty());
+    backend.readChatMessages(dialog, {messages.last().id});
+    QCOMPARE(counts.size(), 1);
+    QCOMPARE(counts.last().first().toLongLong(), 1);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 1);
+    QVERIFY(!recent.isEmpty());
+    QCOMPARE(recent.last().first().value<QVector<Chat>>().first().unread, 0);
+    // The history view submits only positive numeric receipt IDs.
+    QVERIFY(messages.first().id.toLongLong() > 0);
+    QVERIFY(messages.last().id.toLongLong() > 0);
+}
+
+void TestDemoBackend::incomingMessagesUpdateUnreadDialogs()
+{
+    DemoBackend backend;
+    QSignalSpy counts(&backend, &Backend::unreadChatDialogCountChanged);
+    QSignalSpy recent(&backend, &Backend::recentChatsLoaded);
+    QSignalSpy taskChats(&backend, &Backend::taskChatsLoaded);
+    QSignalSpy history(&backend, &Backend::chatMessagesLoaded);
+    QSignalSpy taskHistory(&backend, &Backend::taskMessagesLoaded);
+    const auto text = QStringLiteral("Новое сообщение");
+    backend.simulateIncomingMessage(QStringLiteral("c-1"), text);
+    QVERIFY(counts.isEmpty());
+    QCOMPARE(recent.size(), 1);
+    QCOMPARE(recent.last().first().value<QVector<Chat>>().first().unread, 3);
+
+    const auto task = QStringLiteral("t-1");
+    backend.simulateIncomingMessage(task, text);
+    QCOMPARE(counts.size(), 1);
+    QCOMPARE(counts.last().first().toLongLong(), 3);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 3);
+    QCOMPARE(taskChats.size(), 1);
+    QCOMPARE(taskHistory.size(), 1);
+    QCOMPARE(history.last().first().toString(), task);
+    const auto message = taskHistory.last().at(1).value<QVector<Message>>().last();
+    QVERIFY(message.id.toLongLong() > 0);
+    QVERIFY(message.unread);
+    QVERIFY(!message.outgoing);
+    QCOMPARE(message.text, text);
+    backend.readTaskChatMessages(task, {message.id});
+    backend.readChatMessages(task, {message.id});
+    QCOMPARE(counts.size(), 2);
+    QCOMPARE(counts.last().first().toLongLong(), 2);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 2);
+    QCOMPARE(taskChats.size(), 2);
+    const auto replies = taskHistory.size();
+    backend.requestTaskMessages(task);
+    QTRY_COMPARE(taskHistory.size(), replies + 1);
+    QVERIFY(!taskHistory.last().at(1).value<QVector<Message>>().last().unread);
 }
 
 void TestDemoBackend::showsAnIncomingPoll()

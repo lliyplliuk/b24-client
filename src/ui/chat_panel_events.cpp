@@ -139,6 +139,23 @@ void ChatPanel::connectBackend()
             [this](const auto &chats) { onChatListLoaded(0, chats); });
     connect(m_backend, &Backend::taskChatsLoaded, this,
             [this](const auto &chats) { onChatListLoaded(1, chats); });
+    connect(m_backend, &Backend::chatDismissalChanged, this, [this](const QString &id, bool dismissed) {
+        auto &directory = m_chatDirectories[0];
+        const auto update = [&](Chat &chat) {
+            if (chat.id != id || chat.taskChat || chat.dismissed == dismissed)
+                return false;
+            chat.dismissed = dismissed;
+            return true;
+        };
+        // Recent rows are published by the backend. Search and notification links can outlive a page.
+        const bool linkedChanged = update(directory.linked);
+        bool foundChanged = false;
+        for (auto &chat : directory.found)
+            foundChanged |= update(chat);
+        const bool searching = !directory.query.isEmpty();
+        if (m_active && m_chatScope == 0 && !m_showDismissedChats && (searching ? foundChanged : linkedChanged))
+            showChatResults(searching ? directory.found : directory.recent, true, true);
+    });
     connect(m_backend, &Backend::chatPinChanged, this, [this](const QString &id, bool pinned) {
         m_pendingPins.remove(operationKey(OperationKind::ChatPin, id));
         for (auto &directory : m_chatDirectories) {

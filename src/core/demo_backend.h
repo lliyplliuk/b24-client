@@ -21,6 +21,7 @@ public:
     void stop() override;
     // Rings a sample call on demand; the demo never rings by itself.
     void simulateIncomingCall();
+    void simulateIncomingMessage(const QString &dialog, const QString &text);
     void dismissIncomingCall(const QString &id, bool answeredInBrowser = false) override;
 
     QUrl messageMediaOrigin() const override;
@@ -28,12 +29,15 @@ public:
     void downloadMessageFile(const QUrl &url, const QString &path) override;
     void downloadMessageVideo(const QUrl &url, const QString &path) override;
     void requestChatFolders() override;
+    std::optional<qint64> unreadChatDialogCount() const override;
     void requestRecentChats() override;
     void requestTaskChats() override;
     void createGroupChat(const QString &title, const QStringList &members) override;
     void requestTaskChatBadges() override { requestTaskChats(); }
     void voteInMessage(const QString &messageId, const QString &questionId, const QString &answerId) override;
     void requestChatMessages(const QString &chatId) override;
+    void readChatMessages(const QString &dialog, const QStringList &incoming, const QStringList &visible = {}) override;
+    void readTaskChatMessages(const QString &task, const QStringList &incoming, const QStringList &visible = {}) override;
     void requestProjects() override;
     void requestProjectBoard(const QString &projectId) override;
     void requestProjectTimeline(const QString &projectId) override;
@@ -66,6 +70,7 @@ public:
     void attachTaskFile(const QString &taskId, const QString &localPath) override;
 
 private:
+    friend class DemoBackendTestAccess;
     void addDemoRichMessages();
     void uploadChatAttachment(const QString &scopeId, const QString &localPath, bool task, const QString &caption,
                               std::shared_ptr<QTemporaryDir> temporaryDirectory = {});
@@ -73,6 +78,8 @@ private:
     Task *findTask(const QString &taskId);
     void createTaskInBoard(const QString &projectId, const QString &parentId, const TaskEdit &edit);
     void sendMessage(const QString &scopeId, const QString &text, bool task);
+    qint64 countUnreadChatDialogs(bool showDismissed) const;
+    void publishChatHistory(const QString &dialog, bool task, bool appended);
     bool ensureWritableHistory(const QString &dialog, bool task);
     QString m_demoCallId;
     bool m_creatingGroupChat = false;
