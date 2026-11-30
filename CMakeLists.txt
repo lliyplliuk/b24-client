@@ -10,6 +10,25 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 find_package(Qt6 REQUIRED COMPONENTS Core Widgets Network WebSockets)
 find_package(Qt6 QUIET COMPONENTS Test)
 
+# Line coverage (gcc/clang): configure a separate build directory, e.g. build-cov,
+# with -DBX_COVERAGE=ON, run ctest there, then build the `coverage` target.
+option(BX_COVERAGE "Instrument the build for line coverage (gcc --coverage)" OFF)
+if(BX_COVERAGE)
+    if(MSVC)
+        message(FATAL_ERROR "BX_COVERAGE needs gcc or clang")
+    endif()
+    add_compile_options(--coverage -O0 -g)
+    add_link_options(--coverage)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_custom_target(coverage
+        COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/scripts/coverage_report.py
+                --build ${CMAKE_BINARY_DIR} --source ${CMAKE_SOURCE_DIR}
+                --output ${CMAKE_BINARY_DIR}/coverage.md
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+        COMMENT "Collecting line coverage of src/** into coverage.md"
+        VERBATIM)
+endif()
+
 # --- core library: models, backends, transport, push/pull -------------------
 add_library(bxcore STATIC
     src/app/autostart.cpp

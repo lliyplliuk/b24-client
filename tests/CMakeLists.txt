@@ -122,3 +122,19 @@ foreach(unit IN ITEMS field_value field_types field_composites record_patch memo
     target_link_libraries(tst_${unit} PRIVATE bxcore Qt6::Test)
     add_test(NAME tst_${unit} COMMAND tst_${unit})
 endforeach()
+
+# Scenario tests: the whole workspace (MainWindow + CloudBackend) against the local portal stub. The session
+# bus is unreachable on purpose: UnreadAttention must not update the developer's real dock.
+foreach(scenario IN ITEMS chat)
+    add_executable(tst_functional_${scenario} tst_functional_${scenario}.cpp ../src/app/desktop_notification.cpp
+        ../src/app/unread_attention.cpp)
+    target_link_libraries(tst_functional_${scenario} PRIVATE pilot_fixture cloud_fixture Qt6::Test)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        target_link_libraries(tst_functional_${scenario} PRIVATE Qt6::DBus)
+    elseif(WIN32)
+        target_link_libraries(tst_functional_${scenario} PRIVATE ole32 uuid)
+    endif()
+    add_test(NAME tst_functional_${scenario} COMMAND tst_functional_${scenario})
+    set_tests_properties(tst_functional_${scenario} PROPERTIES ENVIRONMENT
+        "QT_QPA_PLATFORM=offscreen;DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/bus")
+endforeach()
