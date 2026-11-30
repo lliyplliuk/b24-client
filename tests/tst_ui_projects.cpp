@@ -1,3 +1,4 @@
+#include "ui/workspace_directory.h"
 #include "pilot_fixture.h"
 
 using namespace bx;
@@ -1027,7 +1028,7 @@ private slots:
 
     void projectDirectoryWidthPersistsIndependentlyFromChat()
     {
-        QSettings settings(QStringLiteral("bitrix24-client"), QStringLiteral("bitrix24-client"));
+        auto settings = bx::chatPreferences();
         const auto projectKey = QStringLiteral("ui/projectDirectoryWidth");
         const auto chatKey = QStringLiteral("ui/chatDirectoryWidth");
         settings.remove(projectKey);

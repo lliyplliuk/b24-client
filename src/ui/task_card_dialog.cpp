@@ -5,6 +5,7 @@
 #include "ui/task_card_requisites.h"
 #include "ui/task_dialog_controls.h"
 #include "ui/task_fields.h"
+#include "ui/workspace_directory.h"
 
 #include <QAction>
 #include <QCloseEvent>
@@ -270,12 +271,12 @@ TaskCardDialog::TaskCardDialog(const Task &task, const QString &projectId, QWidg
     thread->addWidget(m_composer);
     m_splitter->addWidget(chat);
     m_splitter->setStretchFactor(1, 1);
-    QSettings settings(QStringLiteral("bitrix24-client"), QStringLiteral("bitrix24-client"));
+    auto settings = chatPreferences();
     m_detailsWidth = qBound(0, settings.value(QStringLiteral("ui/taskCardDetailsWidth")).toInt(), 2000);
     restoreDetailsWidth();
     connect(m_splitter, &QSplitter::splitterMoved, this, [this] {
         m_detailsWidth = m_splitter->sizes().first();
-        QSettings settings(QStringLiteral("bitrix24-client"), QStringLiteral("bitrix24-client"));
+        auto settings = chatPreferences();
         settings.setValue(QStringLiteral("ui/taskCardDetailsWidth"), m_detailsWidth);
     });
     layout->addWidget(m_splitter, 1);

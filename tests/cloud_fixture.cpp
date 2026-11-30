@@ -1048,6 +1048,8 @@ void CloudTestCase::initTestCase()
     QVERIFY(m_settingsPath.isValid());
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsPath.path());
+    // Plain QSettings(org, app) is native: on Linux the same ini, so the owner's own file is never touched.
+    QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, m_settingsPath.path());
 }
 
 } // namespace cloud_test

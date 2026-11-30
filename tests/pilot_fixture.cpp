@@ -526,6 +526,8 @@ void PilotFixture::initTestCase()
     QVERIFY(m_settings.isValid());
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settings.path());
+    // Plain QSettings(org, app) is native: on Linux the same ini, so the owner's own file is never touched.
+    QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, m_settings.path());
 }
 
 } // namespace bx::test

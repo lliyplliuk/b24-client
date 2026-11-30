@@ -1,3 +1,4 @@
+#include "ui/workspace_directory.h"
 #include "ui/chat_view_bar.h"
 #include "ui/section_rail_painter.h"
 #include "pilot_fixture.h"
@@ -334,6 +335,53 @@ private slots:
         QVERIFY(taskInput && taskInput->toPlainText().isEmpty());
     }
 
+    void testsNeverTouchTheOwnersSettingsFile()
+    {
+        // The splitter, the task card and plain QSettings(org, app) use the native format, which must be
+        // redirected to the temporary directory too, otherwise a test run wipes the saved widths.
+        const QSettings plain(QStringLiteral("bitrix24-client"), QStringLiteral("bitrix24-client"));
+        const auto owner = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+        QVERIFY2(!plain.fileName().startsWith(owner), qPrintable(plain.fileName()));
+    }
+
+    void storedDirectoryWidthIsNotOverwrittenByStartup_data()
+    {
+        QTest::addColumn<QString>("key");
+        QTest::addColumn<int>("section");
+        QTest::newRow("chats") << QStringLiteral("ui/chatDirectoryWidth") << 0;
+        QTest::newRow("projects") << QStringLiteral("ui/projectDirectoryWidth") << 1;
+    }
+
+    void storedDirectoryWidthIsNotOverwrittenByStartup()
+    {
+        QFETCH(QString, key);
+        QFETCH(int, section);
+        auto settings = bx::chatPreferences();
+        settings.setValue(key, 600);
+        settings.sync();
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        for (const int windowWidth : {760, 1100, 900, 1750}) {
+            MainWindow window(backend.get(), bx::test::workspaceSections());
+            window.resize(windowWidth, 700);
+            window.show();
+            auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
+            QVERIFY(sections);
+            sections->setCurrentRow(1 - section);
+            sections->setCurrentRow(section);
+            window.resize(windowWidth + 10, 700);
+            QCoreApplication::processEvents();
+            QCOMPARE(bx::chatPreferences().value(key).toInt(), 600);
+        }
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(1750, 700);
+        window.show();
+        auto *sections = findAccessible<QListWidget>(&window, QStringLiteral("Разделы"));
+        sections->setCurrentRow(section);
+        QTRY_COMPARE(window.findChild<QSplitter *>(section == 0 ? QStringLiteral("chatDirectorySplitter")
+                                                               : QStringLiteral("projectDirectorySplitter"))->widget(0)->width(), 600);
+        settings.remove(key);
+    }
+
     void directoryWidthSurvivesRestartAtManualWidth_data()
     {
         QTest::addColumn<QString>("key");
@@ -352,7 +400,7 @@ private slots:
         QFETCH(QString, splitterName);
         QFETCH(int, section);
         QFETCH(int, bodyMinimum);
-        QSettings settings(QStringLiteral("bitrix24-client"), QStringLiteral("bitrix24-client"));
+        auto settings = bx::chatPreferences();
         settings.remove(key);
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         int savedWidth = 0;

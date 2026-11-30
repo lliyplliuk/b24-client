@@ -1541,7 +1541,7 @@ private slots:
 
     void chatDirectoryWidthPersistsAfterDragging()
     {
-        QSettings settings(QStringLiteral("bitrix24-client"), QStringLiteral("bitrix24-client"));
+        auto settings = bx::chatPreferences();
         const auto key = QStringLiteral("ui/chatDirectoryWidth");
         settings.remove(key);
         std::unique_ptr<FixtureBackend> backend(makeFixture());

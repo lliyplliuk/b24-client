@@ -1,3 +1,4 @@
+#include "ui/workspace_directory.h"
 #include "ui/history_surface.h"
 #include "ui/task_card_controller.h"
 #include "ui/task_card_dialog.h"
@@ -1388,7 +1389,7 @@ private slots:
 
     void taskCardSplitterPersistsAfterMaximizeAndReopen()
     {
-        QSettings settings(QStringLiteral("bitrix24-client"), QStringLiteral("bitrix24-client"));
+        auto settings = bx::chatPreferences();
         const auto key = QStringLiteral("ui/taskCardDetailsWidth");
         settings.remove(key);
         std::unique_ptr<FixtureBackend> backend(makeFixture());

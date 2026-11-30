@@ -19,11 +19,11 @@ DirectorySplitter::DirectorySplitter(const QString &key, int regularWidth, int c
     setHandleWidth(5);
     setChildrenCollapsible(false);
     setOpaqueResize(false);
-    QSettings settings(QStringLiteral("bitrix24-client"), QStringLiteral("bitrix24-client"));
+    auto settings = chatPreferences();
     m_preferredWidth = qMax(0, settings.value(m_key).toInt());
     connect(this, &QSplitter::splitterMoved, this, [this](int position, int) {
         m_preferredWidth = position - contentsRect().left();
-        QSettings settings(QStringLiteral("bitrix24-client"), QStringLiteral("bitrix24-client"));
+        auto settings = chatPreferences();
         settings.setValue(m_key, m_preferredWidth);
     });
 }
