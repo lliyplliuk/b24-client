@@ -20,16 +20,16 @@ scripts/coverage_report.py --build build-cov --source . --file cloud_calendar   
 ## Свод
 
 <!-- coverage:begin -->
-Lines: **91.4 %** (43938 of 48098), functions: **93.9 %** (5540 of 5903), files: 547.
+Lines: **92.3 %** (44402 of 48098), functions: **94.6 %** (5582 of 5903), files: 547.
 
 ### Modules by uncovered lines
 
 | Module | Lines | Covered | Uncovered |
 |---|---:|---:|---:|
-| src/ui | 29105 | 90.8 % | 2664 |
+| src/ui | 29105 | 92.4 % | 2200 |
 | src/cloud | 12172 | 92.1 % | 965 |
-| src/core | 4685 | 94.6 % | 252 |
-| src/app | 1134 | 82.3 % | 201 |
+| src/core | 4685 | 94.7 % | 250 |
+| src/app | 1134 | 82.1 % | 203 |
 | src/chromesignin | 432 | 90.7 % | 40 |
 | src/signin | 570 | 93.3 % | 38 |
 
@@ -37,7 +37,6 @@ Lines: **91.4 %** (43938 of 48098), functions: **93.9 %** (5540 of 5903), files:
 
 | File | Lines | Covered | Uncovered | Functions covered |
 |---|---:|---:|---:|---:|
-| src/ui/calendar/busy_planner.cpp | 127 | 45.7 % | 69 | 11/16 |
 | src/ui/board_drag_list.cpp | 73 | 17.8 % | 60 | 3/8 |
 | src/ui/gantt_rows.cpp | 31 | 6.5 % | 29 | 1/3 |
 | src/ui/universal/item_list_entry_accessible.cpp | 45 | 44.4 % | 25 | 6/11 |
@@ -50,7 +49,6 @@ Lines: **91.4 %** (43938 of 48098), functions: **93.9 %** (5540 of 5903), files:
 | src/ui/main_window.h | 5 | 40.0 % | 3 | 2/5 |
 | src/ui/task_description/safe_document.cpp | 2 | 0.0 % | 2 | 0/1 |
 | src/ui/board_drag_list.h | 1 | 0.0 % | 1 | 0/1 |
-| src/ui/task_relations_panel.h | 1 | 0.0 % | 1 | 0/1 |
 
 ### All files, by uncovered lines
 
@@ -58,15 +56,10 @@ Lines: **91.4 %** (43938 of 48098), functions: **93.9 %** (5540 of 5903), files:
 
 | File | Lines | Covered | Uncovered | Functions covered |
 |---|---:|---:|---:|---:|
-| src/ui/universal/month_grid.cpp | 420 | 59.3 % | 171 | 41/49 |
 | src/app/main.cpp | 624 | 78.7 % | 133 | 57/73 |
 | src/ui/public_link_preview.cpp | 350 | 68.0 % | 112 | 22/28 |
-| src/ui/task_relations_panel.cpp | 225 | 52.0 % | 108 | 8/21 |
 | src/cloud/worktime/cloud_worktime.cpp | 608 | 86.7 % | 81 | 41/41 |
-| src/ui/task_description_editor.cpp | 216 | 65.7 % | 74 | 19/30 |
 | src/ui/chat_panel_actions.cpp | 450 | 84.4 % | 70 | 34/47 |
-| src/ui/calendar/busy_planner.cpp | 127 | 45.7 % | 69 | 11/16 |
-| src/ui/task_card_controller_errors.cpp | 158 | 58.2 % | 66 | 1/1 |
 | src/cloud/projects_service_board.cpp | 501 | 87.6 % | 62 | 45/45 |
 | src/ui/board_drag_list.cpp | 73 | 17.8 % | 60 | 3/8 |
 | src/ui/universal/record_list_view.cpp | 449 | 87.1 % | 58 | 38/48 |
@@ -75,7 +68,6 @@ Lines: **91.4 %** (43938 of 48098), functions: **93.9 %** (5540 of 5903), files:
 | src/ui/message_files.cpp | 371 | 86.3 % | 51 | 38/43 |
 | src/ui/universal/record_card.cpp | 614 | 91.7 % | 51 | 38/42 |
 | src/cloud/projects_service.cpp | 615 | 91.9 % | 50 | 53/54 |
-| src/ui/chat_panel_events.cpp | 338 | 86.4 % | 46 | 34/35 |
 | src/ui/calendar/event_card.cpp | 438 | 89.7 % | 45 | 39/42 |
 | src/cloud/cloud_backend.cpp | 579 | 92.9 % | 41 | 55/57 |
 | src/ui/universal/multiple_field_editor.cpp | 149 | 72.5 % | 41 | 11/13 |
@@ -87,17 +79,19 @@ Lines: **91.4 %** (43938 of 48098), functions: **93.9 %** (5540 of 5903), files:
 | src/ui/projects_panel_directory.cpp | 252 | 84.1 % | 40 | 23/23 |
 | src/cloud/notification_popups.cpp | 496 | 92.1 % | 39 | 39/42 |
 | src/ui/board_column.cpp | 92 | 57.6 % | 39 | 5/12 |
+| src/ui/chat_panel_events.cpp | 338 | 88.5 % | 39 | 35/35 |
 | src/core/calendar/demo_calendar.cpp | 546 | 93.4 % | 36 | 84/86 |
 | src/cloud/chats_service_search.cpp | 341 | 89.7 % | 35 | 24/24 |
 | src/ui/universal/record_card_editing.cpp | 388 | 91.0 % | 35 | 28/30 |
 | src/ui/universal/record_list_model.cpp | 326 | 89.3 % | 35 | 35/35 |
 | src/app/client_update.cpp | 115 | 70.4 % | 34 | 10/14 |
-| src/core/message_markup.cpp | 558 | 93.9 % | 34 | 36/36 |
 | src/ui/task_card_dialog.cpp | 597 | 94.3 % | 34 | 74/80 |
 | src/ui/universal/agenda_list.cpp | 184 | 81.5 % | 34 | 16/20 |
 | src/ui/chat_composer.cpp | 516 | 93.6 % | 33 | 69/73 |
 | src/cloud/notifications_service.cpp | 490 | 93.5 % | 32 | 49/50 |
+| src/core/message_markup.cpp | 558 | 94.3 % | 32 | 36/36 |
 | src/ui/notifications_panel_actions.cpp | 157 | 79.6 % | 32 | 15/18 |
+| src/ui/task_card_controller_errors.cpp | 158 | 79.7 % | 32 | 1/1 |
 | src/ui/worktime_panel.cpp | 532 | 94.0 % | 32 | 46/46 |
 | src/cloud/chats_service_actions.cpp | 255 | 87.8 % | 31 | 20/20 |
 | src/ui/calendar/calendar_panel.cpp | 563 | 94.5 % | 31 | 60/61 |
@@ -107,17 +101,17 @@ Lines: **91.4 %** (43938 of 48098), functions: **93.9 %** (5540 of 5903), files:
 | src/cloud/tasks_service_edit.cpp | 258 | 88.8 % | 29 | 17/17 |
 | src/ui/gantt_rows.cpp | 31 | 6.5 % | 29 | 1/3 |
 | src/ui/project_tools.h | 177 | 83.6 % | 29 | 13/17 |
-| src/ui/task_description/input.cpp | 197 | 85.3 % | 29 | 16/18 |
 | src/cloud/cloud_message_downloads.cpp | 304 | 90.8 % | 28 | 20/22 |
 | src/ui/calendar/calendar_sidebar.cpp | 436 | 93.8 % | 27 | 50/55 |
 | src/ui/calendar/mini_calendar.cpp | 112 | 75.9 % | 27 | 9/11 |
-| src/ui/history_list.cpp | 560 | 95.2 % | 27 | 54/55 |
 | src/ui/task_card_controller.cpp | 403 | 93.3 % | 27 | 51/57 |
+| src/ui/task_description/input.cpp | 197 | 86.3 % | 27 | 16/18 |
 | src/ui/universal/time_grid_canvas.cpp | 236 | 88.6 % | 27 | 24/25 |
 | src/ui/history_list_interaction.cpp | 329 | 92.1 % | 26 | 26/29 |
 | src/ui/calendar/event_form.cpp | 847 | 97.0 % | 25 | 69/73 |
 | src/ui/universal/item_list_entry_accessible.cpp | 45 | 44.4 % | 25 | 6/11 |
 | src/ui/calendar/event_text.cpp | 182 | 86.8 % | 24 | 20/20 |
+| src/ui/history_list.cpp | 560 | 95.7 % | 24 | 55/55 |
 | src/ui/task_detail_editor.cpp | 625 | 96.2 % | 24 | 66/66 |
 | src/ui/universal/record_filter_bar.cpp | 192 | 87.5 % | 24 | 26/31 |
 | src/ui/projects_panel_board.cpp | 175 | 86.9 % | 23 | 22/24 |
@@ -156,7 +150,9 @@ Lines: **91.4 %** (43938 of 48098), functions: **93.9 %** (5540 of 5903), files:
 | src/ui/chat_photo_canvas.cpp | 96 | 86.5 % | 13 | 15/17 |
 | src/ui/projects_panel_tasks.cpp | 169 | 92.3 % | 13 | 16/16 |
 | src/ui/universal/item_list_accessible.cpp | 45 | 71.1 % | 13 | 8/10 |
+| src/ui/universal/month_grid.cpp | 420 | 96.9 % | 13 | 49/49 |
 | src/ui/universal/time_grid_layout.cpp | 172 | 92.4 % | 13 | 14/16 |
+| src/app/incoming_call_presenter.cpp | 85 | 85.9 % | 12 | 10/12 |
 | src/ui/board_widget.cpp | 156 | 92.3 % | 12 | 15/16 |
 | src/ui/employees/employees_section.cpp | 119 | 89.9 % | 12 | 20/21 |
 | src/ui/task_edit_form.cpp | 321 | 96.3 % | 12 | 33/35 |
@@ -170,12 +166,10 @@ Lines: **91.4 %** (43938 of 48098), functions: **93.9 %** (5540 of 5903), files:
 | src/ui/colleague_workday_watch.cpp | 130 | 91.5 % | 11 | 23/24 |
 | src/ui/link_preview_painter.cpp | 187 | 94.1 % | 11 | 13/13 |
 | src/ui/message_menu_window.cpp | 98 | 88.8 % | 11 | 8/9 |
-| src/app/incoming_call_presenter.cpp | 85 | 88.2 % | 10 | 10/12 |
 | src/core/worktime/demo_worktime.cpp | 28 | 64.3 % | 10 | 4/7 |
 | src/ui/special_message_painter.cpp | 165 | 93.9 % | 10 | 23/23 |
 | src/ui/task_card_controller_files.cpp | 124 | 91.9 % | 10 | 7/7 |
 | src/ui/universal/file_field_editor.cpp | 89 | 88.8 % | 10 | 7/9 |
-| src/ui/universal/time_grid_block_painter.cpp | 75 | 86.7 % | 10 | 1/2 |
 | src/app/incoming_call_sound.cpp | 65 | 86.2 % | 9 | 7/9 |
 | src/cloud/tasks_service_attachments.cpp | 85 | 89.4 % | 9 | 5/5 |
 | src/cloud/tasks_service_relations.cpp | 69 | 87.0 % | 9 | 4/4 |
@@ -271,6 +265,7 @@ Lines: **91.4 %** (43938 of 48098), functions: **93.9 %** (5540 of 5903), files:
 | src/core/operation_catalog.cpp | 58 | 96.6 % | 2 | 9/9 |
 | src/core/portal_culture.cpp | 100 | 98.0 % | 2 | 9/9 |
 | src/core/universal/field_filter.cpp | 58 | 96.6 % | 2 | 7/7 |
+| src/ui/calendar/busy_planner.cpp | 127 | 98.4 % | 2 | 16/16 |
 | src/ui/card_row_painter.cpp | 18 | 88.9 % | 2 | 2/2 |
 | src/ui/chat_panel.cpp | 175 | 98.9 % | 2 | 17/17 |
 | src/ui/entity_picker.cpp | 142 | 98.6 % | 2 | 31/31 |
@@ -283,7 +278,6 @@ Lines: **91.4 %** (43938 of 48098), functions: **93.9 %** (5540 of 5903), files:
 | src/ui/universal/card_value_view.cpp | 163 | 98.8 % | 2 | 18/18 |
 | src/ui/universal/choice_field_editor.cpp | 69 | 97.1 % | 2 | 8/8 |
 | src/ui/universal/number_field_editor.cpp | 57 | 96.5 % | 2 | 9/9 |
-| src/ui/workspace_message_search.h | 13 | 84.6 % | 2 | 4/5 |
 | src/ui/workspace_row_style.cpp | 19 | 89.5 % | 2 | 4/4 |
 | src/ui/workspace_theme.cpp | 36 | 94.4 % | 2 | 2/2 |
 | src/cloud/cloud_portal_culture.cpp | 52 | 98.1 % | 1 | 10/10 |
@@ -312,13 +306,14 @@ Lines: **91.4 %** (43938 of 48098), functions: **93.9 %** (5540 of 5903), files:
 | src/ui/notifications_panel_read.cpp | 41 | 97.6 % | 1 | 4/4 |
 | src/ui/row_paint_primitives.cpp | 70 | 98.6 % | 1 | 8/8 |
 | src/ui/section_registry.cpp | 21 | 95.2 % | 1 | 4/4 |
-| src/ui/task_relations_panel.h | 1 | 0.0 % | 1 | 0/1 |
+| src/ui/task_relations_panel.cpp | 225 | 99.6 % | 1 | 21/21 |
 | src/ui/universal/card_extension_registry.cpp | 20 | 95.0 % | 1 | 4/4 |
 | src/ui/universal/field_cell_culture.h | 6 | 83.3 % | 1 | 1/1 |
 | src/ui/universal/field_editor.cpp | 34 | 97.1 % | 1 | 7/7 |
 | src/ui/universal/filter_condition_dialog.h | 3 | 66.7 % | 1 | 2/3 |
 | src/ui/universal/item_list_accessible.h | 2 | 50.0 % | 1 | 1/2 |
 | src/ui/universal/read_only_field_editor.h | 5 | 80.0 % | 1 | 4/5 |
+| src/ui/workspace_message_search.h | 13 | 92.3 % | 1 | 5/5 |
 | src/ui/worktime_section.cpp | 84 | 98.8 % | 1 | 16/16 |
 | src/app/client_update.h | 0 | 100.0 % | 0 | 0/0 |
 | src/app/desktop_notification.h | 4 | 100.0 % | 0 | 2/2 |
@@ -536,6 +531,7 @@ Lines: **91.4 %** (43938 of 48098), functions: **93.9 %** (5540 of 5903), files:
 | src/ui/task_description/mark.cpp | 32 | 100.0 % | 0 | 1/1 |
 | src/ui/task_description/mark.h | 0 | 100.0 % | 0 | 0/0 |
 | src/ui/task_description/safe_document.h | 0 | 100.0 % | 0 | 0/0 |
+| src/ui/task_description_editor.cpp | 216 | 100.0 % | 0 | 30/30 |
 | src/ui/task_description_editor.h | 0 | 100.0 % | 0 | 0/0 |
 | src/ui/task_detail_editor.h | 1 | 100.0 % | 0 | 1/1 |
 | src/ui/task_dialog_controls.cpp | 23 | 100.0 % | 0 | 5/5 |
@@ -548,6 +544,7 @@ Lines: **91.4 %** (43938 of 48098), functions: **93.9 %** (5540 of 5903), files:
 | src/ui/task_picker_summary.h | 0 | 100.0 % | 0 | 0/0 |
 | src/ui/task_picker_value_label.cpp | 34 | 100.0 % | 0 | 6/6 |
 | src/ui/task_picker_value_label.h | 0 | 100.0 % | 0 | 0/0 |
+| src/ui/task_relations_panel.h | 1 | 100.0 % | 0 | 1/1 |
 | src/ui/task_requisite_row.h | 0 | 100.0 % | 0 | 0/0 |
 | src/ui/task_selection_field.h | 0 | 100.0 % | 0 | 0/0 |
 | src/ui/theme.cpp | 40 | 100.0 % | 0 | 6/6 |
@@ -591,6 +588,7 @@ Lines: **91.4 %** (43938 of 48098), functions: **93.9 %** (5540 of 5903), files:
 | src/ui/universal/text_line_field_editor.cpp | 15 | 100.0 % | 0 | 4/4 |
 | src/ui/universal/text_line_field_editor.h | 1 | 100.0 % | 0 | 1/1 |
 | src/ui/universal/time_grid.h | 1 | 100.0 % | 0 | 1/1 |
+| src/ui/universal/time_grid_block_painter.cpp | 75 | 100.0 % | 0 | 2/2 |
 | src/ui/universal/time_grid_canvas.h | 2 | 100.0 % | 0 | 2/2 |
 | src/ui/universal/time_grid_header.h | 0 | 100.0 % | 0 | 0/0 |
 | src/ui/universal/time_grid_item.h | 0 | 100.0 % | 0 | 0/0 |
@@ -627,14 +625,12 @@ Lines: **91.4 %** (43938 of 48098), functions: **93.9 %** (5540 of 5903), files:
 - `src/ui/chat_panel_actions.cpp`: `bx::ChatPanel::actOnMessageReaction`:144, `bx::ChatPanel::addMessageActions`:342, `bx::ChatPanel::addMessageActions`:345, `bx::ChatPanel::addMessageActions`:347, `bx::ChatPanel::addMessageActions`:195, `bx::ChatPanel::addMessageActions`:222, `bx::ChatPanel::addMessageActions`:265, `bx::ChatPanel::addMessageActions`:340, `bx::ChatPanel::addMessageActions`:231, `bx::ChatPanel::showChatAssets`:445, `bx::ChatPanel::showChatAssets`:455, `bx::ChatPanel::showChatAssets`:501, `bx::ChatPanel::showChatAssets`:517
 - `src/ui/chat_panel_composer.cpp`: `bx::ChatPanel::createComposer`:18, `bx::ChatPanel::createComposer`:41
 - `src/ui/chat_panel_directory.cpp`: `bx::ChatPanel::showChatPinMenu`:517, `bx::ChatPanel::showChatPinMenu`:523, `bx::ChatPanel::showChatPinMenu`:530
-- `src/ui/chat_panel_events.cpp`: `bx::ChatPanel::failMessageContext`:393
 - `src/ui/chat_panel_search.cpp`: `bx::ChatPanel::chatSearchFailed`:173
 - `src/ui/chat_photo_canvas.cpp`: `bx::ui::ChatPhotoCanvas::mouseMoveEvent`:87, `bx::ui::ChatPhotoCanvas::zoomOut`:36
 - `src/ui/chat_photo_dialog.cpp`: `bx::ui::ChatPhotoDialog::ChatPhotoDialog`:103
 - `src/ui/chat_section.cpp`: `bx::ui::ChatSection::ChatSection`:21
 - `src/ui/chat_text_edit.cpp`: `bx::ui::ChatTextEdit::canInsertFromMimeData`:43
 - `src/ui/chat_video_previews.cpp`: `bx::ui::ChatVideoPreviews::ChatVideoPreviews`:75, `bx::ui::ChatVideoPreviews::startPoster`:191, `bx::ui::ChatVideoPreviews::startPoster`:183
-- `src/ui/history_list.cpp`: `bx::ui::HistoryList::olderFailed`:277
 - `src/ui/history_list_interaction.cpp`: `bx::ui::HistoryList::keyboardSearch`:17, `bx::ui::HistoryList::showMessageMenu`:153, `bx::ui::HistoryList::showMessageMenu`:175
 - `src/ui/message_files.cpp`: `auto bx::ui::MessageFiles::bindMessageFiles`:258, `bx::ui::MessageFiles::bindMessageFiles`:253, `bx::ui::MessageFiles::bindMessageFiles`:268, `bx::ui::MessageFiles::bindMessageFiles`:257, `bx::ui::MessageFiles::bindMessageFiles`:245
 - `src/ui/message_files_polls.cpp`: `bx::ui::MessageFiles::bindPolls`:13
@@ -643,7 +639,6 @@ Lines: **91.4 %** (43938 of 48098), functions: **93.9 %** (5540 of 5903), files:
 - `src/ui/notifications_panel_actions.cpp`: `auto bx::NotificationsPanel::showNoticeMenu`:154, `bx::NotificationsPanel::showNoticeMenu`:161, `bx::NotificationsPanel::showNoticeMenu`:169
 - `src/ui/notifications_panel_settings.cpp`: `bx::NotificationsPanel::showSettings`:56, `bx::NotificationsPanel::showSettings`:57
 - `src/ui/task_card_controller_history.cpp`: `bx::TaskCardController::bindHistory`:33
-- `src/ui/workspace_message_search.h`: `bx::WorkspaceMessageSearch::takeFailed`:28
 - `src/ui/workspace_message_viewers.cpp`: `bx::workspace::openMessageViewers`:74
 
 <!-- coverage:end -->
@@ -655,6 +650,7 @@ Lines: **91.4 %** (43938 of 48098), functions: **93.9 %** (5540 of 5903), files:
 | `src/signin/session_store.cpp` — успешные `lookup`/`store`/`clear`+`search` libsecret, библиотека не найдена | ответ настоящего Secret Service | нужен настоящий keyring; в тестах шина — несуществующий или молчащий сокет (живой keyring владельца трогать нельзя). Ручная проверка: `B24_TEST_PRIVATE_KEYRING` в одноразовой сессии (`tst_session_restore`). |
 | `src/cloud/employees/cloud_employee_source.cpp` — повторная проверка `live()` после `enrich` | аварийная защита | `enrich` сам вызывает продолжение только для живого запроса, повторная проверка не может сработать |
 | `src/cloud/calendar/cloud_calendar.cpp` — `entryFields`: конец события на весь день раньше начала | аварийная защита | `submitEntry` отказывает в таком событии раньше («Укажите корректные дату и время события») |
+| `src/ui/public_link_preview.cpp` — `PublicLinkPreviewFetcher`: DNS, загрузка страницы и картинки | сеть наружу | загрузчик берёт только публичный адрес и отказывается от адресов этой машины, поэтому локальная заглушка недостижима по замыслу; разбор HTML, адресов и картинок покрыт в `tst_public_link_preview` |
 
 ## Тестовая инфраструктура
 
