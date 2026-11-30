@@ -10,6 +10,9 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QDialogButtonBox>
+#include <QProxyStyle>
+#include <QStyleFactory>
 #include <QImage>
 #include <QLabel>
 #include <QLineEdit>
@@ -142,6 +145,31 @@ private slots:
         QVERIFY(workspace::styleSheet().contains(QStringLiteral("QPushButton::menu-indicator")));
         QVERIFY(workspace::styleSheet().contains(theme::css(theme::palette().inputBorder)));
         qApp->setStyleSheet(QString());
+    }
+
+    void dialogButtonsShowTextWithoutPlatformIcons()
+    {
+        // GNOME and KDE platform themes put colored stock icons on OK/Cancel; the workspace buttons are text only.
+        class IconButtonsStyle final : public QProxyStyle {
+        public:
+            IconButtonsStyle() : QProxyStyle(QStyleFactory::create(QStringLiteral("Fusion"))) {}
+            int styleHint(StyleHint hint, const QStyleOption *option, const QWidget *widget,
+                          QStyleHintReturn *data) const override
+            {
+                return hint == SH_DialogButtonBox_ButtonsHaveIcons
+                    ? 1 : QProxyStyle::styleHint(hint, option, widget, data);
+            }
+        };
+        const auto original = QApplication::style()->name();
+        const auto restore = qScopeGuard([&original] {
+            qApp->setStyleSheet(QString());
+            QApplication::setStyle(original);
+        });
+        QApplication::setStyle(new IconButtonsStyle);
+        qApp->setStyleSheet(workspace::styleSheet());
+        QDialogButtonBox box(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+        box.ensurePolished();
+        QCOMPARE(box.style()->styleHint(QStyle::SH_DialogButtonBox_ButtonsHaveIcons, nullptr, &box), 0);
     }
 
     void textRolesFollowTheTypeLadder()

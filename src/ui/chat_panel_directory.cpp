@@ -593,12 +593,22 @@ void ChatPanel::promptChatMember(const QString &dialog, bool add)
 {
     if (!writable())
         return;
-    bool accepted = false;
-    const auto title = add ? QStringLiteral("Добавить участника") : QStringLiteral("Удалить участника");
-    const auto id = QInputDialog::getText(window(), title, QStringLiteral("ID сотрудника"),
-                                        QLineEdit::Normal, {}, &accepted).trimmed();
-    if (accepted && !id.isEmpty() && writable())
-        m_backend->changeChatMember(dialog, id, add);
+    // open(), not getText(): this runs from the directory menu, which deletes itself once hidden; a dialog
+    // with its own event loop let that deletion run while QMenu was still on the stack (crash on return).
+    auto *prompt = new QInputDialog(window());
+    prompt->setAttribute(Qt::WA_DeleteOnClose);
+    prompt->setObjectName(QStringLiteral("chatMemberDialog"));
+    prompt->setWindowTitle(add ? QStringLiteral("Добавить участника") : QStringLiteral("Удалить участника"));
+    prompt->setLabelText(QStringLiteral("ID сотрудника"));
+    prompt->setOkButtonText(add ? QStringLiteral("Добавить") : QStringLiteral("Удалить"));
+    prompt->setCancelButtonText(QStringLiteral("Отмена"));
+    connect(m_backend, &Backend::accountScopeChanged, prompt, &QDialog::reject);
+    connect(prompt, &QInputDialog::textValueSelected, this, [this, dialog, add](const QString &value) {
+        const auto id = value.trimmed();
+        if (!id.isEmpty() && writable())
+            m_backend->changeChatMember(dialog, id, add);
+    });
+    prompt->open();
 }
 
 } // namespace bx

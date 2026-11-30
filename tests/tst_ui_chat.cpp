@@ -1,3 +1,6 @@
+#include <QInputDialog>
+#include <QPointer>
+#include <QTimer>
 #include <QToolButton>
 #include "ui/chat_view_bar.h"
 #include "pilot_fixture.h"
@@ -13,6 +16,62 @@ class UiChatTest : public PilotFixture {
     Q_OBJECT
 
 private slots:
+    void chatMemberPromptOpensAfterTheDirectoryMenuIsGone()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->demoMode = false;
+        backend->accountScope = QStringLiteral("fixture/account");
+        backend->chats.first().id = QStringLiteral("chat91");
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(960, 650);
+        window.show();
+        QApplication::setActiveWindow(&window);
+        emit backend->connectionChanged(true);
+        auto *rows = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
+        QTRY_VERIFY(rows && rows->count() > 0);
+        emit rows->customContextMenuRequested(rows->visualItemRect(rows->item(0)).center());
+        const QPointer<QMenu> menu(qobject_cast<QMenu *>(QApplication::activePopupWidget()));
+        QVERIFY(menu);
+        QAction *add = nullptr;
+        for (auto *action : menu->actions())
+            if (action->text() == QStringLiteral("Добавить участника"))
+                add = action;
+        QVERIFY(add);
+        const auto prompt = [&window]() -> QInputDialog * {
+            for (auto *dialog : window.findChildren<QInputDialog *>())
+                if (dialog->isVisible() && dialog->windowTitle() == QStringLiteral("Добавить участника"))
+                    return dialog;
+            return nullptr;
+        };
+        // The menu deletes itself once hidden: a prompt with its own event loop inside the menu activation
+        // let that deletion run while QMenu was still on the stack.
+        bool shownInsideMenu = false;
+        bool returned = false;
+        QTimer guard;
+        guard.setInterval(10);
+        connect(&guard, &QTimer::timeout, &window, [&] {
+            if (auto *dialog = prompt(); dialog && !returned) {
+                shownInsideMenu = true;
+                dialog->reject();
+            }
+        });
+        guard.start();
+        menu->setActiveAction(add);
+        QTest::keyClick(menu, Qt::Key_Return);
+        returned = true;
+        guard.stop();
+        QVERIFY2(!shownInsideMenu, "the member prompt ran its own event loop inside the menu activation");
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QTRY_VERIFY(menu.isNull());
+        QTRY_VERIFY(prompt());
+        auto *dialog = prompt();
+        QVERIFY(backend->chatMemberChanges.isEmpty());
+        dialog->setTextValue(QStringLiteral(" 42 "));
+        dialog->accept();
+        QCOMPARE(backend->chatMemberChanges,
+                 (QList<QStringList>{{QStringLiteral("chat91"), QStringLiteral("42"), QStringLiteral("add")}}));
+    }
+
     void newChatOpensSelectedPeople_data()
     {
         QTest::addColumn<bool>("existing");

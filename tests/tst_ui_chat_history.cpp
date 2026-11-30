@@ -4,7 +4,10 @@
 #include "ui/history_list.h"
 #include "pilot_fixture.h"
 
+#include <QComboBox>
 #include <QHelpEvent>
+#include <QLineEdit>
+#include <QInputDialog>
 #include <QInputMethodEvent>
 #include <QScopeGuard>
 #include <QScrollBar>
@@ -1764,6 +1767,85 @@ private slots:
         history.reset();
         QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
         QCOMPARE(viewportChanges, 0);
+    }
+
+    void forwardOpensItsDialogAfterTheMessageMenuIsGone()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->demoMode = false;
+        backend->accountScope = QStringLiteral("fixture/account");
+        backend->chats.first().id = QStringLiteral("chat91");
+        backend->messages.first().id = QStringLiteral("701");
+        Chat other;
+        other.id = QStringLiteral("103");
+        other.title = QStringLiteral("Евгений Гидица");
+        backend->chats.append(other);
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(960, 650);
+        window.show();
+        QApplication::setActiveWindow(&window);
+        emit backend->connectionChanged(true);
+        auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
+        QVERIFY(history);
+        QTRY_COMPARE(history->count(), 1);
+        history->setCurrentRow(0);
+        const auto point = history->visualItemRect(history->item(0)).center();
+        QContextMenuEvent event(QContextMenuEvent::Keyboard, point, history->viewport()->mapToGlobal(point));
+        QApplication::sendEvent(history->viewport(), &event);
+        const QPointer<QMenu> menu(visibleMessageMenu());
+        QVERIFY(menu);
+        QAction *forward = nullptr;
+        for (auto *action : menu->actions())
+            if (action->text() == QStringLiteral("Переслать…"))
+                forward = action;
+        QVERIFY(forward);
+
+        // The menu deletes itself once hidden. A dialog with its own event loop started from the menu's
+        // activation let that deletion run while QMenu was still on the stack (use after free on return).
+        const auto forwardDialog = [&window]() -> QInputDialog * {
+            for (auto *dialog : window.findChildren<QInputDialog *>())
+                if (dialog->isVisible() && dialog->windowTitle() == QStringLiteral("Переслать сообщение"))
+                    return dialog;
+            return nullptr;
+        };
+        bool shownInsideMenu = false;
+        bool returned = false;
+        QTimer guard;
+        guard.setInterval(10);
+        connect(&guard, &QTimer::timeout, &window, [&] {
+            if (auto *dialog = forwardDialog(); dialog && !returned) {
+                shownInsideMenu = true;
+                qInfo("forward dialog inside the menu activation; menu deleted meanwhile: %d", int(menu.isNull()));
+                dialog->reject();
+            }
+        });
+        guard.start();
+        menu->setActiveAction(forward);
+        QTest::keyClick(menu, Qt::Key_Return);
+        returned = true;
+        guard.stop();
+        QVERIFY2(!shownInsideMenu, "the forward dialog ran its own event loop inside the menu activation");
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QTRY_VERIFY(menu.isNull());
+        QTRY_VERIFY(forwardDialog());
+        auto *dialog = forwardDialog();
+        QVERIFY(backend->forwarded.isEmpty());
+        auto *field = dialog->findChild<QComboBox *>();
+        QVERIFY(field && field->isEditable() && field->lineEdit());
+        QCoreApplication::processEvents();
+        QCOMPARE(dialog->textValue(), QStringLiteral("Рабочий чат · chat91"));
+        QVERIFY2(!field->lineEdit()->hasSelectedText(), "the suggested recipient opens selected");
+        // A message arriving while the dialog is open refreshes the history; the forward still goes out.
+        const Message incoming{QStringLiteral("702"), QStringLiteral("Анна"), QStringLiteral("Новое"),
+                               QDateTime::currentDateTime()};
+        emit backend->chatMessagesLoaded(QStringLiteral("chat91"), {backend->messages.first(), incoming});
+        QTRY_COMPARE(history->count(), 2);
+        QCOMPARE(forwardDialog(), dialog);
+        dialog->setTextValue(QStringLiteral("Евгений Гидица · 103"));
+        dialog->accept();
+        QCOMPARE(backend->forwarded.size(), 1);
+        QCOMPARE(backend->forwarded.first(),
+                 (QStringList{QStringLiteral("chat91"), QStringLiteral("701"), QStringLiteral("103")}));
     }
 
     void createsTaskFromConfirmedMessageInBothHistories()

@@ -278,6 +278,16 @@ public:
     void attachTaskFile(const QString &taskId, const QString &localPath) override;
 
     void changeMessage(const QString &dialog, const QString &message, MessageAction action, const QString &value) override;
+    void forwardMessage(const QString &source, const QString &message, const QString &target) override
+    {
+        forwarded.append({source, message, target});
+    }
+    QList<QStringList> forwarded;
+    void changeChatMember(const QString &dialog, const QString &user, bool add) override
+    {
+        chatMemberChanges.append({dialog, user, add ? QStringLiteral("add") : QStringLiteral("remove")});
+    }
+    QList<QStringList> chatMemberChanges;
 
     QString messageActionDialog;
     QString messageActionId;

@@ -241,7 +241,9 @@ void applyDialogHeading(QDialog *dialog)
             return;
         }
     }
-    if (layout->menuBar())
+    // A framed dialog is already named by the platform title bar; a second, dark title strip under it
+    // only repeats the same words. Only a frameless dialog needs the heading to say what it is.
+    if (layout->menuBar() || !dialog->windowFlags().testFlag(Qt::FramelessWindowHint))
         return;
     auto *heading = dialog->findChild<QLabel *>(headingName, Qt::FindDirectChildrenOnly);
     if (!heading)

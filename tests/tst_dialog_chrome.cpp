@@ -61,9 +61,9 @@ private slots:
         const auto flags = dialog.windowFlags();
         dialog.resize(300, 140);
         dialog.show();
-        auto *heading = qobject_cast<QLabel *>(layout->menuBar());
-        QVERIFY(heading);
-        QCOMPARE(heading->accessibleName(), dialog.windowTitle());
+        // The platform title bar already names a framed dialog: no second, dark title strip inside it.
+        QVERIFY(!layout->menuBar());
+        QVERIFY(!dialog.findChild<QLabel *>(QStringLiteral("dialogContrastHeading")));
         QCOMPARE(dialog.windowFlags(), flags);
         QVERIFY(!workspace.findChild<QWidget *>(QStringLiteral("dialogContrastFrame"), Qt::FindDirectChildrenOnly));
         auto *frame = dialog.findChild<QWidget *>(QStringLiteral("dialogContrastFrame"));
@@ -71,7 +71,7 @@ private slots:
         QCOMPARE(frame->geometry(), dialog.rect());
         QCOMPARE(dialog.grab().toImage().pixelColor(1, dialog.height() / 2), QColor(QStringLiteral("#294d59")));
         dialog.setWindowTitle(QStringLiteral("Настройки этапов"));
-        QCOMPARE(heading->accessibleName(), dialog.windowTitle());
+        QVERIFY(!layout->menuBar());
         dialog.resize(360, 160);
         QCOMPARE(frame->geometry(), dialog.rect());
         input->setFocus();
@@ -80,8 +80,18 @@ private slots:
         QTest::keyClick(input, Qt::Key_Escape);
         QVERIFY(!dialog.isVisible());
         dialog.show();
-        QCOMPARE(layout->menuBar(), heading);
+        QVERIFY(!layout->menuBar());
         QCOMPARE(dialog.findChildren<QWidget *>(QStringLiteral("dialogContrastFrame")).size(), 1);
+
+        // A frameless dialog has no platform title, so the heading still names it.
+        QDialog frameless(&workspace, Qt::Dialog | Qt::FramelessWindowHint);
+        frameless.setWindowTitle(QStringLiteral("Без рамки"));
+        auto *framelessLayout = new QVBoxLayout(&frameless);
+        framelessLayout->addWidget(new QLineEdit(&frameless));
+        frameless.show();
+        auto *heading = qobject_cast<QLabel *>(framelessLayout->menuBar());
+        QVERIFY(heading);
+        QCOMPARE(heading->accessibleName(), frameless.windowTitle());
     }
 
     void strengthensAnExistingContentTitleOnce()
@@ -442,7 +452,7 @@ private slots:
         confirm.setEscapeButton(QMessageBox::Cancel);
         QSignalSpy finished(&confirm, &QDialog::finished);
         confirm.open();
-        QVERIFY(confirm.layout()->menuBar() && confirm.layout()->menuBar()->isVisible());
+        QVERIFY(!confirm.layout()->menuBar());
         QCOMPARE(confirm.defaultButton(), confirm.button(QMessageBox::Cancel));
         QTest::keyClick(&confirm, Qt::Key_Escape);
         QCOMPARE(finished.size(), 1);
@@ -452,7 +462,7 @@ private slots:
         input.setWindowTitle(QStringLiteral("Новый групповой чат"));
         input.setLabelText(QStringLiteral("Название"));
         input.show();
-        QVERIFY(input.layout()->menuBar() && input.layout()->menuBar()->isVisible());
+        QVERIFY(!input.layout()->menuBar());
         auto *field = input.findChild<QLineEdit *>();
         QVERIFY(field);
         QTest::keyClicks(field, "team");

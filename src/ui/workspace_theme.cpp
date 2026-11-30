@@ -98,6 +98,7 @@ QString styleSheet()
         QToolButton[role="toolButton"] { padding: @sXs@px @sS@px; }
         QPushButton:hover, QToolButton[role="toolButton"]:hover { background: @buttonHover@; }
         QPushButton:focus, QToolButton[role="toolButton"]:focus { border-color: @accent@; }
+        QDialogButtonBox { dialogbuttonbox-buttons-have-icons: 0; }
         QToolButton[role="toolButton"]:checked { color: @accent@; background: @tabSelected@; border-color: @tabSelectedBorder@; }
         QToolButton[role="toolButton"][popupMode="2"] { padding-right: @menuPad@px; }
         QPushButton::menu-indicator, QToolButton[role="toolButton"]::menu-indicator {
