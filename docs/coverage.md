@@ -20,24 +20,23 @@ scripts/coverage_report.py --build build-cov --source . --file cloud_calendar   
 ## Свод
 
 <!-- coverage:begin -->
-Lines: **92.3 %** (44402 of 48098), functions: **94.6 %** (5582 of 5903), files: 547.
+Lines: **92.8 %** (44639 of 48100), functions: **95.0 %** (5607 of 5905), files: 547.
 
 ### Modules by uncovered lines
 
 | Module | Lines | Covered | Uncovered |
 |---|---:|---:|---:|
-| src/ui | 29105 | 92.4 % | 2200 |
-| src/cloud | 12172 | 92.1 % | 965 |
-| src/core | 4685 | 94.7 % | 250 |
+| src/ui | 29107 | 92.9 % | 2066 |
+| src/cloud | 12172 | 92.6 % | 906 |
+| src/core | 4685 | 95.5 % | 210 |
 | src/app | 1134 | 82.1 % | 203 |
-| src/chromesignin | 432 | 90.7 % | 40 |
+| src/chromesignin | 432 | 91.2 % | 38 |
 | src/signin | 570 | 93.3 % | 38 |
 
 ### Files under 50 %, by uncovered lines
 
 | File | Lines | Covered | Uncovered | Functions covered |
 |---|---:|---:|---:|---:|
-| src/ui/board_drag_list.cpp | 73 | 17.8 % | 60 | 3/8 |
 | src/ui/gantt_rows.cpp | 31 | 6.5 % | 29 | 1/3 |
 | src/ui/universal/item_list_entry_accessible.cpp | 45 | 44.4 % | 25 | 6/11 |
 | src/ui/universal/field_error_text.cpp | 21 | 42.9 % | 12 | 1/1 |
@@ -60,26 +59,19 @@ Lines: **92.3 %** (44402 of 48098), functions: **94.6 %** (5582 of 5903), files:
 | src/ui/public_link_preview.cpp | 350 | 68.0 % | 112 | 22/28 |
 | src/cloud/worktime/cloud_worktime.cpp | 608 | 86.7 % | 81 | 41/41 |
 | src/ui/chat_panel_actions.cpp | 450 | 84.4 % | 70 | 34/47 |
-| src/cloud/projects_service_board.cpp | 501 | 87.6 % | 62 | 45/45 |
-| src/ui/board_drag_list.cpp | 73 | 17.8 % | 60 | 3/8 |
-| src/ui/universal/record_list_view.cpp | 449 | 87.1 % | 58 | 38/48 |
 | src/cloud/cloud_chat_badges.cpp | 507 | 89.7 % | 52 | 33/35 |
-| src/cloud/pull_channel.cpp | 286 | 82.2 % | 51 | 18/24 |
 | src/ui/message_files.cpp | 371 | 86.3 % | 51 | 38/43 |
 | src/ui/universal/record_card.cpp | 614 | 91.7 % | 51 | 38/42 |
 | src/cloud/projects_service.cpp | 615 | 91.9 % | 50 | 53/54 |
 | src/ui/calendar/event_card.cpp | 438 | 89.7 % | 45 | 39/42 |
 | src/cloud/cloud_backend.cpp | 579 | 92.9 % | 41 | 55/57 |
-| src/ui/universal/multiple_field_editor.cpp | 149 | 72.5 % | 41 | 11/13 |
-| src/chromesignin/chrome_signin.cpp | 432 | 90.7 % | 40 | 40/41 |
 | src/cloud/calendar/cloud_calendar.cpp | 1111 | 96.4 % | 40 | 120/126 |
 | src/cloud/chats_service.cpp | 562 | 92.9 % | 40 | 30/34 |
-| src/core/universal/filter_condition.cpp | 233 | 82.8 % | 40 | 20/20 |
 | src/ui/chat_video_previews.cpp | 181 | 77.9 % | 40 | 19/22 |
 | src/ui/projects_panel_directory.cpp | 252 | 84.1 % | 40 | 23/23 |
 | src/cloud/notification_popups.cpp | 496 | 92.1 % | 39 | 39/42 |
-| src/ui/board_column.cpp | 92 | 57.6 % | 39 | 5/12 |
 | src/ui/chat_panel_events.cpp | 338 | 88.5 % | 39 | 35/35 |
+| src/chromesignin/chrome_signin.cpp | 432 | 91.2 % | 38 | 40/41 |
 | src/core/calendar/demo_calendar.cpp | 546 | 93.4 % | 36 | 84/86 |
 | src/cloud/chats_service_search.cpp | 341 | 89.7 % | 35 | 24/24 |
 | src/ui/universal/record_card_editing.cpp | 388 | 91.0 % | 35 | 28/30 |
@@ -89,6 +81,7 @@ Lines: **92.3 %** (44402 of 48098), functions: **94.6 %** (5582 of 5903), files:
 | src/ui/universal/agenda_list.cpp | 184 | 81.5 % | 34 | 16/20 |
 | src/ui/chat_composer.cpp | 516 | 93.6 % | 33 | 69/73 |
 | src/cloud/notifications_service.cpp | 490 | 93.5 % | 32 | 49/50 |
+| src/cloud/projects_service_board.cpp | 501 | 93.6 % | 32 | 45/45 |
 | src/core/message_markup.cpp | 558 | 94.3 % | 32 | 36/36 |
 | src/ui/notifications_panel_actions.cpp | 157 | 79.6 % | 32 | 15/18 |
 | src/ui/task_card_controller_errors.cpp | 158 | 79.7 % | 32 | 1/1 |
@@ -96,6 +89,7 @@ Lines: **92.3 %** (44402 of 48098), functions: **94.6 %** (5582 of 5903), files:
 | src/cloud/chats_service_actions.cpp | 255 | 87.8 % | 31 | 20/20 |
 | src/ui/calendar/calendar_panel.cpp | 563 | 94.5 % | 31 | 60/61 |
 | src/ui/projects_panel_errors.cpp | 89 | 65.2 % | 31 | 1/1 |
+| src/ui/board_drag_list.cpp | 73 | 58.9 % | 30 | 4/8 |
 | src/cloud/chats_service_history.cpp | 341 | 91.5 % | 29 | 25/26 |
 | src/cloud/portal_http.cpp | 582 | 95.0 % | 29 | 57/60 |
 | src/cloud/tasks_service_edit.cpp | 258 | 88.8 % | 29 | 17/17 |
@@ -110,12 +104,14 @@ Lines: **92.3 %** (44402 of 48098), functions: **94.6 %** (5582 of 5903), files:
 | src/ui/history_list_interaction.cpp | 329 | 92.1 % | 26 | 26/29 |
 | src/ui/calendar/event_form.cpp | 847 | 97.0 % | 25 | 69/73 |
 | src/ui/universal/item_list_entry_accessible.cpp | 45 | 44.4 % | 25 | 6/11 |
+| src/ui/board_column.cpp | 92 | 73.9 % | 24 | 9/12 |
 | src/ui/calendar/event_text.cpp | 182 | 86.8 % | 24 | 20/20 |
 | src/ui/history_list.cpp | 560 | 95.7 % | 24 | 55/55 |
 | src/ui/task_detail_editor.cpp | 625 | 96.2 % | 24 | 66/66 |
 | src/ui/universal/record_filter_bar.cpp | 192 | 87.5 % | 24 | 26/31 |
 | src/ui/projects_panel_board.cpp | 175 | 86.9 % | 23 | 22/24 |
 | src/ui/reaction_people_card.cpp | 157 | 85.4 % | 23 | 6/8 |
+| src/cloud/pull_channel.cpp | 286 | 92.3 % | 22 | 19/24 |
 | src/cloud/cloud_message_uploads.cpp | 178 | 88.2 % | 21 | 17/18 |
 | src/cloud/projects_service_chats.cpp | 312 | 93.3 % | 21 | 20/20 |
 | src/core/notification_targets.cpp | 445 | 95.3 % | 21 | 37/38 |
@@ -128,7 +124,6 @@ Lines: **92.3 %** (44402 of 48098), functions: **94.6 %** (5582 of 5903), files:
 | src/ui/chat_panel_search.cpp | 135 | 86.7 % | 18 | 12/13 |
 | src/ui/main_window.cpp | 473 | 96.2 % | 18 | 59/60 |
 | src/ui/row_text_selection.cpp | 155 | 88.4 % | 18 | 16/16 |
-| src/core/universal/field_value.cpp | 299 | 94.3 % | 17 | 104/113 |
 | src/ui/chat_panel_directory.cpp | 470 | 96.4 % | 17 | 40/43 |
 | src/ui/notifications_panel_history.cpp | 256 | 93.4 % | 17 | 29/29 |
 | src/ui/people_suggestions.cpp | 231 | 92.6 % | 17 | 27/27 |
@@ -137,13 +132,13 @@ Lines: **92.3 %** (44402 of 48098), functions: **94.6 %** (5582 of 5903), files:
 | src/ui/universal/link_field_editor.cpp | 190 | 91.6 % | 16 | 13/16 |
 | src/cloud/cloud_portal_status.cpp | 117 | 87.2 % | 15 | 15/15 |
 | src/signin/session_restore.cpp | 135 | 88.9 % | 15 | 10/11 |
-| src/ui/projects_panel.cpp | 378 | 96.0 % | 15 | 29/34 |
 | src/ui/row_interaction.cpp | 223 | 93.3 % | 15 | 24/25 |
 | src/ui/task_card_controller_events.cpp | 142 | 89.4 % | 15 | 16/18 |
 | src/ui/task_card_requisites.cpp | 413 | 96.4 % | 15 | 49/52 |
 | src/ui/universal/multifield_field_editor.cpp | 106 | 85.8 % | 15 | 10/11 |
 | src/cloud/chat_timeline.cpp | 120 | 88.3 % | 14 | 28/29 |
 | src/cloud/cloud_channels.cpp | 138 | 89.9 % | 14 | 12/12 |
+| src/ui/projects_panel.cpp | 378 | 96.3 % | 14 | 30/34 |
 | src/ui/workspace_message_previews.cpp | 376 | 96.3 % | 14 | 34/34 |
 | src/cloud/tasks_service.cpp | 134 | 90.3 % | 13 | 10/10 |
 | src/ui/board_columns.cpp | 123 | 89.4 % | 13 | 7/7 |
@@ -175,9 +170,12 @@ Lines: **92.3 %** (44402 of 48098), functions: **94.6 %** (5582 of 5903), files:
 | src/cloud/tasks_service_relations.cpp | 69 | 87.0 % | 9 | 4/4 |
 | src/core/calendar/calendar_api.cpp | 29 | 69.0 % | 9 | 10/14 |
 | src/core/demo_backend.cpp | 693 | 98.7 % | 9 | 95/96 |
+| src/core/universal/field_value.cpp | 299 | 97.0 % | 9 | 111/113 |
 | src/ui/emoji_panel.cpp | 108 | 91.7 % | 9 | 8/10 |
 | src/ui/message_files_voice.cpp | 56 | 83.9 % | 9 | 3/3 |
 | src/ui/portal_dnd_control.cpp | 87 | 89.7 % | 9 | 8/9 |
+| src/ui/universal/record_list_view.cpp | 449 | 98.0 % | 9 | 45/48 |
+| src/core/universal/filter_condition.cpp | 233 | 96.6 % | 8 | 20/20 |
 | src/ui/calendar/calendar_section.cpp | 172 | 95.3 % | 8 | 31/34 |
 | src/ui/calendar/recurrence_editor.cpp | 249 | 96.8 % | 8 | 18/18 |
 | src/ui/chat_text_edit.cpp | 169 | 95.3 % | 8 | 18/19 |
@@ -277,6 +275,7 @@ Lines: **92.3 %** (44402 of 48098), functions: **94.6 %** (5582 of 5903), files:
 | src/ui/task_description/safe_document.cpp | 2 | 0.0 % | 2 | 0/1 |
 | src/ui/universal/card_value_view.cpp | 163 | 98.8 % | 2 | 18/18 |
 | src/ui/universal/choice_field_editor.cpp | 69 | 97.1 % | 2 | 8/8 |
+| src/ui/universal/multiple_field_editor.cpp | 149 | 98.7 % | 2 | 13/13 |
 | src/ui/universal/number_field_editor.cpp | 57 | 96.5 % | 2 | 9/9 |
 | src/ui/workspace_row_style.cpp | 19 | 89.5 % | 2 | 4/4 |
 | src/ui/workspace_theme.cpp | 36 | 94.4 % | 2 | 2/2 |
@@ -575,7 +574,7 @@ Lines: **92.3 %** (44402 of 48098), functions: **94.6 %** (5582 of 5903), files:
 | src/ui/universal/month_grid.h | 3 | 100.0 % | 0 | 3/3 |
 | src/ui/universal/month_grid_layout.h | 0 | 100.0 % | 0 | 0/0 |
 | src/ui/universal/multifield_field_editor.h | 3 | 100.0 % | 0 | 3/3 |
-| src/ui/universal/multiple_field_editor.h | 2 | 100.0 % | 0 | 2/2 |
+| src/ui/universal/multiple_field_editor.h | 4 | 100.0 % | 0 | 4/4 |
 | src/ui/universal/number_field_editor.h | 2 | 100.0 % | 0 | 2/2 |
 | src/ui/universal/people_field_editor.h | 2 | 100.0 % | 0 | 2/2 |
 | src/ui/universal/read_only_field_editor.cpp | 21 | 100.0 % | 0 | 2/2 |
@@ -619,7 +618,7 @@ Lines: **92.3 %** (44402 of 48098), functions: **94.6 %** (5582 of 5903), files:
 - `src/cloud/cloud_message_uploads.cpp`: `bx::`:47
 - `src/cloud/notification_popups.cpp`: `bx::NotificationsService::handleIncomingNoticePull`:78, `bx::NotificationsService::noticeHistoryRead`:589, `bx::NotificationsService::resetReconnectSettings`:570
 - `src/cloud/notifications_service.cpp`: `bx::NotificationsService::historyRequestKey`:93
-- `src/cloud/pull_channel.cpp`: `bx::PullChannel::PullChannel`:56, `bx::PullChannel::PullChannel`:57, `bx::PullChannel::PullChannel`:63, `bx::PullChannel::PullChannel`:67, `bx::PullChannel::PullChannel`:80, `bx::PullChannel::subscribeOwnRoutes`:87
+- `src/cloud/pull_channel.cpp`: `bx::PullChannel::PullChannel`:56, `bx::PullChannel::PullChannel`:57, `bx::PullChannel::PullChannel`:63, `bx::PullChannel::PullChannel`:67, `bx::PullChannel::PullChannel`:80
 - `src/core/notification_targets.cpp`: `auto bx::decodeNotificationContent`:541
 - `src/ui/chat_composer.cpp`: `bx::ui::ChatComposer::ChatComposer`:43, `bx::ui::ChatComposer::clearTypingIndicator`:376, `bx::ui::ChatComposer::forgetDraftImages`:207, `bx::ui::ChatComposer::stageImage`:649
 - `src/ui/chat_panel_actions.cpp`: `bx::ChatPanel::actOnMessageReaction`:144, `bx::ChatPanel::addMessageActions`:342, `bx::ChatPanel::addMessageActions`:345, `bx::ChatPanel::addMessageActions`:347, `bx::ChatPanel::addMessageActions`:195, `bx::ChatPanel::addMessageActions`:222, `bx::ChatPanel::addMessageActions`:265, `bx::ChatPanel::addMessageActions`:340, `bx::ChatPanel::addMessageActions`:231, `bx::ChatPanel::showChatAssets`:445, `bx::ChatPanel::showChatAssets`:455, `bx::ChatPanel::showChatAssets`:501, `bx::ChatPanel::showChatAssets`:517
@@ -651,6 +650,9 @@ Lines: **92.3 %** (44402 of 48098), functions: **94.6 %** (5582 of 5903), files:
 | `src/cloud/employees/cloud_employee_source.cpp` — повторная проверка `live()` после `enrich` | аварийная защита | `enrich` сам вызывает продолжение только для живого запроса, повторная проверка не может сработать |
 | `src/cloud/calendar/cloud_calendar.cpp` — `entryFields`: конец события на весь день раньше начала | аварийная защита | `submitEntry` отказывает в таком событии раньше («Укажите корректные дату и время события») |
 | `src/ui/public_link_preview.cpp` — `PublicLinkPreviewFetcher`: DNS, загрузка страницы и картинки | сеть наружу | загрузчик берёт только публичный адрес и отказывается от адресов этой машины, поэтому локальная заглушка недостижима по замыслу; разбор HTML, адресов и картинок покрыт в `tst_public_link_preview` |
+| `src/app/client_update.cpp` — `ClientUpdateChecker::fetchLatest` | сеть наружу | запрос идёт на фиксированный адрес GitHub Releases; разбор ответа и сравнение версий покрыты в `tst_client_update` |
+| `src/ui/board_drag_list.cpp`, `src/ui/board_column.cpp` — перенос карточки мышью: подсветка колонки, сброс, запрос переноса, «отставка» списка во время перетаскивания | нужен настоящий дисплей | на платформе offscreen `QDrag::exec` возвращается сразу (это покрыто в `tst_ui_board_drag`); сам перенос проверяет `tst_ui_projects kanbanNativeDragMovesOnlyBetweenRealColumns` под X11 с `xdotool`, которого на машине нет |
+| `src/core/universal/filter_condition.cpp` — возвраты после полного `switch` и полного списка имён | аварийная защита | каждый `switch` перечисляет все значения перечисления, таблицы имён полны |
 
 ## Тестовая инфраструктура
 

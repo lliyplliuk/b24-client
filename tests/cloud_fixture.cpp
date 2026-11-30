@@ -91,6 +91,16 @@ void CloudFixture::pushMessage(const QString &mid, const QString &id, int chatId
                {QStringLiteral("notify"), true}, {QStringLiteral("message"), message}}, age);
 }
 
+void CloudFixture::pushRaw(const QString &frame)
+{
+    clients.last()->sendTextMessage(frame);
+}
+
+quint16 CloudFixture::pullPort() const
+{
+    return websocket.serverPort();
+}
+
 bool CloudFixture::waitForPullDelivery()
 {
     // The client handles earlier frames before replying to this application-level ping.

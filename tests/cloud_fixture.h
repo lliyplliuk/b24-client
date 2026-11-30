@@ -54,6 +54,11 @@ public:
     void pushMessage(const QString &mid, const QString &id, int chatId = 91, int author = 22,
                      bool important = false, int age = 0, bool messageMute = false);
     bool waitForPullDelivery();
+    // Sends a text frame as is to the newest pull client (framing and batching tests).
+    void pushRaw(const QString &frame);
+    // The local pull server, for a hand-written pull.config.get route.
+    quint16 pullPort() const;
+    int pullConnections() const { return int(clients.size()); }
     void closePull();
     void releaseHeldOnlineResponse();
     void releaseHeldChatResponse();
