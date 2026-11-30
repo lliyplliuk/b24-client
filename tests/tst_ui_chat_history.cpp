@@ -2422,6 +2422,140 @@ private slots:
         QVERIFY(scroll->value() < scroll->maximum());
     }
 
+    void historyAtBottomStaysAtBottomWhileRowsAndPanelChange()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->holdMessageImages = true;
+        QByteArray photoBytes;
+        {
+            QBuffer buffer(&photoBytes);
+            QVERIFY(buffer.open(QIODevice::WriteOnly));
+            QImage photo(400, 300, QImage::Format_ARGB32);
+            photo.fill(QColor("#7a8c99"));
+            QVERIFY(photo.save(&buffer, "PNG"));
+        }
+        const auto now = QDateTime::currentDateTime();
+        auto &history = backend->messages;
+        history.clear();
+        for (int i = 0; i < 30; ++i)
+            history.append(Message{QString::number(101 + i), i % 2 ? QStringLiteral("Евгений") : QStringLiteral("Вы"),
+                                   QStringLiteral("Сообщение %1").arg(i), now.addSecs((i - 40) * 30)});
+        for (int i = 0; i < 30; ++i)
+            history[i].outgoing = i % 2 == 0;
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(960, 600);
+        window.show();
+        QApplication::setActiveWindow(&window);
+        auto *list = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
+        auto *composer = dynamic_cast<ui::ChatComposer *>(window.findChild<QFrame *>(QStringLiteral("chatComposer")));
+        QVERIFY(list && composer);
+        QTRY_COMPARE(list->count(), 30);
+        auto *scroll = list->verticalScrollBar();
+        const auto lastBottom = [list] {
+            return list->visualItemRect(list->item(list->count() - 1)).bottom();
+        };
+        const auto atBottom = [list, scroll, &lastBottom] {
+            return scroll->maximum() > 0 && scroll->value() == scroll->maximum()
+                && lastBottom() <= list->viewport()->height() && lastBottom() >= list->viewport()->height() - 12;
+        };
+        const auto state = [list, scroll, &lastBottom] {
+            return QStringLiteral("scroll %1/%2, last row bottom %3, viewport %4")
+                .arg(scroll->value()).arg(scroll->maximum()).arg(lastBottom()).arg(list->viewport()->height());
+        };
+        QTRY_VERIFY2(atBottom(), qPrintable(state()));
+
+        int next = 131;
+        const auto incoming = [&](bool outgoing, bool withPhoto) {
+            Message message{QString::number(next), outgoing ? QStringLiteral("Вы") : QStringLiteral("Евгений"),
+                            QStringLiteral("Ответ %1").arg(next), now.addSecs(next - 140)};
+            message.outgoing = outgoing;
+            message.unread = !outgoing;
+            message.replyId = QString::number(next - 2);
+            if (withPhoto) {
+                MessageFile file;
+                file.id = QString::number(next);
+                file.name = QStringLiteral("Фото %1.png").arg(next);
+                file.size = 4000;
+                file.downloadUrl = QUrl(QStringLiteral("https://example.bitrix24.ru/download/%1").arg(next));
+                file.previewUrl = QUrl(QStringLiteral("https://example.bitrix24.ru/preview/%1").arg(next));
+                message.files = {file};
+            }
+            ++next;
+            history.append(message);
+            emit backend->chatMessagesLoaded(QStringLiteral("c-1"), history);
+            return message;
+        };
+
+        // A click on the free space beside a message near the top makes it the current row.
+        const QPoint besideTopRow(list->viewport()->width() - 12, 30);
+        auto *clicked = list->itemAt(besideTopRow);
+        QVERIFY(clicked);
+        QTest::mouseClick(list->viewport(), Qt::LeftButton, {}, besideTopRow);
+        QCOMPARE(list->currentItem(), clicked);
+        QTRY_VERIFY2(atBottom(), qPrintable(QStringLiteral("click: ") + state()));
+
+        // Someone types (the indicator takes space under the history), then sends a photo with a quote.
+        emit backend->chatTypingChanged(QStringLiteral("c-1"), QStringLiteral("2"), 5000);
+        QTRY_VERIFY2(atBottom(), qPrintable(QStringLiteral("typing: ") + state()));
+        const auto photo = incoming(false, true);
+        emit backend->chatTypingChanged(QStringLiteral("c-1"), QStringLiteral("2"), 0);
+        QTRY_COMPARE(list->count(), 31);
+        QTRY_VERIFY2(atBottom(), qPrintable(QStringLiteral("incoming: ") + state()));
+        const auto readIncoming = [&backend](const QString &id) {
+            return std::any_of(backend->reads.cbegin(), backend->reads.cend(), [&id](const auto &call) {
+                return call.scope == QStringLiteral("c-1") && call.incoming.contains(id);
+            });
+        };
+        QTRY_VERIFY(readIncoming(photo.id));
+
+        // The preview arrives later and makes the row taller.
+        const int rowHeight = list->visualItemRect(list->item(30)).height();
+        QTRY_VERIFY(backend->imageRequests.contains(photo.files.front().previewUrl));
+        emit backend->messageImageLoaded(photo.files.front().previewUrl, photoBytes);
+        QTRY_VERIFY(list->visualItemRect(list->item(30)).height() > rowHeight + 40);
+        QTRY_VERIFY2(atBottom(), qPrintable(QStringLiteral("preview: ") + state()));
+
+        // Own multi-line message: the composer grows, the message is sent, the composer shrinks.
+        composer->input()->setFocus();
+        for (int line = 0; line < 4; ++line) {
+            QTest::keyClicks(composer->input(), QStringLiteral("line %1").arg(line));
+            QTest::keyClick(composer->input(), Qt::Key_Return, Qt::ShiftModifier);
+        }
+        QTRY_VERIFY2(atBottom(), qPrintable(QStringLiteral("composing: ") + state()));
+        QTest::keyClick(composer->input(), Qt::Key_Return);
+        incoming(true, false);
+        QTRY_COMPARE(list->count(), 32);
+        QTRY_VERIFY2(atBottom(), qPrintable(QStringLiteral("own: ") + state()));
+
+        // A reaction under the last message grows it as well.
+        static_cast<ui::HistoryList *>(list)->confirmMessageReaction(QString::number(next - 1),
+                                                                     QStringLiteral("like"), true);
+        QTRY_VERIFY2(atBottom(), qPrintable(QStringLiteral("reaction: ") + state()));
+
+        emit backend->chatReadConfirmed(QStringLiteral("c-1"), {photo.id}, 0);
+        QTRY_VERIFY2(atBottom(), qPrintable(QStringLiteral("read: ") + state()));
+        window.resize(820, 640);
+        QTRY_VERIFY2(atBottom(), qPrintable(QStringLiteral("narrower: ") + state()));
+        window.resize(1100, 560);
+        QTRY_VERIFY2(atBottom(), qPrintable(QStringLiteral("wider: ") + state()));
+        QApplication::setActiveWindow(nullptr);
+        incoming(false, true);
+        QTRY_COMPARE(list->count(), 33);
+        QTRY_VERIFY2(atBottom(), qPrintable(QStringLiteral("inactive: ") + state()));
+        emit backend->chatMessagesLoaded(QStringLiteral("c-1"), history);
+        QTRY_VERIFY2(atBottom(), qPrintable(QStringLiteral("repeat: ") + state()));
+        QApplication::setActiveWindow(&window);
+        QTRY_VERIFY2(atBottom(), qPrintable(QStringLiteral("active: ") + state()));
+        QTRY_VERIFY(readIncoming(QString::number(next - 1)));
+
+        // Scrolled up: nothing moves the reader.
+        scroll->setValue(scroll->maximum() / 2);
+        const int kept = scroll->value();
+        incoming(false, false);
+        QTRY_COMPARE(list->count(), 34);
+        QCOMPARE(scroll->value(), kept);
+    }
+
     void unreadBoundaryAnchorsHistoryAndStaysOutOfSearch()
     {
         QFETCH(bool, task);

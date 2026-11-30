@@ -659,8 +659,14 @@ void HistoryList::renderHistory(bool preserve)
     for (int i = 0; i < count(); ++i) {
         auto *entry = item(i);
         const auto id = entry->data(workspace::Id).toString();
-        if (id == selected)
+        if (id == selected) {
+            // Restoring the clicked row must not scroll to it: the reader stays at the latest
+            // message or where the anchor below puts the view.
+            const bool autoScrolling = hasAutoScroll();
+            setAutoScroll(false);
             setCurrentItem(entry, QItemSelectionModel::NoUpdate);
+            setAutoScroll(autoScrolling);
+        }
         if (textSelection && entry->data(workspace::ReceiptMessageId).toString() == textSelection->messageId)
             delegate->restoreTextSelection(model()->index(i, 0), *textSelection);
         if (id != anchor)
