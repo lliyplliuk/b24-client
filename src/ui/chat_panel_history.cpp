@@ -1,4 +1,5 @@
 #include "ui/chat_panel.h"
+#include "ui/colleague_workday_watch.h"
 #include "ui/chat_widgets.h"
 #include "ui/chat_view_bar.h"
 #include "ui/workspace_presentation.h"
@@ -48,6 +49,12 @@ void ChatPanel::updateChatContactPresentation()
     QStringList details;
     if (known)
         details.append(online ? QStringLiteral("В сети") : QStringLiteral("Не в сети"));
+    if (m_chatContactIsPerson && m_colleagueWorkday) {
+        const ColleagueWorkday workday = m_colleagueWorkday->state(m_chatContactId);
+        const QString words = details.isEmpty() ? colleagueWorkdayText(workday) : colleagueWorkdayPhrase(workday);
+        if (!words.isEmpty())
+            details.append(words);
+    }
     if (m_chatContactIsPerson && !m_chatContactPosition.trimmed().isEmpty())
         details.append(m_chatContactPosition.simplified());
     const auto text = details.join(QStringLiteral(" · "));
@@ -77,6 +84,7 @@ void ChatPanel::openChatRow(const QListWidgetItem &item)
     const auto avatar = workspace::AvatarKind(item.data(workspace::AvatarType).toInt());
     m_chatAvatar->setTitle(name, avatar);
     m_chatContactIsPerson = m_chatScope == 0 && avatar == workspace::AvatarKind::Person;
+    m_chatContactId = m_chatContactIsPerson ? chatId : QString();
     m_chatContactUntil = item.data(workspace::ContactOnlineUntil).toDateTime();
     m_chatContactPosition = item.data(workspace::ContactPosition).toString();
     updateChatContactPresentation();
@@ -107,6 +115,8 @@ void ChatPanel::openChatRow(const QListWidgetItem &item)
     m_messageSearchQuery.clear();
     m_messageSearchScope.clear();
     m_currentChatId = chatId;
+    if (m_chatContactIsPerson)
+        m_colleagueWorkday->request({chatId}); // one read as the chat opens
     static_cast<ui::HistoryList *>(m_chatMessages)->resetHistory(chatId);
     m_chatPinned->setMessages({});
     if (m_contextDialogId != chatId)
@@ -183,6 +193,7 @@ void ChatPanel::closeCurrentChat(bool scopeChanged)
     m_chatTitle->setToolTip({});
     m_chatAvatar->setTitle({});
     m_chatContactIsPerson = false;
+    m_chatContactId.clear();
     updateChatContactPresentation();
     m_chatPinned->setMessages({});
     m_chatAvatarUrl.clear();

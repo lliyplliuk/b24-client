@@ -1,10 +1,14 @@
 #pragma once
 
+#include "ui/glyphs.h"
+
 #include <QColor>
 #include <QMetaType>
 #include <QString>
 #include <QUrl>
 #include <QVariant>
+
+#include <optional>
 
 namespace bx::ui {
 
@@ -20,6 +24,11 @@ struct FieldCell {
     bool numeric = false;   // numbers and money align right
     bool flag = false;      // one yes/no value: drawn as a mark («Да») or nothing («Нет»), text stays for readers
     bool check = false;     // the flag is «Да»
+    // Added by a section, not by the renderer (RecordListView::setCellDecorator): a quieter second line
+    // under the text, and a small mark on the avatar's corner in its colour.
+    QString caption{};
+    std::optional<Glyph> badge{};
+    QColor badgeColor{};
 };
 
 // Model role that carries a FieldCell (QVariant) to FieldCellPainter.

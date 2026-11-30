@@ -1,4 +1,6 @@
 #include "ui/chat_panel.h"
+#include "core/worktime/worktime_api.h"
+#include "ui/colleague_workday_watch.h"
 #include "ui/new_chat_dialog.h"
 #include "ui/history_surface.h"
 #include "ui/chat_widgets.h"
@@ -50,6 +52,7 @@ void ChatPanel::resetAccount()
     m_retainedTaskChat = {};
     m_retainedTaskChatRow = -1;
     m_taskChatBadgesRequested = false;
+    m_colleagueWorkday->clear();
     if (m_active && !m_backend->settingsScope().isEmpty())
         requestCurrentChatList();
 }
@@ -76,6 +79,11 @@ void ChatPanel::connectBackend()
         if (current && (current->window() == window() || current->window() == m_workspace.card()))
             scheduleVisibleChatRead();
     });
+    // The workday of the person in the open personal chat, said after the presence in the header.
+    m_colleagueWorkday = new ui::ColleagueWorkdayWatch(m_backend->domains().get<WorktimeApi>(), this, [this] {
+        return m_chatContactIsPerson && !m_chatContactId.isEmpty() ? QStringList{m_chatContactId} : QStringList{};
+    });
+    connect(m_colleagueWorkday, &ui::ColleagueWorkdayWatch::changed, this, &ChatPanel::updateChatContactPresentation);
     m_chatContactTimer = new QTimer(this);
     m_chatContactTimer->setSingleShot(true);
     connect(m_chatContactTimer, &QTimer::timeout, this, &ChatPanel::updateChatContactPresentation);

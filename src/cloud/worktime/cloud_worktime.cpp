@@ -1,7 +1,9 @@
 #include "cloud/worktime/cloud_worktime.h"
 
 #include "cloud/cloud_module_host.h"
+#include "core/operation_catalog.h"
 #include "core/origin_guard.h"
+#include "core/tunables.h"
 
 #include <QDateTime>
 #include <QDeadlineTimer>
@@ -25,6 +27,10 @@ constexpr int exportPollLimit = 40;
 const auto workdayRead = operationKey(OperationKind::Workday);
 const auto workdayWrite = operationKey(OperationKind::WorkdayChange);
 const auto sheetPath = u"/timeman/timeman.php"_s;
+// Colleagues' workdays: a read; optional, so a failure shows nothing and says nothing. Each batch has
+// its own key (a counter), so two pages never join one request.
+constexpr OperationSpec kColleagueWorkdaysOp(QLatin1String("colleague-workdays:"), 1, RequestPolicy::Optional,
+                                             OperationAccess::Read, false, false, QLatin1String("worktime"), nullptr);
 
 bool actionConfirmed(QStringView action, WorkdayState state)
 {
@@ -341,6 +347,94 @@ void CloudWorktime::reset()
     m_exportMonth = {};
     m_exportFields.clear();
     m_export.reset();
+    m_colleaguesRefused = false; // the next account has its own rights
+    m_refusedColleagues.clear();
+}
+
+void CloudWorktime::sessionRenewed()
+{
+    const bool refused = m_colleaguesRefused;
+    const QSet<QString> refusedPeople = m_refusedColleagues;
+    reset();
+    m_colleaguesRefused = refused;
+    m_refusedColleagues = refusedPeople;
+}
+
+void CloudWorktime::registerOperations(OperationCatalog &catalog)
+{
+    catalog.add(kColleagueWorkdaysOp);
+}
+
+void CloudWorktime::requestColleagueWorkdays(const QStringList &userIds)
+{
+    if (m_colleaguesRefused)
+        return;
+    static const QRegularExpression userId(u"^[1-9][0-9]{0,18}$"_s);
+    QStringList ids;
+    for (const QString &id : userIds)
+        // Only plain user ids go into a batch command; people refused before are not asked again.
+        if (userId.match(id).hasMatch() && !ids.contains(id) && !m_refusedColleagues.contains(id))
+            ids.append(id);
+    if (ids.isEmpty())
+        return;
+    const quint64 revision = m_revision;
+    // "Today" is the portal's: wait for its zone (or the defaults) before reading.
+    m_host.whenCultureLoaded([this, revision, ids] {
+        if (revision != m_revision || m_colleaguesRefused)
+            return;
+        for (qsizetype first = 0; first < ids.size(); first += tunables::kColleagueWorkdayBatch)
+            readColleagueWorkdays(ids.mid(first, tunables::kColleagueWorkdayBatch));
+    });
+}
+
+void CloudWorktime::readColleagueWorkdays(const QStringList &userIds)
+{
+    PortalHttp::BatchCommands commands;
+    for (const QString &id : userIds)
+        commands.append({u"u"_s + id, u"timeman.status?USER_ID="_s + id});
+    const quint64 revision = m_revision;
+    const QString operation = OperationCatalog::key(kColleagueWorkdaysOp, {QString::number(++m_colleagueRequests)});
+    m_host.http().restBatch(commands, operation,
+        PortalHttp::Handler([this, revision, userIds](const QJsonValue &batch) {
+            if (revision != m_revision || m_colleaguesRefused)
+                return;
+            const QJsonObject answer = batch.toObject();
+            // Errors that last the session: the feature is off, or one person may not be seen (a head
+            // sees only the people under them). Other errors are transient: the next read asks again.
+            const QJsonObject errors = answer.value(u"result_error").toObject();
+            QSet<QString> denied;
+            bool off = false;
+            for (const QString &id : userIds) {
+                const QString code = errors.value(u"u"_s + id).toObject().value(u"error").toString();
+                if (code == u"ACCESS_DENIED")
+                    denied.insert(id);
+                else if (code == u"TIMEMAN_TOOL_DISABLED" || code == u"ERROR_METHOD_NOT_FOUND"
+                         || code.compare(u"insufficient_scope", Qt::CaseInsensitive) == 0)
+                    off = true;
+            }
+            // One person refused (a personal chat) is only that person; several, all refused, is the feature.
+            if (off || (userIds.size() > 1 && denied.size() == userIds.size())) {
+                m_colleaguesRefused = true;
+                emit colleagueWorkdaysUnavailable();
+                return;
+            }
+            m_refusedColleagues.unite(denied);
+            // An empty result comes as [] rather than {}.
+            const QJsonObject results = answer.value(u"result").toObject();
+            const QDateTime now = QDateTime::currentDateTime();
+            QHash<QString, ColleagueWorkday> states;
+            for (const QString &id : userIds) {
+                const QJsonValue status = results.value(u"u"_s + id);
+                if (!status.isObject())
+                    continue;
+                const ColleagueWorkday state = colleagueWorkdayFromStatus(status.toObject(), now, m_host.culture().zone);
+                if (state != ColleagueWorkday::Unknown)
+                    states.insert(id, state);
+            }
+            if (!states.isEmpty())
+                emit colleagueWorkdaysLoaded(states);
+        }, [](const QString &) {}),
+        operation);
 }
 
 void CloudWorktime::requestWorkday()

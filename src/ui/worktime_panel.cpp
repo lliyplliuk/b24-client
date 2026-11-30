@@ -3,6 +3,7 @@
 #include "ui/glyph_button.h"
 
 #include "core/operations.h"
+#include "core/worktime/colleague_workday.h"
 
 #include "ui/workspace_style.h"
 #include "ui/saved_file_offer.h"
@@ -41,12 +42,15 @@ QString monthKey(const QDate &month)
     return month.toString(QStringLiteral("yyyy-MM"));
 }
 
-QString dayState(WorkdayState state)
+// Started, on a break, finished, not started: the words of a colleague's day (colleague_workday).
+QString dayState(const WorkdayStatus &status)
 {
-    switch (state) {
-    case WorkdayState::Closed: return QStringLiteral("Рабочий день закрыт");
-    case WorkdayState::Running: return QStringLiteral("Рабочий день идёт");
-    case WorkdayState::Paused: return QStringLiteral("Рабочий день на паузе");
+    if (const QString words = colleagueWorkdayText(ownWorkdayState(status)); !words.isEmpty())
+        return words;
+    switch (status.state) {
+    case WorkdayState::Closed:
+    case WorkdayState::Running:
+    case WorkdayState::Paused: break;
     case WorkdayState::Expired: return QStringLiteral("Предыдущий рабочий день не закрыт");
     case WorkdayState::Unavailable: return QStringLiteral("Учёт рабочего времени недоступен");
     }
@@ -405,7 +409,7 @@ void WorktimePanel::updateControls()
     const auto state = m_workday.state;
     const bool demoUnavailable = m_backend->isDemo() && m_hasWorkday && state == WorkdayState::Unavailable;
     m_workdayStatus->setText(!m_online ? QStringLiteral("Нет связи с порталом")
-        : m_loadingWorkday && !m_hasWorkday ? QStringLiteral("Проверяем рабочий день…") : dayState(state));
+        : m_loadingWorkday && !m_hasWorkday ? QStringLiteral("Проверяем рабочий день…") : dayState(m_workday));
     setLoadingIndicator(m_workdayStatus, m_online && m_loadingWorkday && !m_hasWorkday);
     const bool running = state == WorkdayState::Running;
     const bool paused = state == WorkdayState::Paused;

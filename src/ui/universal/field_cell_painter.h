@@ -19,6 +19,11 @@ public:
     // Photos of people by avatar url; nullptr or a null pixmap draws the initials.
     void setAvatarSource(RequisiteAvatarSource source) { m_avatars = std::move(source); }
 
+    // The height of a row in `font`: one line, or the text with a caption under it (FieldCell::caption).
+    static int rowHeight(const QFont &font, bool caption);
+    // The caption's font: the secondary step of the type ladder.
+    static QFont captionFont(const QFont &font);
+
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override;
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
 

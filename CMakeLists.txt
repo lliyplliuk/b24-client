@@ -30,6 +30,8 @@ add_library(bxcore STATIC
     src/core/domain_registry.cpp
     src/core/worktime/worktime_api.h
     src/core/worktime/worktime_api.cpp
+    src/core/worktime/colleague_workday.h
+    src/core/worktime/colleague_workday.cpp
     src/core/worktime/demo_worktime.h
     src/core/worktime/demo_worktime.cpp
     src/core/calendar/calendar_models.h
@@ -243,6 +245,8 @@ add_library(bxwidgets STATIC
     src/ui/main_window_files.cpp
     src/ui/main_window_sections.cpp
     src/ui/avatar_painter.cpp
+    src/ui/colleague_workday_watch.h
+    src/ui/colleague_workday_watch.cpp
     src/ui/card_row_painter.cpp
     src/ui/directory_row_painter.cpp
     src/ui/file_preview_painter.cpp

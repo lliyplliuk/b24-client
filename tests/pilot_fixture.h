@@ -120,15 +120,19 @@ private slots:
     void open(const QUrl &url) { opened.append(url); }
 };
 
-// Fixture worktime domain: answers the workday with workdayStatus unless held.
+// Fixture worktime domain: answers the workday with workdayStatus unless held; colleagues' workdays
+// from `colleagues` (only the ids it has), each request kept in colleagueRequests.
 class FixtureWorktime : public DemoWorktime {
     Q_OBJECT
 public:
     using DemoWorktime::DemoWorktime;
     void requestWorkday() override;
+    void requestColleagueWorkdays(const QStringList &userIds) override;
     int workdayRequests = 0;
     bool holdWorkday = false;
     WorkdayStatus workdayStatus;
+    QHash<QString, ColleagueWorkday> colleagues;
+    QList<QStringList> colleagueRequests;
 };
 
 // Fixture transport for native workspace interactions.

@@ -201,6 +201,7 @@ void RecordListModel::pageLoaded(quint64 request, const QVector<Record> &rows, c
         endResetModel();
         // An empty page with a cursor is not the end of the list: the next page may hold records.
         setState(m_rows.isEmpty() && m_nextCursor.isEmpty() ? State::Empty : State::Ready);
+        emitPageApplied(rows);
         return;
     }
     if (request != m_moreRequest)
@@ -232,6 +233,17 @@ void RecordListModel::pageLoaded(quint64 request, const QVector<Record> &rows, c
     }
     m_stalled = fresh.isEmpty();
     setState(m_rows.isEmpty() && m_nextCursor.isEmpty() ? State::Empty : State::Ready);
+    emitPageApplied(rows);
+}
+
+void RecordListModel::emitPageApplied(const QVector<Record> &rows)
+{
+    QStringList ids;
+    for (const Record &record : rows)
+        if (!ids.contains(record.id))
+            ids.append(record.id);
+    if (!ids.isEmpty())
+        emit pageApplied(ids);
 }
 
 void RecordListModel::requestFailed(const RecordSourceError &error)
@@ -341,6 +353,18 @@ QString RecordListModel::rowAccessibleName(int row) const
     return QStringLiteral("Запись %1").arg(record.id);
 }
 
+void RecordListModel::setCellDecorator(CellDecorator decorator)
+{
+    m_decorator = std::move(decorator);
+    refreshCells();
+}
+
+void RecordListModel::refreshCells()
+{
+    if (!m_rows.isEmpty() && !m_columns.isEmpty())
+        emit dataChanged(index(0, 0), index(int(m_rows.size()) - 1, int(m_columns.size()) - 1));
+}
+
 int RecordListModel::rowCount(const QModelIndex &parent) const
 {
     return parent.isValid() ? 0 : int(m_rows.size());
@@ -367,7 +391,9 @@ QVariant RecordListModel::data(const QModelIndex &index, int role) const
     case FieldCellRole: break;
     default: return QVariant();
     }
-    const FieldCell cell = FieldCellRenderer::render(field, record.value(field.code), m_culture);
+    FieldCell cell = FieldCellRenderer::render(field, record.value(field.code), m_culture);
+    if (m_decorator)
+        m_decorator(record, field, cell);
     switch (role) {
     case Qt::DisplayRole:
     case Qt::ToolTipRole: return cell.text;

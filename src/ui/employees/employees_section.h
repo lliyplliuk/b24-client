@@ -8,6 +8,7 @@ class EmployeesApi;
 
 namespace bx::ui {
 
+class ColleagueWorkdayWatch;
 class EmployeeFilterBar;
 class RecordListView;
 class SectionHost;
@@ -19,7 +20,9 @@ class SectionRegistry;
 // profile (employeeOpenRequested); until the profile of С2 exists the shell's person card opens
 // through the Navigator target {people, person, <id>}.
 // Photos in the name cells come from the shell's avatar cache (SectionHost::avatarPhoto), asked for
-// the rows on screen; initials until a photo arrives. TODO(С2): open the employee profile.
+// the rows on screen; initials until a photo arrives. Under each name, the person's workday
+// (ColleagueWorkdayWatch: the people of each loaded page at once, the rows on screen again while the
+// section is on screen) with its mark on the photo. TODO(С2): open the employee profile.
 class EmployeesSection final : public Section {
     Q_OBJECT
 public:
@@ -44,6 +47,8 @@ private:
     void openEmployee(const QString &id);
     // Asks the shell for the photos of the rows on screen that it does not have yet.
     void requestVisibleAvatars();
+    // Ids of the rows on screen (all rows when the table is not laid out yet).
+    QStringList visibleIds() const;
 
     Backend *m_backend;
     SectionHost *m_host;
@@ -51,6 +56,7 @@ private:
     QWidget *m_root;
     EmployeeFilterBar *m_filters;
     RecordListView *m_list;
+    ColleagueWorkdayWatch *m_workdays;
     bool m_loaded = false;
 };
 

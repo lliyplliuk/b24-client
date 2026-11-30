@@ -6,4 +6,6 @@ WorktimeApi::WorktimeApi(QObject *parent) : DomainApi(parent) {}
 
 WorktimeApi::~WorktimeApi() = default;
 
+void WorktimeApi::requestColleagueWorkdays(const QStringList &) {}
+
 } // namespace bx

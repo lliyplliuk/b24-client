@@ -159,14 +159,14 @@ private slots:
         start->click();
         QCOMPARE(fixture.worktime.changes.size(), 1);
         QCOMPARE(fixture.worktime.changes.first().first, WorkdayAction::Start);
-        QCOMPARE(status->text(), QStringLiteral("Рабочий день закрыт"));
+        QCOMPARE(status->text(), QStringLiteral("Рабочий день не начат")); // closed and can be started
         emit fixture.failed(QStringLiteral("workday-change"), QStringLiteral("Портал отказал"));
         QVERIFY(start->isEnabled());
         QCOMPARE(named<QLabel>(panel, QStringLiteral("Ошибка рабочего дня"))->text(), QStringLiteral("Портал отказал"));
 
         start->click();
         emit fixture.worktime.workdayChanged(running());
-        QCOMPARE(status->text(), QStringLiteral("Рабочий день идёт"));
+        QCOMPARE(status->text(), QStringLiteral("Рабочий день начат"));
         QVERIFY(timer->isActive());
         const auto requestedSheets = fixture.worktime.months.size();
         QVERIFY(QMetaObject::invokeMethod(poll, "timeout"));
@@ -313,6 +313,7 @@ private slots:
         paused.elapsedSeconds += 11;
         emit fixture.worktime.workdayLoaded(paused);
         QCOMPARE(elapsed->text(), QStringLiteral("Отработано 02:38:11"));
+        QCOMPARE(named<QLabel>(panel, QStringLiteral("Статус рабочего дня"))->text(), QStringLiteral("На перерыве"));
         auto *timer = panel.findChild<QTimer *>(QStringLiteral("worktimeElapsedTimer"));
         QVERIFY(!timer->isActive());
         QVERIFY(QMetaObject::invokeMethod(timer, "timeout"));
@@ -332,6 +333,9 @@ private slots:
         auto *action = named<QPushButton>(panel, QStringLiteral("Открыть снова"));
         auto *manual = named<QPushButton>(panel, QStringLiteral("Начать с другим временем"));
         auto *details = named<QLabel>(panel, QStringLiteral("Подробности рабочего дня"));
+        // The own day says the words of a colleague's day: closed today is finished.
+        QCOMPARE(named<QLabel>(panel, QStringLiteral("Статус рабочего дня"))->text(),
+                 QStringLiteral("Рабочий день завершён"));
         QVERIFY(action && action->isEnabled());
         QVERIFY(manual && manual->isVisible() && !manual->isEnabled());
         QVERIFY(details && details->isVisible());

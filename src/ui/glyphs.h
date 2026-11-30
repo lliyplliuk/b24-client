@@ -8,7 +8,9 @@ namespace bx::ui {
 enum class Glyph {
     Chat, Projects, Notices, Clock, Search, Refresh, Close, Attach, Emoji, Send, Check, Unread, Plus, Copy, Link, More,
     Task, Person, File, Archive, Android, Pdf, Document, Spreadsheet, Presentation, Image, Audio, Video, Code, Executable, Calendar,
-    ChevronLeft, ChevronRight, ChevronDown, Minimize, Maximize, Restore
+    ChevronLeft, ChevronRight, ChevronDown, Minimize, Maximize, Restore,
+    // Solid marks for small badges (a colleague's workday): started, on a break, finished.
+    Play, Pause, Stop
 };
 
 inline void paintGlyph(QPainter &p, Glyph glyph, const QRectF &box, const QColor &color)
@@ -235,6 +237,22 @@ inline void paintGlyph(QPainter &p, Glyph glyph, const QRectF &box, const QColor
         path.moveTo(7.5, 9.5); path.lineTo(10.5, 12); path.lineTo(7.5, 14.5);
         p.drawPath(path);
         p.drawLine(QPointF(12.5, 14.5), QPointF(16.5, 14.5));
+        break;
+    // Filled, so they still read at badge size, where a 1.65 stroke is under a pixel.
+    case Glyph::Play:
+        p.setBrush(color);
+        path.moveTo(8, 5.5); path.lineTo(18.5, 12); path.lineTo(8, 18.5);
+        path.closeSubpath();
+        p.drawPath(path);
+        break;
+    case Glyph::Pause:
+        p.setBrush(color);
+        p.drawRoundedRect(QRectF(6.5, 5.5, 3.8, 13), 1, 1);
+        p.drawRoundedRect(QRectF(13.7, 5.5, 3.8, 13), 1, 1);
+        break;
+    case Glyph::Stop:
+        p.setBrush(color);
+        p.drawRoundedRect(QRectF(6.5, 6.5, 11, 11), 1.5, 1.5);
         break;
     case Glyph::More: {
         p.setPen(QPen(color, 3.1, Qt::SolidLine, Qt::RoundCap));

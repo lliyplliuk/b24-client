@@ -303,6 +303,17 @@ void FixtureWorktime::requestWorkday()
         emit workdayLoaded(workdayStatus);
 }
 
+void FixtureWorktime::requestColleagueWorkdays(const QStringList &userIds)
+{
+    colleagueRequests.append(userIds);
+    QHash<QString, ColleagueWorkday> known;
+    for (const QString &id : userIds)
+        if (colleagues.contains(id))
+            known.insert(id, colleagues.value(id));
+    if (!known.isEmpty())
+        emit colleagueWorkdaysLoaded(known);
+}
+
 void FixtureBackend::requestNotificationSettings()
 {
     ++noticeSettingsReads;

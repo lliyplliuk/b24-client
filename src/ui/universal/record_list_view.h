@@ -3,6 +3,7 @@
 #include "core/universal/record_source.h"
 #include "ui/requisite_avatar.h"
 #include "ui/universal/field_cell_culture.h"
+#include "ui/universal/record_list_model.h"
 
 #include <QWidget>
 
@@ -64,6 +65,9 @@ public:
 
     void setCulture(const FieldCellCulture &culture);
     void setAvatarSource(RequisiteAvatarSource source);
+    // A section's own marks on cells (RecordListModel::setCellDecorator); rows grow to two lines while
+    // some cell has a caption (in the table's font, again after a font change).
+    void setCellDecorator(RecordListModel::CellDecorator decorator);
     // People and links in filter values are searched here; the signed-in user is «я» in filters.
     void setEntitySearch(EntitySearch *search);
     void setCurrentUserId(const QString &id);
@@ -96,6 +100,8 @@ private:
     // The section's filters stand in the toolbar row when the row has room for them, else in a row of their own.
     void placeSectionFilters();
     void distributeFreeWidth();
+    // With a cell decorator: two-line rows while some cell has a caption, one-line otherwise.
+    void fitRowHeight();
     void syncSortIndicator();
     void applySavedColumns();
     void saveColumns() const;

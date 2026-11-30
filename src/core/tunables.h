@@ -53,4 +53,10 @@ inline constexpr int kReminderMaxDays = 30;
 // (approved by owner 2026-11-28).
 inline constexpr int kSearchDebounceMs = 300;
 
+// Colleagues' workdays (timeman.status of each person): at most 50 people in one batch request, and
+// what is on screen (the open «Сотрудники» page, the open personal chat) is read again every 5 minutes.
+// Approved by owner 2026-11-30.
+inline constexpr int kColleagueWorkdayBatch = 50;
+inline constexpr int kColleagueWorkdayPollMs = 5 * 60 * 1000;
+
 } // namespace bx::tunables

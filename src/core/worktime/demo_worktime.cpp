@@ -32,4 +32,17 @@ void DemoWorktime::exportWorktimeSheet(const QDate &month, const QString &)
                 QStringLiteral("Экспорт табеля недоступен"));
 }
 
+void DemoWorktime::requestColleagueWorkdays(const QStringList &userIds)
+{
+    static const QHash<QString, ColleagueWorkday> demo{{QStringLiteral("1"), ColleagueWorkday::Running},
+                                                       {QStringLiteral("2"), ColleagueWorkday::NotStarted},
+                                                       {QStringLiteral("3"), ColleagueWorkday::Paused}};
+    QHash<QString, ColleagueWorkday> known;
+    for (const QString &id : userIds)
+        if (demo.contains(id))
+            known.insert(id, demo.value(id));
+    if (!known.isEmpty())
+        emit colleagueWorkdaysLoaded(known);
+}
+
 } // namespace bx

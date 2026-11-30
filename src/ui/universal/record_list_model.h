@@ -1,11 +1,14 @@
 #pragma once
 
 #include "core/universal/record_source.h"
+#include "ui/universal/field_cell.h"
 #include "ui/universal/field_cell_culture.h"
 
 #include <QAbstractTableModel>
 #include <QHash>
 #include <QPointer>
+
+#include <functional>
 
 namespace bx::ui {
 
@@ -28,6 +31,13 @@ public:
 
     void setCulture(const FieldCellCulture &culture);
     const FieldCellCulture &culture() const { return m_culture; }
+
+    // A section's own marks on a cell, added after the renderer (FieldCell::caption and badge): the
+    // list itself never makes them. refreshCells() after what the decorator reads changed.
+    using CellDecorator = std::function<void(const Record &record, const FieldDescriptor &field, FieldCell &cell)>;
+    void setCellDecorator(CellDecorator decorator);
+    bool hasCellDecorator() const { return bool(m_decorator); }
+    void refreshCells();
 
     // The schema if not known yet, then the first page of the current query.
     void load();
@@ -87,6 +97,8 @@ signals:
     void stateChanged();
     void schemaChanged();
     void columnsChanged();
+    // A page of the current query was taken into the list: the ids of its records, in page order.
+    void pageApplied(const QStringList &recordIds);
 
 private:
     void requestFirstPage();
@@ -95,10 +107,12 @@ private:
     void schemaLoaded(quint64 request, const EntitySchema &schema);
     void pageLoaded(quint64 request, const QVector<Record> &rows, const QString &nextCursor);
     void requestFailed(const RecordSourceError &error);
+    void emitPageApplied(const QVector<Record> &rows);
     QVector<FieldDescriptor> columnsFor(const QStringList &codes) const;
 
     QPointer<RecordSource> m_source;
     FieldCellCulture m_culture;
+    CellDecorator m_decorator;
     EntitySchema m_schema;
     bool m_hasSchema = false;
     QVector<FieldDescriptor> m_columns;

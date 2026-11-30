@@ -1,4 +1,6 @@
 #include "cloud/cloud_backend.h"
+#include "core/tunables.h"
+#include "core/worktime/colleague_workday.h"
 #include "core/worktime/worktime_api.h"
 
 #include <QDateTime>
@@ -153,6 +155,11 @@ private slots:
     void downloadsOfficialCdnWorkbookWithoutWebSessionHeaders();
     void ignoresWorkdayOfPreviousAccount();
     void sessionRecoveryResetsWorktimeAndReloadsWithRenewedSession();
+    void readsColleagueWorkdaysByBatchOfTimemanStatus();
+    void colleagueWorkdaysStopAfterRefusal_data();
+    void colleagueWorkdaysStopAfterRefusal();
+    void colleagueWorkdaysSkipOnlyRefusedPeople();
+    void refusedChatPersonKeepsTheEmployeesList();
 };
 
 void TestCloudWorktime::ignoresWorkdayOfPreviousAccount()
@@ -798,6 +805,227 @@ void TestCloudWorktime::exportDownloadSendsCookieOnlyToThePortal()
     // A public address outside the allowlist is refused even when the caller asks for a public download.
     QVERIFY(PortalHttp::rawNetworkRequest(portal, QUrl(u"https://evil.example.invalid/b1/export/a.xls"_s), cookie, true,
                                           [](const QUrl &) { return false; }).url().isEmpty());
+}
+
+namespace {
+
+// The commands of a /rest/batch.json request: {name: "method?query"}.
+QHash<QString, QString> batchCommands(const Request &request)
+{
+    QHash<QString, QString> commands;
+    for (const auto &[key, value] : request.form.queryItems(QUrl::FullyDecoded))
+        if (key.startsWith(u"cmd["_s) && key.endsWith(u']'))
+            commands.insert(key.mid(4, key.size() - 5), value);
+    return commands;
+}
+
+QByteArray timemanStatus(const QByteArray &state, const QDateTime &start)
+{
+    const QByteArray begin = start.isValid() ? "\"" + start.toString(Qt::ISODate).toLatin1() + "\"" : "null";
+    return R"({"STATUS":")" + state + R"(","TIME_START":)" + begin + R"(,"TIME_FINISH":null,"DURATION":"00:00:00"})";
+}
+
+} // namespace
+
+void TestCloudWorktime::readsColleagueWorkdaysByBatchOfTimemanStatus()
+{
+    Fixture fixture;
+    QList<QHash<QString, QString>> batches;
+    QList<QByteArray> halts;
+    // Today in the zone of the answer: the portal writes TIME_START with its offset.
+    const QDateTime now = QDateTime::currentDateTime();
+    const QDateTime today = now.toOffsetFromUtc(now.offsetFromUtc());
+    fixture.respond = [&](const Request &request) -> Response {
+        if (request.url.path() != u"/rest/batch.json")
+            return {"{}", "text/html"};
+        const auto commands = batchCommands(request);
+        batches.append(commands);
+        halts.append(request.form.queryItemValue(u"halt"_s).toLatin1());
+        QByteArray result;
+        const auto add = [&](const char *name, const QByteArray &value) {
+            if (!commands.contains(QString::fromLatin1(name)))
+                return;
+            result += (result.isEmpty() ? "" : ",") + QByteArray("\"") + name + "\":" + value;
+        };
+        add("u11", timemanStatus("OPENED", today));
+        add("u12", timemanStatus("PAUSED", today));
+        add("u13", timemanStatus("CLOSED", today));
+        add("u14", timemanStatus("EXPIRED", today.addDays(-1)));
+        add("u15", timemanStatus("CLOSED", today.addDays(-1)));
+        add("u16", timemanStatus("CLOSED", {}));
+        add("u17", R"({"STATUS":"SOMETHING"})");
+        return {R"({"result":{"result":{)" + result + R"(},"result_error":[],"result_total":[],"result_next":[],"result_time":[]}})"};
+    };
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    auto &worktime = *backend.domains().get<WorktimeApi>();
+    QList<QHash<QString, ColleagueWorkday>> loaded;
+    connect(&worktime, &WorktimeApi::colleagueWorkdaysLoaded, this,
+            [&](const QHash<QString, ColleagueWorkday> &states) { loaded.append(states); });
+    backend.start();
+
+    // One batch for the people of a page, one timeman.status (USER_ID) each; unsafe ids are not sent.
+    worktime.requestColleagueWorkdays({u"11"_s, u"12"_s, u"13"_s, u"14"_s, u"15"_s, u"16"_s, u"17"_s, u"11"_s,
+                                       u"x&y"_s, QString()});
+    QTRY_COMPARE(loaded.size(), 1);
+    QCOMPARE(batches.size(), 1);
+    QCOMPARE(halts.first(), QByteArray("0"));
+    QCOMPARE(batches.first().size(), 7);
+    QCOMPARE(batches.first().value(u"u11"_s), u"timeman.status?USER_ID=11"_s);
+    QCOMPARE(batches.first().value(u"u17"_s), u"timeman.status?USER_ID=17"_s);
+    const auto &states = loaded.first();
+    QCOMPARE(states.value(u"11"_s), ColleagueWorkday::Running);
+    QCOMPARE(states.value(u"12"_s), ColleagueWorkday::Paused);
+    QCOMPARE(states.value(u"13"_s), ColleagueWorkday::Finished);
+    // EXPIRED and a record of another day: the day has not started today.
+    QCOMPARE(states.value(u"14"_s), ColleagueWorkday::NotStarted);
+    QCOMPARE(states.value(u"15"_s), ColleagueWorkday::NotStarted);
+    QCOMPARE(states.value(u"16"_s), ColleagueWorkday::NotStarted);
+    QVERIFY(!states.contains(u"17"_s)); // a status the client does not know shows nothing
+
+    // More people than one batch holds: batches of tunables::kColleagueWorkdayBatch.
+    QStringList many;
+    for (int id = 100; id < 100 + tunables::kColleagueWorkdayBatch + 1; ++id)
+        many.append(QString::number(id));
+    worktime.requestColleagueWorkdays(many);
+    QTRY_COMPARE(batches.size(), 3);
+    QCOMPARE(batches.at(1).size(), tunables::kColleagueWorkdayBatch);
+    QCOMPARE(batches.at(2).size(), 1);
+    QCOMPARE(tunables::kColleagueWorkdayBatch, 50);
+    QCOMPARE(tunables::kColleagueWorkdayPollMs, 5 * 60 * 1000);
+
+    QCOMPARE(colleagueWorkdayText(ColleagueWorkday::Running), u"Рабочий день начат"_s);
+    QCOMPARE(colleagueWorkdayText(ColleagueWorkday::Paused), u"На перерыве"_s);
+    QCOMPARE(colleagueWorkdayText(ColleagueWorkday::Finished), u"Рабочий день завершён"_s);
+    QCOMPARE(colleagueWorkdayText(ColleagueWorkday::NotStarted), u"Рабочий день не начат"_s);
+    QCOMPARE(colleagueWorkdayText(ColleagueWorkday::Unknown), QString());
+    QCOMPARE(colleagueWorkdayPhrase(ColleagueWorkday::Paused), u"на перерыве"_s);
+}
+
+void TestCloudWorktime::colleagueWorkdaysStopAfterRefusal_data()
+{
+    QTest::addColumn<QByteArray>("error");
+    QTest::newRow("no rights") << QByteArray("ACCESS_DENIED");
+    QTest::newRow("worktime off") << QByteArray("TIMEMAN_TOOL_DISABLED");
+    QTest::newRow("no method") << QByteArray("ERROR_METHOD_NOT_FOUND");
+    QTest::newRow("no scope") << QByteArray("insufficient_scope");
+}
+
+void TestCloudWorktime::colleagueWorkdaysStopAfterRefusal()
+{
+    QFETCH(QByteArray, error);
+    Fixture fixture;
+    int batches = 0;
+    fixture.respond = [&](const Request &request) -> Response {
+        if (request.url.path() != u"/rest/batch.json")
+            return {"{}", "text/html"};
+        ++batches;
+        // Every person of the batch refused.
+        QByteArray errors;
+        for (const auto &name : batchCommands(request).keys())
+            errors += (errors.isEmpty() ? "" : ",") + QByteArray("\"") + name.toLatin1() + R"(":{"error":")" + error
+                + R"(","error_description":"denied"})";
+        return {R"({"result":{"result":[],"result_error":{)" + errors
+                + R"(},"result_total":[],"result_next":[],"result_time":[]}})"};
+    };
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    auto &worktime = *backend.domains().get<WorktimeApi>();
+    int loaded = 0;
+    int unavailable = 0;
+    connect(&worktime, &WorktimeApi::colleagueWorkdaysLoaded, this, [&] { ++loaded; });
+    connect(&worktime, &WorktimeApi::colleagueWorkdaysUnavailable, this, [&] { ++unavailable; });
+    backend.start();
+    worktime.requestColleagueWorkdays({u"11"_s, u"12"_s});
+    QTRY_COMPARE(unavailable, 1);
+    QCOMPARE(loaded, 0);
+    QCOMPARE(batches, 1);
+    // No rights for the rest of the session: nothing is asked again.
+    worktime.requestColleagueWorkdays({u"11"_s, u"13"_s});
+    QTest::qWait(100);
+    QCOMPARE(batches, 1);
+    QCOMPARE(loaded, 0);
+    // Another account has its own rights: it is asked again.
+    CloudTestAccess::resetAccount(backend);
+    worktime.requestColleagueWorkdays({u"11"_s});
+    QTRY_COMPARE(batches, 2);
+}
+
+void TestCloudWorktime::colleagueWorkdaysSkipOnlyRefusedPeople()
+{
+    Fixture fixture;
+    QList<QHash<QString, QString>> batches;
+    const QDateTime now = QDateTime::currentDateTime();
+    fixture.respond = [&](const Request &request) -> Response {
+        if (request.url.path() != u"/rest/batch.json")
+            return {"{}", "text/html"};
+        batches.append(batchCommands(request));
+        // A head sees the people under them: 11 is answered, 12 is refused.
+        return {R"({"result":{"result":{"u11":)" + timemanStatus("OPENED", now.toOffsetFromUtc(now.offsetFromUtc()))
+                + R"(},"result_error":{"u12":{"error":"ACCESS_DENIED","error_description":"denied"}},)"
+                + R"("result_total":[],"result_next":[],"result_time":[]}})"};
+    };
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    auto &worktime = *backend.domains().get<WorktimeApi>();
+    QList<QHash<QString, ColleagueWorkday>> loaded;
+    int unavailable = 0;
+    connect(&worktime, &WorktimeApi::colleagueWorkdaysLoaded, this,
+            [&](const QHash<QString, ColleagueWorkday> &states) { loaded.append(states); });
+    connect(&worktime, &WorktimeApi::colleagueWorkdaysUnavailable, this, [&] { ++unavailable; });
+    backend.start();
+    worktime.requestColleagueWorkdays({u"11"_s, u"12"_s});
+    QTRY_COMPARE(loaded.size(), 1);
+    QCOMPARE(loaded.first(), (QHash<QString, ColleagueWorkday>{{u"11"_s, ColleagueWorkday::Running}}));
+    QCOMPARE(unavailable, 0);
+    // The refused person is not asked again this session; the others are.
+    worktime.requestColleagueWorkdays({u"11"_s, u"12"_s});
+    QTRY_COMPARE(batches.size(), 2);
+    QCOMPARE(batches.at(1).keys(), QList<QString>{u"u11"_s});
+    QTRY_COMPARE(loaded.size(), 2);
+    worktime.requestColleagueWorkdays({u"12"_s});
+    QTest::qWait(100);
+    QCOMPARE(batches.size(), 2);
+    QCOMPARE(unavailable, 0);
+}
+
+void TestCloudWorktime::refusedChatPersonKeepsTheEmployeesList()
+{
+    Fixture fixture;
+    QList<QHash<QString, QString>> batches;
+    const QDateTime now = QDateTime::currentDateTime();
+    fixture.respond = [&](const Request &request) -> Response {
+        if (request.url.path() != u"/rest/batch.json")
+            return {"{}", "text/html"};
+        const auto commands = batchCommands(request);
+        batches.append(commands);
+        if (commands.contains(u"u12"_s)) // a head opens the chat of a person not under them
+            return {R"({"result":{"result":[],"result_error":{"u12":{"error":"ACCESS_DENIED"}},)"
+                    R"("result_total":[],"result_next":[],"result_time":[]}})"};
+        return {R"({"result":{"result":{"u11":)" + timemanStatus("OPENED", now.toOffsetFromUtc(now.offsetFromUtc()))
+                + R"(,"u13":)" + timemanStatus("PAUSED", now.toOffsetFromUtc(now.offsetFromUtc()))
+                + R"(},"result_error":[],"result_total":[],"result_next":[],"result_time":[]}})"};
+    };
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    auto &worktime = *backend.domains().get<WorktimeApi>();
+    QList<QHash<QString, ColleagueWorkday>> loaded;
+    int unavailable = 0;
+    connect(&worktime, &WorktimeApi::colleagueWorkdaysLoaded, this,
+            [&](const QHash<QString, ColleagueWorkday> &states) { loaded.append(states); });
+    connect(&worktime, &WorktimeApi::colleagueWorkdaysUnavailable, this, [&] { ++unavailable; });
+    backend.start();
+    worktime.requestColleagueWorkdays({u"12"_s}); // the chat
+    QTRY_COMPARE(batches.size(), 1);
+    QTest::qWait(100);
+    QCOMPARE(unavailable, 0);
+    // «Сотрудники» still read their page; the refused person is left out.
+    worktime.requestColleagueWorkdays({u"11"_s, u"12"_s, u"13"_s});
+    QTRY_COMPARE(loaded.size(), 1);
+    QCOMPARE(batches.size(), 2);
+    QCOMPARE(QSet<QString>(batches.at(1).keyBegin(), batches.at(1).keyEnd()), (QSet<QString>{u"u11"_s, u"u13"_s}));
+    QCOMPARE(loaded.first().value(u"11"_s), ColleagueWorkday::Running);
+    QCOMPARE(unavailable, 0);
 }
 
 QTEST_GUILESS_MAIN(TestCloudWorktime)

@@ -1423,6 +1423,33 @@ private slots:
         QCOMPARE(backend->reads.last().visible, QStringList{taskMessage.id});
     }
 
+    void contactHeaderSaysTheColleagueWorkday()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        auto &contact = backend->chats.first();
+        contact.id = QStringLiteral("22"); // a personal chat is named by the person's id
+        contact.kind = QStringLiteral("im");
+        contact.position = QStringLiteral("Инженер");
+        contact.onlineUntil = QDateTime::currentDateTimeUtc().addSecs(30);
+        backend->worktime->colleagues.insert(contact.id, ColleagueWorkday::Running);
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(940, 650);
+        window.show();
+        QApplication::setActiveWindow(&window);
+        auto *header = findAccessible<QLabel>(&window, QStringLiteral("Статус и должность контакта"));
+        QVERIFY(header);
+        QTRY_COMPARE(header->text(), QStringLiteral("В сети · рабочий день начат · Инженер"));
+        QVERIFY(backend->worktime->colleagueRequests.contains(QStringList{contact.id}));
+
+        emit backend->worktime->colleagueWorkdaysLoaded({{contact.id, ColleagueWorkday::Paused}});
+        QCOMPARE(header->text(), QStringLiteral("В сети · на перерыве · Инженер"));
+        emit backend->chatContactChanged(contact.id, {}, contact.position);
+        QCOMPARE(header->text(), QStringLiteral("На перерыве · Инженер")); // presence unknown: the workday leads
+        // The portal refused: the workday is not said any more.
+        emit backend->worktime->colleagueWorkdaysUnavailable();
+        QCOMPARE(header->text(), contact.position);
+    }
+
     void contactPresenceAndPinnedHeaderFollowOpenedDialogs()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());

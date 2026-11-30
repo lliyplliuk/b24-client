@@ -3,6 +3,8 @@
 #include "core/backend.h"
 #include "core/employees/employee_schema.h"
 #include "core/employees/employees_api.h"
+#include "core/worktime/worktime_api.h"
+#include "ui/colleague_workday_watch.h"
 #include "core/visible_areas.h"
 #include "ui/employees/employee_filter_bar.h"
 #include "ui/navigator.h"
@@ -59,6 +61,24 @@ EmployeesSection::EmployeesSection(const SectionContext &context)
     connect(m_list, &RecordListView::recordActivated, this, &EmployeesSection::openEmployee);
     connect(m_list, &RecordListView::resetRequested, m_filters, &EmployeeFilterBar::reset);
 
+    // The workday under the name: one request for the people of each page as it arrives.
+    m_workdays = new ColleagueWorkdayWatch(context.backend->domains().get<WorktimeApi>(), m_list,
+                                           [this] { return visibleIds(); });
+    m_list->setCellDecorator([this](const Record &record, const FieldDescriptor &field, FieldCell &cell) {
+        if (field.code != employee_field::name)
+            return;
+        const ColleagueWorkday state = m_workdays->state(record.id);
+        cell.caption = colleagueWorkdayText(state);
+        if (const auto badge = colleagueWorkdayBadge(state)) {
+            cell.badge = badge->glyph;
+            cell.badgeColor = badge->color;
+        }
+        if (!cell.caption.isEmpty())
+            cell.accessibleName += QStringLiteral(", ") + cell.caption;
+    });
+    connect(m_workdays, &ColleagueWorkdayWatch::changed, model, &RecordListModel::refreshCells);
+    connect(model, &RecordListModel::pageApplied, m_workdays, &ColleagueWorkdayWatch::request);
+
     if (SectionHost *host = m_host) {
         m_list->setAvatarSource([host](const QUrl &url) { return host->avatarPhoto(url); });
         connect(model, &QAbstractItemModel::modelReset, this, &EmployeesSection::requestVisibleAvatars);
@@ -84,6 +104,22 @@ void EmployeesSection::requestVisibleAvatars()
         if (!url.isEmpty() && !m_host->avatarPhoto(url))
             m_host->requestAvatarPhoto(url);
     }
+}
+
+QStringList EmployeesSection::visibleIds() const
+{
+    RecordListModel *model = m_list->model();
+    QStringList ids;
+    if (model->rowCount() == 0)
+        return ids;
+    QTableView *table = m_list->table();
+    const int first = std::max(0, table->rowAt(0));
+    int last = table->rowAt(table->viewport()->height() - 1);
+    if (last < 0)
+        last = model->rowCount() - 1;
+    for (int row = first; row <= last && row < model->rowCount(); ++row)
+        ids.append(model->recordAt(row).id);
+    return ids;
 }
 
 void EmployeesSection::avatarsLoaded()
@@ -127,6 +163,7 @@ void EmployeesSection::resetAccount(bool)
     // The rows and filters of the previous account go at once; the list is read again for the new
     // account the next time the section is shown.
     m_filters->clear();
+    m_workdays->clear();
     m_list->model()->reset();
     m_loaded = false;
 }

@@ -282,6 +282,34 @@ void RecordListView::setAvatarSource(RequisiteAvatarSource source)
     syncFilterContext();
 }
 
+void RecordListView::setCellDecorator(RecordListModel::CellDecorator decorator)
+{
+    const bool first = !m_model->hasCellDecorator();
+    m_model->setCellDecorator(std::move(decorator));
+    if (first) {
+        connect(m_model, &QAbstractItemModel::modelReset, this, &RecordListView::fitRowHeight);
+        connect(m_model, &QAbstractItemModel::rowsInserted, this, &RecordListView::fitRowHeight);
+        connect(m_model, &QAbstractItemModel::dataChanged, this, &RecordListView::fitRowHeight);
+    }
+    fitRowHeight();
+}
+
+void RecordListView::fitRowHeight()
+{
+    if (!m_model->hasCellDecorator())
+        return;
+    // Two lines only while some cell has a caption; otherwise the rows of any other list.
+    bool caption = false;
+    for (int row = 0; row < m_model->rowCount() && !caption; ++row)
+        for (int column = 0; column < m_model->columnCount() && !caption; ++column)
+            caption = !m_model->data(m_model->index(row, column), FieldCellRole).value<FieldCell>().caption.isEmpty();
+    QHeaderView *rows = m_table->verticalHeader();
+    if (caption)
+        rows->setDefaultSectionSize(FieldCellPainter::rowHeight(m_table->font(), true));
+    else
+        rows->resetDefaultSectionSize();
+}
+
 void RecordListView::setEntitySearch(EntitySearch *search)
 {
     m_search_source = search;
@@ -542,6 +570,8 @@ bool RecordListView::eventFilter(QObject *watched, QEvent *event)
         distributeFreeWidth();
         return false;
     }
+    if (watched == m_table && event->type() == QEvent::FontChange)
+        fitRowHeight(); // the two lines of a caption take the new font's height
     if (watched == m_table && event->type() == QEvent::FontChange && m_columnsFitted) {
         m_columnsFitted = false; // a new font: new widths, unless the user has set their own
         fitColumns();

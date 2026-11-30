@@ -19,6 +19,21 @@ void paintOnlineDot(QPainter &painter, const QRect &avatar)
     painter.restore();
 }
 
+void paintAvatarMark(QPainter &painter, const QRect &avatar, ui::Glyph glyph, const QColor &fill)
+{
+    const int size = avatar.width() > 28 ? 14 : 12;
+    const QRectF disc(avatar.right() - size + 2.5, avatar.bottom() - size + 2.5, size, size);
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(QPen(Surface, 1.5));
+    painter.setBrush(fill);
+    painter.drawEllipse(disc);
+    const qreal inset = size * 0.2;
+    ui::paintGlyph(painter, glyph, disc.adjusted(inset, inset, -inset, -inset),
+                   theme::isLightColor(fill) ? theme::palette().ink : theme::palette().onAccent);
+    painter.restore();
+}
+
 bool paintProjectAvatarIcon(QPainter &painter, const QRectF &box, const QString &type, const QColor &color)
 {
     QPainterPath icon;

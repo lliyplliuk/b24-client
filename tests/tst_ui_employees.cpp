@@ -4,10 +4,13 @@
 #include "core/employees/demo_employees.h"
 #include "core/employees/employee_filter.h"
 #include "core/employees/employee_schema.h"
+#include "core/worktime/colleague_workday.h"
 #include "ui/employees/employee_filter_bar.h"
 #include "ui/employees/employees_section.h"
 #include "ui/navigator.h"
 #include "ui/section_host.h"
+#include "ui/universal/field_cell.h"
+#include "ui/universal/field_cell_painter.h"
 #include "ui/universal/record_filter_bar.h"
 #include "ui/universal/record_list_model.h"
 #include "ui/universal/record_list_view.h"
@@ -18,6 +21,9 @@
 #include <QComboBox>
 #include <QLineEdit>
 #include <QHash>
+#include <QFontMetrics>
+#include <QHeaderView>
+#include <QTableView>
 #include <QListWidget>
 #include <QPixmap>
 #include <QUrl>
@@ -325,6 +331,65 @@ private slots:
         host.asked.clear();
         section.avatarsLoaded();
         QVERIFY(host.asked.isEmpty()); // everything on screen is there now
+    }
+
+    void workdayCaptionAndBadgeUnderTheName()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->worktime->colleagues = {{QStringLiteral("11"), ColleagueWorkday::Running},
+                                         {QStringLiteral("12"), ColleagueWorkday::Paused},
+                                         {QStringLiteral("13"), ColleagueWorkday::NotStarted}};
+        StubEmployees api(schemaWithDepartments());
+        backend->domains().add(&api);
+        ui::EmployeesSection section(ui::SectionContext{backend.get(), false, nullptr, nullptr});
+        section.refresh(ui::SectionRefresh::Shown);
+        api.source.answerSchema();
+        const EntitySchema schema = schemaWithDepartments();
+        api.source.answerPage({employee(schema, QStringLiteral("11"), QStringLiteral("Анна")),
+                               employee(schema, QStringLiteral("12"), QStringLiteral("Иван")),
+                               employee(schema, QStringLiteral("13"), QStringLiteral("Олег")),
+                               employee(schema, QStringLiteral("14"), QStringLiteral("Без прав"))});
+        // One request for the people of the loaded page.
+        QCOMPARE(backend->worktime->colleagueRequests,
+                 (QList<QStringList>{{QStringLiteral("11"), QStringLiteral("12"), QStringLiteral("13"),
+                                      QStringLiteral("14")}}));
+
+        ui::RecordListModel *model = section.list()->model();
+        const int name = model->columnOf(employee_field::name);
+        const auto cell = [model, name](int row) {
+            return model->data(model->index(row, name), ui::FieldCellRole).value<ui::FieldCell>();
+        };
+        QCOMPARE(cell(0).text, QStringLiteral("Анна"));
+        QCOMPARE(cell(0).caption, QStringLiteral("Рабочий день начат"));
+        QVERIFY(cell(0).badge.has_value());
+        QCOMPARE(cell(1).caption, QStringLiteral("На перерыве"));
+        QVERIFY(cell(1).badge.has_value());
+        QVERIFY(*cell(0).badge != *cell(1).badge);
+        QCOMPARE(cell(2).caption, QStringLiteral("Рабочий день не начат"));
+        QVERIFY(!cell(2).badge.has_value()); // a day not started is said, not marked on the photo
+        QCOMPARE(cell(3).caption, QString()); // unknown: nothing
+        QVERIFY(!cell(3).badge.has_value());
+        QVERIFY(cell(0).accessibleName.contains(QStringLiteral("Рабочий день начат")));
+        // Other columns stay as they were.
+        const int position = model->columnOf(employee_field::position);
+        QCOMPARE(model->data(model->index(0, position), ui::FieldCellRole).value<ui::FieldCell>().caption, QString());
+
+        // Rows take two lines for the caption, in the table's font, again after a font change.
+        QTableView *table = section.list()->table();
+        QCOMPARE(table->verticalHeader()->defaultSectionSize(), ui::FieldCellPainter::rowHeight(table->font(), true));
+        QFont bigger = table->font();
+        bigger.setPixelSize(30);
+        table->setFont(bigger);
+        QCOMPARE(table->verticalHeader()->defaultSectionSize(), ui::FieldCellPainter::rowHeight(bigger, true));
+        QVERIFY(ui::FieldCellPainter::rowHeight(bigger, true) > ui::FieldCellPainter::rowHeight(QFont(), true));
+
+        // The portal refused (no rights, worktime off): nothing is shown any more.
+        emit backend->worktime->colleagueWorkdaysUnavailable();
+        QCOMPARE(cell(0).caption, QString());
+        QVERIFY(!cell(0).badge.has_value());
+        // No caption in any row: one-line rows again, the style's height as in any other list.
+        QVERIFY(table->verticalHeader()->defaultSectionSize() < ui::FieldCellPainter::rowHeight(bigger, true));
+        QVERIFY(table->verticalHeader()->defaultSectionSize() < QFontMetrics(bigger).height() * 2);
     }
 
     void listFailuresStayInTheList()

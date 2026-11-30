@@ -5,7 +5,8 @@
 namespace bx {
 
 // Worktime without a portal: the demo has no workday or timesheet, so every read reports the
-// domain as unavailable and every change fails with an explanation.
+// domain as unavailable and every change fails with an explanation. Colleagues' workdays are the
+// demo people's (ids of DemoBackend): one at work, one away (not started), one on a break.
 class DemoWorktime : public WorktimeApi {
     Q_OBJECT
 public:
@@ -17,6 +18,7 @@ public:
                          const QString &report = {}) override;
     void requestWorktimeSheet(const QDate &month) override;
     void exportWorktimeSheet(const QDate &month, const QString &targetPath) override;
+    void requestColleagueWorkdays(const QStringList &userIds) override;
 };
 
 } // namespace bx

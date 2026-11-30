@@ -23,7 +23,7 @@ class QLabel;
 
 namespace bx {
 class WorkspaceMessagePreviews;
-namespace ui { class NewChatDialog; class MessageFiles; class TaskCardDialog; class AvatarBadge; class GlyphButton; class ChatViewBar; class HistoryList; class PinnedMessageBar; }
+namespace ui { class NewChatDialog; class MessageFiles; class TaskCardDialog; class AvatarBadge; class GlyphButton; class ChatViewBar; class HistoryList; class PinnedMessageBar; class ColleagueWorkdayWatch; }
 
 class ChatPanel final : public QWidget {
     Q_OBJECT
@@ -164,6 +164,8 @@ private:
     QDateTime m_chatContactUntil;
     QString m_chatContactPosition;
     bool m_chatContactIsPerson = false;
+    QString m_chatContactId; // the person of the open personal chat (its dialog id is the user id)
+    ui::ColleagueWorkdayWatch *m_colleagueWorkday = nullptr;
     QCache<QString, QString> m_typingNames{64};
     QSet<QString> m_typingNamesPending;
     QTimer *m_chatContactTimer = nullptr;
