@@ -121,6 +121,7 @@ jobs:
 
   linux:
     runs-on: ubuntu-22.04
+    timeout-minutes: 30 # approved by the owner 2026-11-30
     outputs:
       tested_commit: ${{ steps.package.outputs.commit }}
     steps:

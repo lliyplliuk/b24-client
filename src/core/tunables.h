@@ -58,5 +58,7 @@ inline constexpr int kSearchDebounceMs = 300;
 // Approved by owner 2026-11-30.
 inline constexpr int kColleagueWorkdayBatch = 50;
 inline constexpr int kColleagueWorkdayPollMs = 5 * 60 * 1000;
+// Rapid workday changes are joined so the badge does not flicker: 400 ms. Approved by owner 2026-11-30.
+inline constexpr int kColleagueWorkdayDebounceMs = 400;
 
 } // namespace bx::tunables

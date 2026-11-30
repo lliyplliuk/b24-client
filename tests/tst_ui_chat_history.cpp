@@ -1,4 +1,5 @@
 #include "ui/chat_view_bar.h"
+#include "core/tunables.h"
 #include "ui/avatar_badge.h"
 #include "ui/history_list.h"
 #include "pilot_fixture.h"
@@ -6,6 +7,7 @@
 #include <QHelpEvent>
 #include <QInputMethodEvent>
 #include <QScopeGuard>
+#include <QScrollBar>
 
 using namespace bx;
 using namespace bx::test;
@@ -1548,6 +1550,41 @@ private slots:
         chats->viewport()->resize(chats->viewport()->width(), 0);
         QTest::qWait(50);
         QVERIFY(backend->worktime->colleagueRequests.isEmpty());
+    }
+
+    void chatListScrollAsksOnceAfterThePause()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->chats.first().id = QStringLiteral("100");
+        backend->chats.first().kind = QStringLiteral("im");
+        for (int id = 101; id < 140; ++id) {
+            Chat chat;
+            chat.id = QString::number(id);
+            chat.title = QStringLiteral("Коллега %1").arg(id);
+            chat.kind = QStringLiteral("im");
+            backend->chats.append(chat);
+        }
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(940, 650);
+        window.show();
+        QApplication::setActiveWindow(&window);
+        auto *chats = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
+        QVERIFY(chats);
+        QTRY_COMPARE(chats->count(), 40);
+        QTRY_VERIFY(!backend->worktime->colleagueRequests.isEmpty());
+        QTest::qWait(tunables::kColleagueWorkdayDebounceMs + 200);
+        // A run of scroll steps, each shorter than the pause: one batch for the rows on screen after it.
+        backend->worktime->colleagueRequests.clear();
+        QScrollBar *bar = chats->verticalScrollBar();
+        QVERIFY(bar->maximum() > 0);
+        for (int step = 1; step <= 5; ++step) {
+            bar->setValue(bar->maximum() * step / 5);
+            QTest::qWait(tunables::kColleagueWorkdayDebounceMs / 8);
+        }
+        QVERIFY(backend->worktime->colleagueRequests.isEmpty()); // still scrolling: nothing yet
+        QTRY_COMPARE(backend->worktime->colleagueRequests.size(), 1);
+        QTest::qWait(tunables::kColleagueWorkdayDebounceMs + 200);
+        QCOMPARE(backend->worktime->colleagueRequests.size(), 1);
     }
 
     void contactPresenceAndPinnedHeaderFollowOpenedDialogs()

@@ -102,8 +102,15 @@ private:
 
 ColleagueWorkdayWatch::ColleagueWorkdayWatch(WorktimeApi *api, QWidget *surface, std::function<QStringList()> onScreen)
     : QObject(surface), m_store(api ? ColleagueWorkdayStore::of(api) : nullptr), m_surface(surface),
-      m_onScreen(std::move(onScreen)), m_poll(new QTimer(this))
+      m_onScreen(std::move(onScreen)), m_poll(new QTimer(this)), m_settle(new QTimer(this))
 {
+    // Scrolling, resizing, rows coming: one read of what is on screen once they pause.
+    m_settle->setSingleShot(true);
+    m_settle->setInterval(tunables::kColleagueWorkdayDebounceMs);
+    connect(m_settle, &QTimer::timeout, this, [this] {
+        if (surfaceOnScreen())
+            refresh();
+    });
     // Precise: a coarse timer may fire before the interval of the store has passed, and skip a read.
     m_poll->setTimerType(Qt::PreciseTimer);
     m_poll->setInterval(tunables::kColleagueWorkdayPollMs);
@@ -140,7 +147,7 @@ void ColleagueWorkdayWatch::request(const QStringList &userIds)
 
 void ColleagueWorkdayWatch::refreshSoon()
 {
-    scheduleRefresh();
+    m_settle->start(); // every new event moves the read further
 }
 
 void ColleagueWorkdayWatch::clear()
