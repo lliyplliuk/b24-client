@@ -556,7 +556,12 @@ void CloudBackend::readVisibleChat(const QString &dialog, const QStringList &inc
         const auto counter = chatUnreadCount(result.value(QStringLiteral("counter")));
         if (positiveId(result.value(QStringLiteral("chatId"))) == chatId && counter) {
             auto &live = m_timeline.recentOverlay(dialog);
-            if (live.counterRevision <= revision) {
+            // A message push that arrived during the read but names a message this read covers
+            // was counted before the read: the read's counter is the newer one.
+            qint64 newestRead = 0;
+            for (const auto &id : ids)
+                newestRead = qMax(newestRead, positiveId(id));
+            if (live.counterRevision <= revision || (live.incomingId > 0 && live.incomingId <= newestRead)) {
                 updated.unreadCounter = counter;
                 live.chatId = chatId;
                 live.counterRevision = m_timeline.nextBadgeRevision();

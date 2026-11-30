@@ -546,6 +546,7 @@ void ChatsService::applyRecentPull(const QString &command, const QString &dialog
     const auto messageId = numericId(field(message, {"id"})).toLongLong();
     const auto author = numericId(field(message, {"senderId", "authorId"}));
     const auto *state = m_timeline.findMessageState(dialog);
+    bool own = false;
     if (messageEvent) {
         const auto groupChatId = groupDialogChatId(dialog);
         const auto knownChatId = groupChatId > 0 ? groupChatId : m_badges.badgeChatId(dialog);
@@ -555,12 +556,17 @@ void ChatsService::applyRecentPull(const QString &command, const QString &dialog
         if ((knownChatId > 0 && eventChatId > 0 && eventChatId != knownChatId)
             || (messageChatId != 0 && messageChatId != expectedChatId))
             return;
-        if (!counter || messageId <= 0 || author.isEmpty() || author == m_directory.currentUserId()
-            || m_timeline.wasSentTemplate(field(message, {"templateId", "uuid"})))
+        if (!counter || messageId <= 0 || author.isEmpty())
             return;
-        if (messageId <= m_timeline.overlays().value(dialog).messageId
+        // The portal resets the sender's counter: the push of an own message only clears the badge.
+        own = author == m_directory.currentUserId()
+            || m_timeline.wasSentTemplate(field(message, {"templateId", "uuid"}));
+        // A zero counter after a newer incoming message is out of order: that message is still unread.
+        if (own && (*counter != 0 || messageId < m_timeline.overlays().value(dialog).incomingId))
+            return;
+        if (!own && (messageId <= m_timeline.overlays().value(dialog).messageId
             || (state
-                && (messageId <= state->lastReadId || state->exactlyRead.contains(messageId))))
+                && (messageId <= state->lastReadId || state->exactlyRead.contains(messageId)))))
             return;
         const auto sent = date(extra.value(QStringLiteral("server_time_unix")));
         if (extra.value(QStringLiteral("server_time_ago")).toInteger() > freshPopupSeconds
@@ -577,7 +583,7 @@ void ChatsService::applyRecentPull(const QString &command, const QString &dialog
             return;
         }
         const auto members = params.value(QStringLiteral("userInChat")).toObject().value(chatId);
-        if (members.isArray()) {
+        if (!own && members.isArray()) {
             const auto users = members.toArray();
             if (std::none_of(users.cbegin(), users.cend(), [this](const QJsonValue &user) { return string(user) == m_directory.currentUserId(); }))
                 return;
@@ -625,7 +631,7 @@ void ChatsService::applyRecentPull(const QString &command, const QString &dialog
     if (marked)
         live.markedUnread = marked;
     live.eventTime = std::max(live.eventTime, field(extra, {"server_time_unix"}).toLongLong());
-    if (messageEvent) {
+    if (messageEvent && !own) {
         live.messageId = messageId;
         live.incomingId = messageId;
         if (inRecentScope && (!params.value(QStringLiteral("skipRecentUpdate")).toBool() || !knownRow)) {

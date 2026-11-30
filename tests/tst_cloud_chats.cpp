@@ -62,6 +62,12 @@ private slots:
     void marksOnlyTheVisibleDialogAfterConfirmedRead();
     void delayedRecentReplyDoesNotUndoConfirmedReadAfterSending_data();
     void delayedRecentReplyDoesNotUndoConfirmedReadAfterSending();
+    void ownMessageCounterClearsTheChatBadge_data();
+    void ownMessageCounterClearsTheChatBadge();
+    void lateCounterEventDoesNotOutliveAnInFlightRead();
+    void ownMessageCounterRespectsNewerIncoming();
+    void newerPushDuringReadKeepsItsCounter();
+    void pinpointReadKeepsOlderUnseenMessageEligible();
     void acknowledgesVisibleReactionAnchorsWithoutLosingNewPush();
     void exactReadLeavesOlderUnseenMessageEligible();
     void readsExplicitTaskUnreadBeforeNewerSystemCursor();
@@ -615,6 +621,215 @@ void TestCloudChats::delayedRecentReplyDoesNotUndoConfirmedReadAfterSending()
          {"message", QJsonObject{{"id", 802}, {"chatId", 91}, {"senderId", 103}, {"text", "New incoming"}}}});
     QTRY_COMPARE(row().unread, 1);
     QCOMPARE(backend.unreadChatCount().value_or(-1), 1);
+}
+
+void TestCloudChats::ownMessageCounterClearsTheChatBadge_data()
+{
+    QTest::addColumn<bool>("open");
+    QTest::newRow("closed-chat") << false;
+    QTest::newRow("open-chat") << true;
+}
+
+void TestCloudChats::ownMessageCounterClearsTheChatBadge()
+{
+    // The portal resets the sender's counter: the push of an own message carries counter 0.
+    QFETCH(bool, open);
+    CloudFixture fixture;
+    fixture.chatBadgesFixture = true;
+    fixture.messengerPage = R"HTML(<script>
+        BX.Messenger.v2.Application.Launch('messenger', {"currentUser":{"id":11},
+            "counters":[{"chatId":91,"counter":1,"recentSections":["default"]}]});
+    </script>)HTML";
+    fixture.ordinaryRecentBadgeFixture = R"({"userId":11,
+        "recentItems":[{"dialogId":"103","chatId":91,"messageId":800,"counter":1}],
+        "chats":[{"id":91,"dialogId":"103","type":"user","lastId":799}],
+        "messages":[{"id":800,"chatId":91,"authorId":103,"text":"Incoming"}]})";
+    fixture.chatResponseOverride = ajaxResult(R"({"chat":{"id":91,"dialogId":"103","lastId":799,"unreadId":800},
+        "messages":[{"id":800,"chatId":91,"authorId":103,"text":"Incoming","unread":true}]})");
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy recent(&backend, &Backend::recentChatsLoaded);
+    QSignalSpy history(&backend, &Backend::chatMessagesLoaded);
+    const auto row = [&recent] {
+        return recent.isEmpty() ? Chat{} : recent.last().first().value<QVector<Chat>>().value(0);
+    };
+    const auto dialog = QStringLiteral("103");
+    backend.start();
+    backend.requestRecentChats();
+    QTRY_COMPARE(row().unread, 1);
+    QCOMPARE(backend.unreadChatCount().value_or(-1), 1);
+    if (open) {
+        backend.requestChatMessages(dialog);
+        QTRY_VERIFY(!history.isEmpty());
+    }
+    fixture.pushIm(QStringLiteral("own-reply"), QStringLiteral("message"),
+        {{"chatId", 91}, {"dialogId", dialog}, {"counter", 0},
+         {"message", QJsonObject{{"id", 801}, {"chatId", 91}, {"senderId", 11}, {"text", "Reply"}}}});
+    QTRY_COMPARE(backend.unreadChatCount().value_or(-1), 0);
+    QTRY_COMPARE(row().unread, 0);
+}
+
+void TestCloudChats::lateCounterEventDoesNotOutliveAnInFlightRead()
+{
+    CloudFixture fixture;
+    fixture.chatBadgesFixture = true;
+    fixture.holdNextOnlineResponse = true;
+    fixture.approveVisibleRead = true;
+    fixture.visibleReadResult = R"({"chatId":91,"counter":0,"lastId":800,"viewedMessages":[800]})";
+    fixture.ordinaryRecentBadgeFixture = R"({"userId":11,
+        "recentItems":[{"dialogId":"103","chatId":91,"messageId":799,"counter":0}],
+        "chats":[{"id":91,"dialogId":"103","type":"user","lastId":799}],
+        "messages":[{"id":799,"chatId":91,"authorId":103,"text":"Earlier"}]})";
+    fixture.chatResponseOverride = ajaxResult(R"({"chat":{"id":91,"dialogId":"103","lastId":799,"unreadId":800},
+        "messages":[{"id":800,"chatId":91,"authorId":103,"text":"Incoming","unread":true}]})");
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy recent(&backend, &Backend::recentChatsLoaded);
+    QSignalSpy history(&backend, &Backend::chatMessagesLoaded);
+    QSignalSpy confirmed(&backend, &Backend::chatReadConfirmed);
+    const auto row = [&recent] {
+        return recent.isEmpty() ? Chat{} : recent.last().first().value<QVector<Chat>>().value(0);
+    };
+    const auto dialog = QStringLiteral("103");
+    const auto readAction = QStringLiteral("im.v2.Chat.Message.read");
+    backend.start();
+    backend.requestRecentChats();
+    QTRY_VERIFY(!recent.isEmpty());
+    backend.requestChatMessages(dialog);
+    QTRY_VERIFY(!history.isEmpty());
+    // The visible message is read before its counter push arrives; the push lands while the read is in flight.
+    fixture.holdNextReadResponse = readAction;
+    backend.readChatMessages(dialog, {QStringLiteral("800")});
+    QTRY_VERIFY(!fixture.requestsFor(readAction).isEmpty() && fixture.holdNextReadResponse.isEmpty());
+    fixture.pushIm(QStringLiteral("incoming-late"), QStringLiteral("message"),
+        {{"chatId", 91}, {"dialogId", dialog}, {"counter", 1},
+         {"message", QJsonObject{{"id", 800}, {"chatId", 91}, {"senderId", 103}, {"text", "Incoming"}}}});
+    QTRY_COMPARE(row().unread, 1);
+    fixture.releaseHeldReadResponse();
+    QTRY_COMPARE(confirmed.size(), 1);
+    QTRY_COMPARE(row().unread, 0);
+    QCOMPARE(backend.unreadChatCount().value_or(-1), 0);
+}
+
+namespace {
+
+void prepareOpenChatBadges(CloudFixture &fixture, const QByteArray &history)
+{
+    fixture.chatBadgesFixture = true;
+    fixture.holdNextOnlineResponse = true;
+    fixture.approveVisibleRead = true;
+    fixture.ordinaryRecentBadgeFixture = R"({"userId":11,
+        "recentItems":[{"dialogId":"103","chatId":91,"messageId":799,"counter":0}],
+        "chats":[{"id":91,"dialogId":"103","type":"user","lastId":799}],
+        "messages":[{"id":799,"chatId":91,"authorId":103,"text":"Earlier"}]})";
+    fixture.chatResponseOverride = ajaxResult(R"({"chat":{"id":91,"dialogId":"103","lastId":799,"unreadId":800},
+        "messages":)" + history + "})");
+}
+
+QJsonObject messagePush(int id, int sender, int counter)
+{
+    return {{"chatId", 91}, {"dialogId", "103"}, {"counter", counter},
+            {"message", QJsonObject{{"id", id}, {"chatId", 91}, {"senderId", sender}, {"text", "Text"}}}};
+}
+
+} // namespace
+
+void TestCloudChats::ownMessageCounterRespectsNewerIncoming()
+{
+    CloudFixture fixture;
+    prepareOpenChatBadges(fixture, R"([{"id":800,"chatId":91,"authorId":103,"text":"Incoming","unread":true}])");
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy recent(&backend, &Backend::recentChatsLoaded);
+    const auto row = [&recent] {
+        return recent.isEmpty() ? Chat{} : recent.last().first().value<QVector<Chat>>().value(0);
+    };
+    backend.start();
+    backend.requestRecentChats();
+    QTRY_VERIFY(!recent.isEmpty());
+    fixture.pushIm(QStringLiteral("incoming"), QStringLiteral("message"), messagePush(802, 103, 1));
+    QTRY_COMPARE(row().unread, 1);
+    // An own message older than the unread one arrives late: its zero counter predates 802.
+    fixture.pushIm(QStringLiteral("own-late"), QStringLiteral("message"), messagePush(801, 11, 0));
+    QVERIFY(fixture.waitForPullDelivery());
+    QCOMPARE(row().unread, 1);
+    QCOMPARE(backend.unreadChatCount().value_or(-1), 1);
+    // An own message never raises or keeps a non-zero counter of its own.
+    fixture.pushIm(QStringLiteral("own-nonzero"), QStringLiteral("message"), messagePush(803, 11, 5));
+    QVERIFY(fixture.waitForPullDelivery());
+    QCOMPARE(row().unread, 1);
+    QCOMPARE(backend.unreadChatCount().value_or(-1), 1);
+    fixture.pushIm(QStringLiteral("own-reply"), QStringLiteral("message"), messagePush(804, 11, 0));
+    QTRY_COMPARE(row().unread, 0);
+    QCOMPARE(backend.unreadChatCount().value_or(-1), 0);
+}
+
+void TestCloudChats::newerPushDuringReadKeepsItsCounter()
+{
+    CloudFixture fixture;
+    prepareOpenChatBadges(fixture, R"([{"id":800,"chatId":91,"authorId":103,"text":"Incoming","unread":true}])");
+    fixture.visibleReadResult = R"({"chatId":91,"counter":0,"lastId":800,"viewedMessages":[800]})";
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy recent(&backend, &Backend::recentChatsLoaded);
+    QSignalSpy history(&backend, &Backend::chatMessagesLoaded);
+    QSignalSpy confirmed(&backend, &Backend::chatReadConfirmed);
+    const auto row = [&recent] {
+        return recent.isEmpty() ? Chat{} : recent.last().first().value<QVector<Chat>>().value(0);
+    };
+    const auto readAction = QStringLiteral("im.v2.Chat.Message.read");
+    backend.start();
+    backend.requestRecentChats();
+    QTRY_VERIFY(!recent.isEmpty());
+    backend.requestChatMessages(QStringLiteral("103"));
+    QTRY_VERIFY(!history.isEmpty());
+    fixture.holdNextReadResponse = readAction;
+    backend.readChatMessages(QStringLiteral("103"), {QStringLiteral("800")});
+    QTRY_VERIFY(!fixture.requestsFor(readAction).isEmpty() && fixture.holdNextReadResponse.isEmpty());
+    // 803 came after the read was sent and is not covered by it.
+    fixture.pushIm(QStringLiteral("newer"), QStringLiteral("message"), messagePush(803, 103, 1));
+    QTRY_COMPARE(row().unread, 1);
+    fixture.releaseHeldReadResponse();
+    QTRY_COMPARE(confirmed.size(), 1);
+    QVERIFY(fixture.waitForPullDelivery());
+    QCOMPARE(row().unread, 1);
+    QCOMPARE(backend.unreadChatCount().value_or(-1), 1);
+}
+
+void TestCloudChats::pinpointReadKeepsOlderUnseenMessageEligible()
+{
+    CloudFixture fixture;
+    prepareOpenChatBadges(fixture, R"([{"id":800,"chatId":91,"authorId":103,"text":"Older","unread":true},
+        {"id":801,"chatId":91,"authorId":103,"text":"Newer","unread":true}])");
+    fixture.visibleReadResult = R"({"chatId":91,"counter":1,"viewedMessages":[801]})";
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy recent(&backend, &Backend::recentChatsLoaded);
+    QSignalSpy history(&backend, &Backend::chatMessagesLoaded);
+    QSignalSpy confirmed(&backend, &Backend::chatReadConfirmed);
+    const auto row = [&recent] {
+        return recent.isEmpty() ? Chat{} : recent.last().first().value<QVector<Chat>>().value(0);
+    };
+    const auto readAction = QStringLiteral("im.v2.Chat.Message.read");
+    backend.start();
+    backend.requestRecentChats();
+    QTRY_VERIFY(!recent.isEmpty());
+    backend.requestChatMessages(QStringLiteral("103"));
+    QTRY_VERIFY(!history.isEmpty());
+    fixture.holdNextReadResponse = readAction;
+    backend.readChatMessages(QStringLiteral("103"), {QStringLiteral("801")});
+    QTRY_VERIFY(!fixture.requestsFor(readAction).isEmpty() && fixture.holdNextReadResponse.isEmpty());
+    fixture.pushIm(QStringLiteral("late-801"), QStringLiteral("message"), messagePush(801, 103, 2));
+    QTRY_COMPARE(row().unread, 2);
+    fixture.releaseHeldReadResponse();
+    QTRY_COMPARE(confirmed.size(), 1);
+    // Only 801 was read: the counter keeps the older unseen 800, which can still be read.
+    QTRY_COMPARE(row().unread, 1);
+    QCOMPARE(backend.unreadChatCount().value_or(-1), 1);
+    fixture.visibleReadResult = R"({"chatId":91,"counter":0,"viewedMessages":[800]})";
+    backend.readChatMessages(QStringLiteral("103"), {QStringLiteral("800")});
+    QTRY_COMPARE(fixture.requestsFor(readAction).size(), 2);
+    QTRY_COMPARE(row().unread, 0);
 }
 
 void TestCloudChats::acknowledgesVisibleReactionAnchorsWithoutLosingNewPush()
