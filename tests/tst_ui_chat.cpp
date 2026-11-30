@@ -2619,6 +2619,64 @@ private slots:
         refresh->click();
         QCOMPARE(requests.size(), 2);
     }
+
+    // A photo that failed while the network or the portal sign-in was down must load again once
+    // the connection or the sign-in is back; otherwise the chat list keeps initials until a manual refresh.
+    void chatListRetriesFailedAvatarsWhenConnectionOrSignInReturns()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        const QUrl photo(QStringLiteral("https://example.bitrix24.ru/upload/avatar.png"));
+        Chat person;
+        person.id = QStringLiteral("17");
+        person.title = QStringLiteral("Анна Лебедева");
+        person.kind = QStringLiteral("im");
+        person.avatarUrl = photo;
+        backend->chats = {person};
+        QByteArray png;
+        {
+            QBuffer buffer(&png);
+            QVERIFY(buffer.open(QIODevice::WriteOnly));
+            QImage image(40, 40, QImage::Format_ARGB32);
+            image.fill(QColor("#53938a"));
+            QVERIFY(image.save(&buffer, "PNG"));
+        }
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(720, 500);
+        window.show();
+        auto *list = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
+        QVERIFY(list);
+        const auto photoOf = [list] { return list->item(0)->data(workspace::AvatarImage).value<QPixmap>(); };
+        QTRY_COMPARE(backend->avatarRequests.count(photo), 1);   // the fixture answers with no bytes: a failure
+        QCoreApplication::processEvents();
+        QVERIFY(photoOf().isNull());
+
+        backend->avatarBytes = png;
+        emit backend->connectionChanged(false);
+        emit backend->connectionChanged(true);
+        QTRY_COMPARE(backend->avatarRequests.count(photo), 2);
+        QTRY_VERIFY(!photoOf().isNull());
+
+        // The same retry after the portal sign-in is renewed.
+        auto failed = person;
+        failed.id = QStringLiteral("18");
+        failed.avatarUrl = QUrl(QStringLiteral("https://example.bitrix24.ru/upload/other.png"));
+        backend->avatarImages.insert(failed.avatarUrl, {});
+        emit backend->recentChatsLoaded({person, failed});
+        QTRY_COMPARE(backend->avatarRequests.count(failed.avatarUrl), 1);
+        backend->avatarImages.insert(failed.avatarUrl, png);
+        window.setSessionRecoveryAvailable(true);
+        window.setSessionRecoveryAvailable(false);
+        QTRY_COMPARE(backend->avatarRequests.count(failed.avatarUrl), 2);
+        const auto rowPhoto = [list](const QString &id) {
+            for (int row = 0; row < list->count(); ++row)
+                if (list->item(row)->data(workspace::Id).toString() == id)
+                    return list->item(row)->data(workspace::AvatarImage).value<QPixmap>();
+            return QPixmap();
+        };
+        QTRY_VERIFY(!rowPhoto(failed.id).isNull());
+        QVERIFY(!rowPhoto(person.id).isNull());   // a loaded photo stays loaded
+        QCOMPARE(backend->avatarRequests.count(photo), 2);
+    }
 };
 
 QTEST_MAIN(UiChatTest)

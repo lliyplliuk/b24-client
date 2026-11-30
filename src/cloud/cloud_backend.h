@@ -299,6 +299,8 @@ private:
     void startRasterAssets(RasterAssets &assets, RasterLoaded loaded);
     void startRasterAsset(const QUrl &key, const QUrl &url, RasterAssets &assets, RasterLoaded loaded);
     void clearRasterAssets();
+    // Starts the images that queued while the sign-in was expired (startRasterAssets waits for it).
+    void resumeRasterAssets();
     RasterAssets m_avatarAssets{128 * 1024, 4, 1024 * 1024};
     RasterAssets m_messageImageAssets{512 * 1024, 2, 2 * 1024 * 1024};
     mutable RasterRegistrations m_standbyMessageImageRegistrations;

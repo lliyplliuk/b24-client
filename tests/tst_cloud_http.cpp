@@ -1,6 +1,9 @@
 #include "cloud_fixture.h"
 #include "signin/session_restore.h"
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -37,6 +40,7 @@ private slots:
     void subscribersJoinedDuringRetryShareTheResult();
     void retryCarriesRotatedSessionToken();
     void sessionRecoverySettlesWaitingReadRetry();
+    void sessionRecoveryResumesQueuedAvatars();
     void rawRequestDeliversCurrentAccountResponse();
     void rawRequestDropsResponseAfterAccountChange();
     void rawRequestRefusesForeignAddress();
@@ -665,6 +669,65 @@ void TestCloudHttp::sessionRecoverySettlesWaitingReadRetry()
     QTest::qWait(100);
     QCOMPARE(fixture.requestsFor(retryAction).size(), 1);
     QCOMPARE(delivered, 0);
+}
+
+// Photos queued behind the in-flight ones while the sign-in expired must load once it is renewed;
+// otherwise they stay pending forever and later requests for them are ignored.
+void TestCloudHttp::sessionRecoveryResumesQueuedAvatars()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    QStringList paths;
+    QJsonArray items;
+    QJsonArray chatRows;
+    for (int i = 1; i <= 6; ++i) {
+        const auto path = QStringLiteral("/upload/avatar%1.png").arg(i);
+        paths.append(path);
+        const auto dialog = QStringLiteral("chat%1").arg(100 + i);
+        items.append(QJsonObject{{QStringLiteral("dialogId"), dialog}, {QStringLiteral("chatId"), 100 + i}});
+        chatRows.append(QJsonObject{{QStringLiteral("dialogId"), dialog}, {QStringLiteral("name"), dialog},
+                                    {QStringLiteral("avatar"), path}});
+    }
+    fixture.route(QStringLiteral("im.v2.Recent.load"), ajaxResult(QJsonDocument(QJsonObject{
+        {QStringLiteral("recentItems"), items}, {QStringLiteral("chats"), chatRows},
+        {QStringLiteral("userId"), 11}}).toJson(QJsonDocument::Compact)));
+    for (int i = 0; i < 4; ++i)
+        fixture.hold(paths.at(i));
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy chats(&backend, &Backend::recentChatsLoaded);
+    QSignalSpy avatars(&backend, &Backend::avatarLoaded);
+    QSignalSpy recovered(&backend, &CloudBackend::sessionRecovered);
+    backend.start();
+    backend.requestRecentChats();
+    QTRY_VERIFY(!chats.isEmpty());
+    const auto loaded = chats.last().first().value<QVector<Chat>>();
+    QCOMPARE(loaded.size(), 6);
+    for (const auto &chat : loaded)
+        backend.requestAvatar(chat.avatarUrl);
+    for (int i = 0; i < 4; ++i)
+        QTRY_VERIFY(fixture.isHeld(paths.at(i)));
+    QCOMPARE(fixture.requestsFor(paths.at(4)).size(), 0);   // the rest wait in the queue
+
+    QSignalSpy struck(&backend, &CloudBackend::sessionRejected);
+    fixture.chatResponseOverride = R"({"status":"error","data":null,"errors":[{"code":"invalid_csrf"}]})";
+    fixture.denyCanonicalSession = true;
+    backend.requestChatMessages(QStringLiteral("chat101"));
+    QTRY_COMPARE(struck.size(), 1);
+    fixture.chatResponseOverride.clear();
+    fixture.denyCanonicalSession = false;
+    for (int i = 0; i < 4; ++i)
+        fixture.release(paths.at(i));
+    QTRY_COMPARE(avatars.size(), 4);
+    QTest::qWait(50);
+    QCOMPARE(fixture.requestsFor(paths.at(4)).size(), 0);   // nothing starts while the sign-in is expired
+
+    auto fresh = fixture.session();
+    fresh.cookie = "BITRIX_TEST=fresh";
+    backend.recoverSession(fresh, [] { return true; });
+    QTRY_COMPARE(recovered.size(), 1);
+    QTRY_COMPARE(fixture.requestsFor(paths.at(4)).size(), 1);
+    QTRY_COMPARE(fixture.requestsFor(paths.at(5)).size(), 1);
+    QTRY_COMPARE(avatars.size(), 6);
 }
 
 void TestCloudHttp::rawRequestDeliversCurrentAccountResponse()

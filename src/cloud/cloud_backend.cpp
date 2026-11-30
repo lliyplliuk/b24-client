@@ -670,6 +670,7 @@ void CloudBackend::recoverSession(const Session &candidate, std::function<bool()
         emit messageLinkPreviewAccessChanged(true);
         emit sessionRecovered();
         m_pull.connectPull();
+        resumeRasterAssets();
         loadChatBadges();
         invalidateActiveView();
         updateHistoryCatchup();

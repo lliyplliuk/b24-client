@@ -364,6 +364,12 @@ void CloudBackend::startRasterAsset(const QUrl &key, const QUrl &url, RasterAsse
     });
 }
 
+void CloudBackend::resumeRasterAssets()
+{
+    startRasterAssets(m_avatarAssets, &Backend::avatarLoaded);
+    startRasterAssets(m_messageImageAssets, &Backend::messageImageLoaded);
+}
+
 void CloudBackend::clearRasterAssets()
 {
     m_standbyMessageImageRegistrations = {};

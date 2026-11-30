@@ -105,6 +105,10 @@ private:
     QUrl messageLinkDestination(const QString &href) const;
     void setRailStatus(int row, const QString &detail);
     void scheduleAvatars();
+    // Forget photos that failed to load (kept as empty pictures so they are not asked for again and
+    // again) and ask for the visible ones once more: after a refresh, a restored connection or a
+    // renewed portal sign-in the same address can load.
+    void retryFailedAvatars();
     void loadVisibleAvatars();
     void requestAvatar(const QUrl &url);
     void updateAvatarRows();

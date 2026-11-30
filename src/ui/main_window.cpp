@@ -171,6 +171,8 @@ void MainWindow::setSessionRecoveryAvailable(bool available)
     m_sessionRecovery->setVisible(available);
     for (auto *section : std::as_const(m_sectionViews))
         section->sessionRecoveryChanged(available, recovering);
+    if (recovering && !available)
+        retryFailedAvatars();
 }
 
 void MainWindow::showProfileSettings()
@@ -352,11 +354,7 @@ void MainWindow::refreshCurrentSection(bool reloadProjectDirectory)
 
 void MainWindow::onRefresh()
 {
-    for (const auto &url : m_avatars.keys()) {
-        const auto *photo = m_avatars.object(url);
-        if (photo && photo->isNull())
-            m_avatars.remove(url);
-    }
+    retryFailedAvatars();
     if (m_chatPanel)
         m_chatPanel->resetMessageContext();
     setStatus(QString());
@@ -431,8 +429,10 @@ void MainWindow::onConnectionChanged(bool online)
     updateWriteAvailability();
     for (auto *section : std::as_const(m_sectionViews))
         section->connectionChanged(online, restored);
-    if (restored)
+    if (restored) {
         m_messagePreviews->scheduleExternalLinkPreviews();
+        retryFailedAvatars();
+    }
 }
 
 void MainWindow::setStatus(const QString &text, bool loading)

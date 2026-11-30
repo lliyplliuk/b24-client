@@ -64,6 +64,16 @@ void MainWindow::scheduleAvatars()
     });
 }
 
+void MainWindow::retryFailedAvatars()
+{
+    for (const auto &url : m_avatars.keys()) {
+        const auto *photo = m_avatars.object(url);
+        if (photo && photo->isNull())
+            m_avatars.remove(url);
+    }
+    scheduleAvatars();
+}
+
 void MainWindow::requestAvatar(const QUrl &url)
 {
     if (m_requestedAvatars.size() >= 4 || !url.isValid() || url.scheme() != QStringLiteral("https") ||
