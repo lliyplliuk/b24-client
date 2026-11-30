@@ -39,7 +39,7 @@ endforeach()
 add_library(cloud_fixture STATIC cloud_fixture.cpp cloud_fixture.h)
 target_link_libraries(cloud_fixture PUBLIC bxcloud bxwidgets Qt6::Test)
 
-foreach(feature IN ITEMS http chats notifications projects tasks pull account calendar)
+foreach(feature IN ITEMS http chats notifications projects tasks pull account calendar employee_source)
     bx_add_test(tst_cloud_${feature})
     target_link_libraries(tst_cloud_${feature} PRIVATE cloud_fixture)
 endforeach()
@@ -138,3 +138,15 @@ foreach(scenario IN ITEMS chat)
     set_tests_properties(tst_functional_${scenario} PROPERTIES ENVIRONMENT
         "QT_QPA_PLATFORM=offscreen;DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/bus")
 endforeach()
+
+add_executable(tst_backend_defaults tst_backend_defaults.cpp)
+target_link_libraries(tst_backend_defaults PRIVATE bxcore Qt6::Test)
+add_test(NAME tst_backend_defaults COMMAND tst_backend_defaults)
+
+# The keyring is never the developer's: the bus address is a missing socket, or a silent socket of the test.
+add_executable(tst_session_store tst_session_store.cpp)
+target_link_libraries(tst_session_store PRIVATE bxchromesignin Qt6::Network Qt6::Test)
+add_test(NAME tst_session_store COMMAND tst_session_store)
+set_tests_properties(tst_session_store PROPERTIES ENVIRONMENT "DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/bus")
+add_test(NAME tst_session_store_deadline COMMAND tst_session_store keyringDeadlineCancelsASilentBus)
+set_tests_properties(tst_session_store_deadline PROPERTIES ENVIRONMENT "BX_TEST_SILENT_BUS=1")
