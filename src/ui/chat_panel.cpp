@@ -1,4 +1,5 @@
 #include "ui/chat_panel.h"
+#include "ui/colleague_workday_watch.h"
 #include "ui/task_dialog_controls.h"
 #include "ui/chat_widgets.h"
 #include "ui/workspace_presentation.h"
@@ -133,6 +134,8 @@ bool ChatPanel::eventFilter(QObject *watched, QEvent *event)
 {
     if (m_chats && watched == m_chats->viewport()) {
         const auto type = event->type();
+        if (type == QEvent::Resize && m_chatListWorkday)
+            m_chatListWorkday->refreshSoon(); // more rows on screen, or the first layout
         if (m_active && m_chatScope == 1 && m_chatDirectories[1].query.isEmpty()
             && (type == QEvent::MouseButtonPress || type == QEvent::MouseButtonDblClick)) {
             const auto *mouse = static_cast<QMouseEvent *>(event);

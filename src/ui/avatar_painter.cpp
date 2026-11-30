@@ -22,7 +22,8 @@ void paintOnlineDot(QPainter &painter, const QRect &avatar)
 void paintAvatarMark(QPainter &painter, const QRect &avatar, ui::Glyph glyph, const QColor &fill)
 {
     const int size = avatar.width() > 28 ? 14 : 12;
-    const QRectF disc(avatar.right() - size + 2.5, avatar.bottom() - size + 2.5, size, size);
+    // Inside the avatar's box: a cell or a widget edge never cuts the ring.
+    const QRectF disc(avatar.right() - size + 1, avatar.top() + 0.5, size, size);
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(QPen(Surface, 1.5));

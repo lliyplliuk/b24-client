@@ -76,7 +76,10 @@ EmployeesSection::EmployeesSection(const SectionContext &context)
         if (!cell.caption.isEmpty())
             cell.accessibleName += QStringLiteral(", ") + cell.caption;
     });
-    connect(m_workdays, &ColleagueWorkdayWatch::changed, model, &RecordListModel::refreshCells);
+    connect(m_workdays, &ColleagueWorkdayWatch::changed, this, [this, model] {
+        model->refreshCells();
+        m_list->refitColumns(); // a caption may be wider than the name
+    });
     connect(model, &RecordListModel::pageApplied, m_workdays, &ColleagueWorkdayWatch::request);
 
     if (SectionHost *host = m_host) {

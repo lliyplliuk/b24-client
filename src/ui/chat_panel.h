@@ -106,6 +106,9 @@ private:
     void focusChatComposer();
     void reportVisibleChatRead();
     void updateChatContactPresentation();
+    // The workday marks of the personal chat rows (workspace::ContactWorkday) from the shared states.
+    void applyChatWorkdays();
+    QStringList visiblePersonChats() const;
     void openChatRow(const QListWidgetItem &item);
     void onSendChat();
     void onChatListLoaded(int scope, const QVector<Chat> &chats);
@@ -166,6 +169,7 @@ private:
     bool m_chatContactIsPerson = false;
     QString m_chatContactId; // the person of the open personal chat (its dialog id is the user id)
     ui::ColleagueWorkdayWatch *m_colleagueWorkday = nullptr;
+    ui::ColleagueWorkdayWatch *m_chatListWorkday = nullptr; // the personal chats on screen in the list
     QCache<QString, QString> m_typingNames{64};
     QSet<QString> m_typingNamesPending;
     QTimer *m_chatContactTimer = nullptr;

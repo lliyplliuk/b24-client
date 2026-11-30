@@ -1,6 +1,7 @@
 #include "ui/directory_row_painter.h"
 #include "ui/row_paint_primitives.h"
 #include "ui/avatar_painter.h"
+#include "ui/colleague_workday_badge.h"
 #include "ui/typography.h"
 #include <QDateTime>
 
@@ -30,6 +31,12 @@ void paintDirectory(QPainter &p, const QStyleOptionViewItem &option, const QMode
         const auto onlineUntil = index.data(ContactOnlineUntil).toDateTime();
         if (onlineUntil.isValid() && onlineUntil > QDateTime::currentDateTimeUtc())
             paintOnlineDot(p, mark);
+        if (avatarKind == AvatarKind::Person) {
+            const auto workday = index.data(ContactWorkday);
+            if (const auto badge = workday.isValid() ? ui::colleagueWorkdayBadge(ColleagueWorkday(workday.toInt()))
+                                                     : std::nullopt)
+                paintAvatarMark(p, mark, badge->glyph, badge->color);
+        }
         textLeft = mark.right() + 9;
     }
     const int right = r.right() - 8;

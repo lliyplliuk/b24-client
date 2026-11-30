@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/worktime/colleague_workday.h"
-#include "ui/glyphs.h"
+#include "ui/colleague_workday_badge.h"
 
 #include <QColor>
 #include <QHash>
@@ -21,28 +21,25 @@ class WorktimeApi;
 
 namespace bx::ui {
 
-// The mark of a colleague's workday on a photo: a glyph in a token colour. None for a day not
-// started (the words say it) and for an unknown one.
-struct ColleagueWorkdayBadge {
-    Glyph glyph;
-    QColor color;
-};
-std::optional<ColleagueWorkdayBadge> colleagueWorkdayBadge(ColleagueWorkday state);
+// The colleagues' workdays one surface shows («Сотрудники», the chat list, the header of a personal
+// chat), the one reader they all use. States live in one store per domain shared by every watch: a
+// person read for one surface is known to the others, and nobody is asked again within
+// tunables::kColleagueWorkdayPollMs. request() reads the people a surface just got (a loaded page,
+// an opened chat). While the surface is on screen (visible, its window not minimized) the people it
+// names (`onScreen`) are read every interval; hidden, minimized or in another section nothing is
+// read, and back on screen (or refreshSoon) what is due is read at once. When the domain says the
+// user may not see them, every state is dropped (changed()) and nothing is asked until clear().
+class ColleagueWorkdayStore;
 
-// The colleagues' workdays one surface shows («Сотрудники», the header of a personal chat), the one
-// reader both use. request() reads the people a surface just got (a loaded page, an opened chat).
-// While the surface is on screen (visible, its window not minimized) the people it names (`onScreen`)
-// are read again every tunables::kColleagueWorkdayPollMs; hidden, minimized or in another section
-// nothing is read, and back on screen they are read at once. The last known state of each person
-// stays; when the domain says the user may not see them, every state is dropped (changed()) and
-// nothing is asked until clear().
 class ColleagueWorkdayWatch final : public QObject {
     Q_OBJECT
 public:
     ColleagueWorkdayWatch(WorktimeApi *api, QWidget *surface, std::function<QStringList()> onScreen);
 
     void request(const QStringList &userIds);
-    ColleagueWorkday state(const QString &userId) const { return m_states.value(userId, ColleagueWorkday::Unknown); }
+    // The people on screen changed (rows came, the list scrolled): reads the ones due, on the next turn.
+    void refreshSoon();
+    ColleagueWorkday state(const QString &userId) const;
     // Account change: the states of the previous account go, and the new account is asked again.
     void clear();
 
@@ -58,17 +55,14 @@ private:
     void scheduleRefresh();
     void refresh();
     void followWindow();
-    void dropStates();
 
-    QPointer<WorktimeApi> m_api;
+    ColleagueWorkdayStore *m_store;
     QWidget *m_surface;
     std::function<QStringList()> m_onScreen;
     QPointer<QWidget> m_window;
     QTimer *m_poll;
-    QHash<QString, ColleagueWorkday> m_states;
     bool m_refreshQueued = false;
     quint64 m_reads = 0;
-    bool m_unavailable = false; // the domain said the user may not see them: nothing is asked
 };
 
 } // namespace bx::ui

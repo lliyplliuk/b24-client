@@ -294,6 +294,12 @@ void RecordListView::setCellDecorator(RecordListModel::CellDecorator decorator)
     fitRowHeight();
 }
 
+void RecordListView::refitColumns()
+{
+    if (m_columnsFitted)
+        fitColumns(); // keeps the widths the user has set
+}
+
 void RecordListView::fitRowHeight()
 {
     if (!m_model->hasCellDecorator())

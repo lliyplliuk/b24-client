@@ -6,7 +6,7 @@ namespace bx {
 
 // Worktime without a portal: the demo has no workday or timesheet, so every read reports the
 // domain as unavailable and every change fails with an explanation. Colleagues' workdays are the
-// demo people's (ids of DemoBackend): one at work, one away (not started), one on a break.
+// demo people's (ids of DemoBackend): one at work, one on a break, one finished: each mark shows.
 class DemoWorktime : public WorktimeApi {
     Q_OBJECT
 public:

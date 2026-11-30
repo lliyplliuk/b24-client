@@ -545,6 +545,35 @@ private slots:
         QVERIFY(model.query().filters.isEmpty());
     }
 
+    void changedCellsKeepTheColumnWidths()
+    {
+        // Only a section that asks (RecordListView::refitColumns) refits after the rows came: a change
+        // of cells in any other list leaves the widths as they are.
+        const EntitySchema schema = demoRecordSchema();
+        ScriptedSource source(schema);
+        RecordListView view(&source);
+        RecordListModel &model = *view.model();
+        bool longCaption = false;
+        view.setCellDecorator([&longCaption](const Record &, const FieldDescriptor &, FieldCell &cell) {
+            if (longCaption)
+                cell.caption = QStringLiteral("Очень длинная подпись под каждой ячейкой списка записей");
+        });
+        model.load();
+        source.answerSchema();
+        source.answerPage(0, {titled(schema, QStringLiteral("1"), QStringLiteral("Один"))});
+        QHeaderView *header = view.table()->horizontalHeader();
+        QVector<int> widths;
+        for (int column = 0; column < header->count(); ++column)
+            widths.append(header->sectionSize(column));
+        QVERIFY(!widths.isEmpty());
+        longCaption = true;
+        model.refreshCells();
+        for (int column = 0; column < header->count(); ++column)
+            QCOMPARE(header->sectionSize(column), widths.at(column));
+        view.refitColumns(); // the section's explicit ask
+        QVERIFY(header->sectionSize(header->count() - 1) > widths.last());
+    }
+
     void sectionAndUserFiltersCombine()
     {
         const EntitySchema schema = demoRecordSchema();

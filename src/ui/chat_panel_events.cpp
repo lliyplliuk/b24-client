@@ -13,6 +13,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QTabBar>
 #include <QTimer>
 #include <QWindow>
@@ -57,6 +58,36 @@ void ChatPanel::resetAccount()
         requestCurrentChatList();
 }
 
+QStringList ChatPanel::visiblePersonChats() const
+{
+    QStringList ids;
+    const QRect screen = m_chats->viewport()->rect();
+    if (screen.height() <= 1)
+        return ids; // not laid out yet: the first resize asks again (ChatPanel::eventFilter)
+    for (int row = 0; row < m_chats->count(); ++row) {
+        const auto *item = m_chats->item(row);
+        if (item->isHidden() || item->data(workspace::AvatarType).toInt() != int(workspace::AvatarKind::Person)
+            || !m_chats->visualItemRect(item).intersects(screen))
+            continue;
+        if (const QString id = item->data(workspace::Id).toString(); !id.isEmpty())
+            ids.append(id); // a personal chat is named by the person's id
+    }
+    return ids;
+}
+
+void ChatPanel::applyChatWorkdays()
+{
+    for (int row = 0; row < m_chats->count(); ++row) {
+        auto *item = m_chats->item(row);
+        if (item->data(workspace::AvatarType).toInt() != int(workspace::AvatarKind::Person))
+            continue;
+        const ColleagueWorkday state = m_chatListWorkday->state(item->data(workspace::Id).toString());
+        const QVariant value = state == ColleagueWorkday::Unknown ? QVariant() : QVariant(int(state));
+        if (item->data(workspace::ContactWorkday) != value)
+            item->setData(workspace::ContactWorkday, value);
+    }
+}
+
 void ChatPanel::connectBackend()
 {
     m_chatSearchTimer = new QTimer(this);
@@ -84,6 +115,19 @@ void ChatPanel::connectBackend()
         return m_chatContactIsPerson && !m_chatContactId.isEmpty() ? QStringList{m_chatContactId} : QStringList{};
     });
     connect(m_colleagueWorkday, &ui::ColleagueWorkdayWatch::changed, this, &ChatPanel::updateChatContactPresentation);
+    // The marks on the photos of the personal chats on screen: one read for the rows that came or
+    // scrolled in (the shared states skip people read within the interval).
+    m_chatListWorkday = new ui::ColleagueWorkdayWatch(m_backend->domains().get<WorktimeApi>(), m_chats,
+                                                      [this] { return visiblePersonChats(); });
+    connect(m_chatListWorkday, &ui::ColleagueWorkdayWatch::changed, this, &ChatPanel::applyChatWorkdays);
+    const auto rowsCame = [this] {
+        applyChatWorkdays();
+        m_chatListWorkday->refreshSoon();
+    };
+    connect(m_chats->model(), &QAbstractItemModel::rowsInserted, this, rowsCame);
+    connect(m_chats->model(), &QAbstractItemModel::modelReset, this, rowsCame);
+    connect(m_chats->verticalScrollBar(), &QScrollBar::valueChanged, m_chatListWorkday,
+            &ui::ColleagueWorkdayWatch::refreshSoon);
     m_chatContactTimer = new QTimer(this);
     m_chatContactTimer->setSingleShot(true);
     connect(m_chatContactTimer, &QTimer::timeout, this, &ChatPanel::updateChatContactPresentation);

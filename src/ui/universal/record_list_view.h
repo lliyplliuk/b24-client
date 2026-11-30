@@ -68,6 +68,9 @@ public:
     // A section's own marks on cells (RecordListModel::setCellDecorator); rows grow to two lines while
     // some cell has a caption (in the table's font, again after a font change).
     void setCellDecorator(RecordListModel::CellDecorator decorator);
+    // Fits the columns to their cells again, as after the first page, unless the user has set the widths;
+    // for a section whose own marks changed the cells (nothing else in the list refits on its own).
+    void refitColumns();
     // People and links in filter values are searched here; the signed-in user is «я» in filters.
     void setEntitySearch(EntitySearch *search);
     void setCurrentUserId(const QString &id);

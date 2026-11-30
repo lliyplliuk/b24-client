@@ -1,4 +1,5 @@
 #include "ui/chat_view_bar.h"
+#include "ui/avatar_badge.h"
 #include "ui/history_list.h"
 #include "pilot_fixture.h"
 
@@ -1448,6 +1449,105 @@ private slots:
         // The portal refused: the workday is not said any more.
         emit backend->worktime->colleagueWorkdaysUnavailable();
         QCOMPARE(header->text(), contact.position);
+    }
+
+    void personalChatPhotosMarkTheColleagueWorkday()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        auto &contact = backend->chats.first();
+        contact.id = QStringLiteral("22");
+        contact.kind = QStringLiteral("im");
+        Chat colleague;
+        colleague.id = QStringLiteral("23");
+        colleague.title = QStringLiteral("Олег");
+        colleague.kind = QStringLiteral("im");
+        Chat group;
+        group.id = QStringLiteral("chat7");
+        group.title = QStringLiteral("Отдел");
+        group.kind = QStringLiteral("chat");
+        backend->chats.append(colleague);
+        backend->chats.append(group);
+        backend->worktime->colleagues = {{QStringLiteral("22"), ColleagueWorkday::Running},
+                                         {QStringLiteral("23"), ColleagueWorkday::Paused},
+                                         {QStringLiteral("chat7"), ColleagueWorkday::Running}};
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(940, 650);
+        window.show();
+        QApplication::setActiveWindow(&window);
+        auto *chats = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
+        QVERIFY(chats);
+        QTRY_COMPARE(chats->count(), 3);
+        const auto row = [chats](const QString &id) -> QListWidgetItem * {
+            for (int index = 0; index < chats->count(); ++index)
+                if (chats->item(index)->data(workspace::Id).toString() == id)
+                    return chats->item(index);
+            return nullptr;
+        };
+        QTRY_COMPARE(row(QStringLiteral("22"))->data(workspace::ContactWorkday).toInt(), int(ColleagueWorkday::Running));
+        QTRY_COMPARE(row(QStringLiteral("23"))->data(workspace::ContactWorkday).toInt(), int(ColleagueWorkday::Paused));
+        QVERIFY(!row(QStringLiteral("chat7"))->data(workspace::ContactWorkday).isValid()); // a group: no mark
+        // The personal chats on screen are asked once each (the open chat's header shares the states);
+        // a group chat never.
+        QTest::qWait(50);
+        QStringList asked;
+        for (const QStringList &request : backend->worktime->colleagueRequests)
+            asked += request;
+        asked.sort();
+        QCOMPARE(asked, (QStringList{QStringLiteral("22"), QStringLiteral("23")}));
+        // The open personal chat marks its photo in the header too.
+        const auto headerMark = [&window] {
+            // AvatarBadge has no meta-object of its own: found by its C++ type.
+            for (auto *widget : window.findChildren<QWidget *>())
+                if (auto *badge = dynamic_cast<ui::AvatarBadge *>(widget); badge && badge->isVisible() && badge->workdayMark())
+                    return std::optional<ui::Glyph>(*badge->workdayMark());
+            return std::optional<ui::Glyph>();
+        };
+        QTRY_COMPARE(headerMark(), std::optional<ui::Glyph>(ui::Glyph::Play));
+        // The portal refused: no marks anywhere.
+        emit backend->worktime->colleagueWorkdaysUnavailable();
+        QVERIFY(!row(QStringLiteral("22"))->data(workspace::ContactWorkday).isValid());
+        QVERIFY(!row(QStringLiteral("23"))->data(workspace::ContactWorkday).isValid());
+        QVERIFY(!headerMark());
+    }
+
+    void chatListAsksOnlyThePersonalChatsOnScreen()
+    {
+        // Rows of a list not laid out yet are not «on screen»: only the laid-out viewport's rows are asked.
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->chats.first().id = QStringLiteral("100");
+        backend->chats.first().kind = QStringLiteral("im");
+        for (int id = 101; id < 140; ++id) {
+            Chat chat;
+            chat.id = QString::number(id);
+            chat.title = QStringLiteral("Коллега %1").arg(id);
+            chat.kind = QStringLiteral("im");
+            backend->chats.append(chat);
+        }
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(940, 650);
+        window.show();
+        QApplication::setActiveWindow(&window);
+        auto *chats = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
+        QVERIFY(chats);
+        QTRY_COMPARE(chats->count(), 40);
+        QTRY_VERIFY(!backend->worktime->colleagueRequests.isEmpty());
+        QTest::qWait(50);
+        QStringList asked;
+        for (const QStringList &request : backend->worktime->colleagueRequests)
+            asked += request;
+        const QRect screen = chats->viewport()->rect();
+        QStringList onScreen;
+        for (int row = 0; row < chats->count(); ++row)
+            if (chats->visualItemRect(chats->item(row)).intersects(screen))
+                onScreen.append(chats->item(row)->data(workspace::Id).toString());
+        QVERIFY(onScreen.size() < 40);
+        for (const QString &id : asked)
+            QVERIFY2(onScreen.contains(id), qPrintable(id));
+        // A viewport with no height (no layout yet) has nothing on screen: nobody else is asked.
+        backend->worktime->colleagueRequests.clear();
+        chats->viewport()->resize(chats->viewport()->width(), 0);
+        QTest::qWait(50);
+        QVERIFY(backend->worktime->colleagueRequests.isEmpty());
     }
 
     void contactPresenceAndPinnedHeaderFollowOpenedDialogs()

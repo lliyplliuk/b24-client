@@ -12,7 +12,7 @@ namespace bx::workspace {
 enum class AvatarKind { Person, Chat, Project };
 
 void paintOnlineDot(QPainter &painter, const QRect &avatar);
-// A status mark on the avatar's bottom-right corner, where the online dot of a chat row sits: a disc
+// A status mark on the avatar's top-right corner (the online dot keeps the bottom-right one): a disc
 // of `fill` ringed with the surface, the glyph inside in the ink that reads on it.
 void paintAvatarMark(QPainter &painter, const QRect &avatar, ui::Glyph glyph, const QColor &fill);
 

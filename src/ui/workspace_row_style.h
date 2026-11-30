@@ -61,6 +61,8 @@ constexpr int MessageLinks = Qt::UserRole + 43;
 constexpr int CountPartial = Qt::UserRole + 44;
 constexpr int ChatMessagePreview = Qt::UserRole + 45;
 constexpr int NoticeTargets = Qt::UserRole + 46;
+// int(ColleagueWorkday) of the person of a personal chat row; absent: nothing known.
+constexpr int ContactWorkday = Qt::UserRole + 47;
 
 struct NoticeRow {
     QString day;

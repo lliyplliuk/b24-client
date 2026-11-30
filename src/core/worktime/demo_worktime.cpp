@@ -35,8 +35,8 @@ void DemoWorktime::exportWorktimeSheet(const QDate &month, const QString &)
 void DemoWorktime::requestColleagueWorkdays(const QStringList &userIds)
 {
     static const QHash<QString, ColleagueWorkday> demo{{QStringLiteral("1"), ColleagueWorkday::Running},
-                                                       {QStringLiteral("2"), ColleagueWorkday::NotStarted},
-                                                       {QStringLiteral("3"), ColleagueWorkday::Paused}};
+                                                       {QStringLiteral("2"), ColleagueWorkday::Paused},
+                                                       {QStringLiteral("3"), ColleagueWorkday::Finished}};
     QHash<QString, ColleagueWorkday> known;
     for (const QString &id : userIds)
         if (demo.contains(id))

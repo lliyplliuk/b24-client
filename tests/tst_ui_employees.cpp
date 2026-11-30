@@ -9,6 +9,7 @@
 #include "ui/employees/employees_section.h"
 #include "ui/navigator.h"
 #include "ui/section_host.h"
+#include "ui/theme.h"
 #include "ui/universal/field_cell.h"
 #include "ui/universal/field_cell_painter.h"
 #include "ui/universal/record_filter_bar.h"
@@ -368,6 +369,14 @@ private slots:
         QCOMPARE(cell(2).caption, QStringLiteral("Рабочий день не начат"));
         QVERIFY(!cell(2).badge.has_value()); // a day not started is said, not marked on the photo
         QCOMPARE(cell(3).caption, QString()); // unknown: nothing
+        {
+            // The name column grew for the captions that came after the page: none is cut.
+            QTableView *table = section.list()->table();
+            const int text = table->horizontalHeader()->sectionSize(name) - 2 * theme::space::S - 22 - theme::space::S;
+            const QFontMetrics metrics(ui::FieldCellPainter::captionFont(table->font()));
+            for (int row = 0; row < 3; ++row)
+                QCOMPARE(metrics.elidedText(cell(row).caption, Qt::ElideRight, text), cell(row).caption);
+        }
         QVERIFY(!cell(3).badge.has_value());
         QVERIFY(cell(0).accessibleName.contains(QStringLiteral("Рабочий день начат")));
         // Other columns stay as they were.

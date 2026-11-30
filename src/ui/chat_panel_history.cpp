@@ -49,12 +49,14 @@ void ChatPanel::updateChatContactPresentation()
     QStringList details;
     if (known)
         details.append(online ? QStringLiteral("В сети") : QStringLiteral("Не в сети"));
-    if (m_chatContactIsPerson && m_colleagueWorkday) {
-        const ColleagueWorkday workday = m_colleagueWorkday->state(m_chatContactId);
-        const QString words = details.isEmpty() ? colleagueWorkdayText(workday) : colleagueWorkdayPhrase(workday);
-        if (!words.isEmpty())
-            details.append(words);
-    }
+    const ColleagueWorkday workday = m_chatContactIsPerson && m_colleagueWorkday
+        ? m_colleagueWorkday->state(m_chatContactId) : ColleagueWorkday::Unknown;
+    const QString words = details.isEmpty() ? colleagueWorkdayText(workday) : colleagueWorkdayPhrase(workday);
+    if (!words.isEmpty())
+        details.append(words);
+    const auto badge = ui::colleagueWorkdayBadge(workday);
+    m_chatAvatar->setWorkdayMark(badge ? std::optional<ui::Glyph>(badge->glyph) : std::nullopt,
+                                 badge ? badge->color : QColor());
     if (m_chatContactIsPerson && !m_chatContactPosition.trimmed().isEmpty())
         details.append(m_chatContactPosition.simplified());
     const auto text = details.join(QStringLiteral(" · "));
