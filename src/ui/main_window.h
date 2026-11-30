@@ -55,8 +55,11 @@ public:
     void setSessionRecoveryAvailable(bool available);
     bool confirmWorkspaceClose();
     bool closeWorkspace();
+    // The unread badge a section shows on the rail, e.g. area::chats for the tray and the taskbar.
+    qint64 railUnreadCount(const QString &sectionId) const;
 
 signals:
+    void railUnreadChanged(const QString &sectionId, qint64 count);
     void logoutRequested();
     void sessionRecoveryRequested();
     void historyClosed(bool task);

@@ -120,13 +120,22 @@ void MainWindow::applyRailState(int index)
 {
     const auto state = m_sectionViews.at(index)->railState();
     auto *item = m_sections->item(index);
-    if (item->data(ui::SectionUnreadCount).toLongLong() != state.unreadCount)
+    if (item->data(ui::SectionUnreadCount).toLongLong() != state.unreadCount) {
         item->setData(ui::SectionUnreadCount, state.unreadCount);
+        emit railUnreadChanged(m_registry.descriptors().at(index).id, state.unreadCount);
+    }
     if (item->data(ui::SectionRailLive).toBool() != state.live)
         item->setData(ui::SectionRailLive, state.live);
     if (item->data(ui::SectionRailSubtitle).toString() != state.subtitle)
         item->setData(ui::SectionRailSubtitle, state.subtitle);
     setRailStatus(index, state.detail);
+}
+
+qint64 MainWindow::railUnreadCount(const QString &sectionId) const
+{
+    const auto index = m_registry.indexOf(sectionId);
+    const auto *item = index >= 0 ? m_sections->item(index) : nullptr;
+    return item ? item->data(ui::SectionUnreadCount).toLongLong() : 0;
 }
 
 QString MainWindow::railTooltip(int row) const

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QVariantMap>
 #include <QtCore/Qt>
 
 class QObject;
@@ -21,6 +22,9 @@ enum class NotificationKind { Message, IncomingCall };
 void showNotification(QSystemTrayIcon &tray, const Notification &notification, QObject *lifetime = nullptr,
                       NotificationKind kind = NotificationKind::Message);
 void closeNotifications(QObject &lifetime);
+// Hints of the freedesktop Notify call: a message asks for the theme's message sound unless the portal
+// sound is off; an incoming call rings by itself.
+QVariantMap notificationHints(NotificationKind kind, bool silent);
 
 } // namespace desktop
 } // namespace bx

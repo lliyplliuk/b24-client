@@ -519,8 +519,15 @@ void CloudBackend::invalidateActiveView()
 
 void CloudBackend::scheduleRefresh()
 {
-    if (!m_started || !canAutoRefreshChats() || m_authExpired || m_refresh.isActive())
+    if (!m_started || m_authExpired || m_refresh.isActive())
         return;
+    // Minimized or closed to the tray, only a chat list the workspace already loaded follows new messages: it
+    // carries the counters for the tray dot and the dock, and the message must be listed when the window is back.
+    if (!canAutoRefreshChats()) {
+        if (m_timeline.isRecentDirty() && !m_timeline.recentChats(m_timeline.showingTaskChats()).isEmpty())
+            m_refresh.start(250);
+        return;
+    }
     const bool sectionDirty = (areaVisible(area::chats) && (m_timeline.isRecentDirty() || m_timeline.isHistoryDirty(false)))
         || (m_foreground && ((areaVisible(area::projects) && m_projects.boardDirty())
                              || (areaVisible(area::notifications) && m_notificationsDirty)));
@@ -530,11 +537,17 @@ void CloudBackend::scheduleRefresh()
 
 void CloudBackend::refreshDirtyViews()
 {
-    if (!m_started || !canAutoRefreshChats() || m_authExpired)
+    if (!m_started || m_authExpired)
         return;
     const auto canRequest = [this](const QString &operation) {
         return !m_portalHttp.atCapacity() && !m_portalHttp.contains(operation);
     };
+    if (!canAutoRefreshChats()) {
+        const bool taskChats = m_timeline.showingTaskChats();
+        if (canRequest(taskChats ? taskRecentOp : recentOp) && m_timeline.takeRecentDirty())
+            m_chats.loadRecentChats(taskChats);
+        return;
+    }
     if (areaVisible(area::chats)) {
         const bool taskChats = m_timeline.showingTaskChats();
         if (canRequest(taskChats ? taskRecentOp : recentOp) && m_timeline.takeRecentDirty())

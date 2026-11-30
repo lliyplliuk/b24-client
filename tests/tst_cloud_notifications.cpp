@@ -68,6 +68,7 @@ private slots:
     void desktopBannersCatchUpFromHistory_data();
     void desktopBannersCatchUpFromHistory();
     void gatesChatPopupsBySoundAndMessageSettings();
+    void silencesPortalNoticePopupsWhileSoundIsMuted();
     void chatPopupsRespectExplicitDesktopDelivery_data();
     void chatPopupsRespectExplicitDesktopDelivery();
     void refreshesDesktopDeliveryWhenReturningToSimpleScheme_data();
@@ -375,6 +376,29 @@ BX.Messenger.v2.Application.Launch('messenger', {"currentUser":{"id":11},"settin
     fixture.pushIm(QStringLiteral("after-bootstrap"), QStringLiteral("notifyAdd"), {{"id", 901}, {"text", "settled status"}});
     QTRY_COMPARE(feed.size(), 2);
     QCOMPARE(bubbles.size(), popup ? 2 : 0);
+}
+
+void TestCloudNotifications::silencesPortalNoticePopupsWhileSoundIsMuted()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy online(&backend, &Backend::connectionChanged);
+    QSignalSpy popups(&backend, &CloudBackend::notificationReceived);
+    backend.setForeground(false);
+    backend.start();
+    QTRY_COMPARE(online.size(), 1);
+    fixture.pushIm(QStringLiteral("audible"), QStringLiteral("notifyAdd"), {{"id", 801}, {"text", "audible"}});
+    QTRY_COMPARE(popups.size(), 1);
+    QVERIFY(!popups.last().first().value<Notification>().silent);
+    fixture.pushIm(QStringLiteral("mute"), QStringLiteral("settingsUpdate"), {{"soundMuted", true}});
+    fixture.pushIm(QStringLiteral("quiet"), QStringLiteral("notifyAdd"), {{"id", 802}, {"text", "quiet"}});
+    QTRY_COMPARE(popups.size(), 2);
+    QVERIFY(popups.last().first().value<Notification>().silent);
+    fixture.pushIm(QStringLiteral("unmute"), QStringLiteral("settingsUpdate"), {{"soundMuted", false}});
+    fixture.pushIm(QStringLiteral("loud-again"), QStringLiteral("notifyAdd"), {{"id", 803}, {"text", "loud"}});
+    QTRY_COMPARE(popups.size(), 3);
+    QVERIFY(!popups.last().first().value<Notification>().silent);
 }
 
 void TestCloudNotifications::gatesChatPopupsBySoundAndMessageSettings()

@@ -11,6 +11,12 @@ constexpr int SectionRailSubtitle = Qt::UserRole + 3;  // second caption line, e
 constexpr int SectionGlyph = Qt::UserRole + 4;         // int value of ui::Glyph
 constexpr int SectionRailCaption = Qt::UserRole + 5;   // caption drawn on the rail; empty means the item text
 
+// Caption of an unread badge on the rail and on the Windows taskbar button.
+inline QString unreadBadgeText(qint64 count)
+{
+    return count > 99 ? QStringLiteral("99+") : QString::number(count);
+}
+
 class SectionRailPainter final : public QStyledItemDelegate {
 public:
     explicit SectionRailPainter(QObject *parent);

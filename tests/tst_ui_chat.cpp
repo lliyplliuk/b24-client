@@ -432,11 +432,17 @@ private slots:
         if (!screenshot.isEmpty())
             QVERIFY(tabs->grab().save(screenshot));
 
+        QSignalSpy railUnread(&window, &MainWindow::railUnreadChanged);
         backend->taskChats[0].unread = 0;
         emit backend->taskChatsLoaded(backend->taskChats);
         QCOMPARE(tabs->unreadCount(), 3);
         QCOMPARE(tabs->taskUnreadCount(), 4);
         QCOMPARE(railCount(), 7);
+        // The tray dot and the taskbar count follow this rail badge while the window lives.
+        QCOMPARE(window.railUnreadCount(QStringLiteral("chats")), 7);
+        QVERIFY(!railUnread.isEmpty());
+        QCOMPARE(railUnread.last().at(0).toString(), QStringLiteral("chats"));
+        QCOMPARE(railUnread.last().at(1).toLongLong(), 7);
         backend->chats[0].unread = 0;
         backend->taskChats[1].unread = 95;
         emit backend->recentChatsLoaded(backend->chats);

@@ -11,6 +11,7 @@ class TestCloudPull : public CloudTestCase {
     Q_OBJECT
 
 private slots:
+    void minimizedWorkspaceStillRefreshesChatListOnIncomingMessage();
     void handlesIncomingCallLifecycle();
     void disconnectSilencesCallAndResumeProcessesFinish();
     void lostFinishEndsCallAfterSafetyLimit();
@@ -424,6 +425,35 @@ void TestCloudPull::refreshesVisibleInactiveHistory()
     QCOMPARE(history.size(), 4);
     QVERIFY(fixture.requestsFor(QStringLiteral("im.v2.Chat.Message.read")).isEmpty());
     QVERIFY(fixture.requestsFor(QStringLiteral("applyFilter")).isEmpty());
+}
+
+// Minimized or closed to the tray, the chat list must still learn about a new message from the pull socket:
+// its counters feed the tray dot and the dock count, and the owner expects the message there on restore.
+void TestCloudPull::minimizedWorkspaceStillRefreshesChatListOnIncomingMessage()
+{
+    CloudFixture fixture;
+    fixture.liveRecentFixture = true;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy online(&backend, &Backend::connectionChanged);
+    QSignalSpy recent(&backend, &Backend::recentChatsLoaded);
+    backend.setVisibleAreas({QString(area::chats)});
+    backend.setWorkspaceVisible(true);
+    backend.setForeground(true);
+    backend.start();
+    QTRY_COMPARE(online.size(), 1);
+    backend.requestRecentChats();
+    QTRY_VERIFY(!recent.isEmpty());
+    // main.cpp: a minimized window is neither visible nor foreground.
+    backend.setForeground(false);
+    backend.setWorkspaceVisible(false);
+    const auto reads = fixture.requestsFor(QStringLiteral("im.v2.Recent.load")).size();
+    const auto shown = recent.size();
+    fixture.pushMessage(QStringLiteral("while-minimized"), QStringLiteral("901"));
+    QVERIFY(fixture.waitForPullDelivery());
+    QTRY_VERIFY_WITH_TIMEOUT(fixture.requestsFor(QStringLiteral("im.v2.Recent.load")).size() > reads, 2000);
+    QTRY_VERIFY(recent.size() > shown);
+    QVERIFY(fixture.requestsFor(QStringLiteral("im.v2.Chat.Message.read")).isEmpty());
 }
 
 void TestCloudPull::dispatchesPullByModuleAndDeduplicatesAcrossModules()

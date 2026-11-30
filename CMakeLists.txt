@@ -501,12 +501,16 @@ add_library(bxchromesignin STATIC
 )
 target_link_libraries(bxchromesignin PUBLIC bxcore)
 
-add_executable(bitrix24-client src/app/main.cpp src/app/desktop_notification.cpp
+add_executable(bitrix24-client src/app/main.cpp src/app/desktop_notification.cpp src/app/unread_attention.cpp
     src/app/incoming_call_presenter.cpp src/app/incoming_call_sound.cpp assets/application.qrc)
 set_target_properties(bitrix24-client PROPERTIES AUTORCC ON)
 target_link_libraries(bitrix24-client PRIVATE bxsections bxcloud bxchromesignin)
 if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_sources(bitrix24-client PRIVATE src/app/client_update.cpp)
+endif()
+if(WIN32)
+    # ITaskbarList3 for the unread overlay on the taskbar button.
+    target_link_libraries(bitrix24-client PRIVATE ole32 uuid)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(Qt6 REQUIRED COMPONENTS DBus)

@@ -74,7 +74,7 @@ void SectionRailPainter::paint(QPainter *p, const QStyleOptionViewItem &option, 
     }
     const auto count = index.data(SectionUnreadCount).toLongLong();
     if (count > 0) {
-        const auto text = count > 99 ? QStringLiteral("99+") : QString::number(count);
+        const auto text = unreadBadgeText(count);
         p->setFont(workspace::rowFont(secondaryTextPixels, true));
         const int width = qMax(19, p->fontMetrics().horizontalAdvance(text) + 6);
         const QRect badge(row.right() - width, row.top(), width, 19);

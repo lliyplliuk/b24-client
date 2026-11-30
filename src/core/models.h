@@ -327,6 +327,7 @@ struct Notification {
     QString excerpt{};
     QString missedCallId{};
     KeyboardButtons buttons{};
+    bool silent = false; // the portal's sound setting is off: show the popup without a sound
 };
 
 } // namespace bx

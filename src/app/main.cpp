@@ -1,5 +1,6 @@
 #include "app/autostart.h"
 #include "app/desktop_notification.h"
+#include "app/unread_attention.h"
 #include "app/incoming_call_presenter.h"
 #include "app/sections.h"
 #include "app/silent_session_restore.h"
@@ -8,6 +9,7 @@
 #include "core/demo_backend.h"
 #include "core/operations.h"
 #include "core/origin_guard.h"
+#include "core/visible_areas.h"
 #include "signin/session_restore.h"
 #include "signin/session_store.h"
 #include "ui/connection_dialog.h"
@@ -421,6 +423,7 @@ WorkspaceResult runWorkspace(QApplication &app, const QIcon &icon, Backend &back
     app.setQuitOnLastWindowClosed(true);
     std::optional<bool> connectionOnline;
     QSystemTrayIcon tray(icon);
+    desktop::UnreadAttention unreadAttention(backend, tray, icon);
     QObject::connect(&backend, &Backend::connectionChanged, &tray,
                      [&connectionOnline](bool online) { connectionOnline = online; });
 
@@ -597,6 +600,13 @@ WorkspaceResult runWorkspace(QApplication &app, const QIcon &icon, Backend &back
         if (window->isMinimized())
             window->setWindowState(window->windowState() & ~Qt::WindowMinimized);
         window->show();
+        if (creating) {
+            unreadAttention.setWindow(window);
+            QObject::connect(window, &MainWindow::railUnreadChanged, &tray, [&](const QString &section, qint64 count) {
+                if (section == area::chats)
+                    unreadAttention.setWindowUnread(count);
+            });
+        }
         if (cloud && creating && window->windowHandle())
             QObject::connect(window->windowHandle(), &QWindow::visibilityChanged, &tray, updateWorkspaceActivity);
         window->raise();
@@ -625,6 +635,8 @@ WorkspaceResult runWorkspace(QApplication &app, const QIcon &icon, Backend &back
     }
 
     desktop::IncomingCallPresenter incomingCalls(backend, tray);
+    if (cloud)
+        unreadAttention.setPopupOwner(cloud);
 
     if (!autostart::startInTray(minimized, trayAvailable))
         showWindow();

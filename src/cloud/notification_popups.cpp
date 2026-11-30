@@ -26,6 +26,16 @@ const QStringList simpleChannels{notifyOnComputer, QStringLiteral("notifySchemeS
 constexpr int maxPendingChatPopups = 12;
 constexpr int freshHistoryPopupSeconds = 30;
 
+// A portal notice still pops up with the portal sound off, only without a sound. Chat popups are gated
+// by the same settings in chatPopupsEnabled().
+Notification withPortalSound(Notification entry, const QJsonObject &settings)
+{
+    bool generalKnown = false;
+    const auto general = settings.value(volumeGeneral).toVariant().toDouble(&generalKnown);
+    entry.silent = notificationFlag(settings.value(soundMuted)) == true || (generalKnown && general <= 0);
+    return entry;
+}
+
 void NotificationsService::handleIncomingNoticePull(const QString &command, const QString &dialog, const QString &chatId, const QJsonObject &params, const QJsonObject &extra, const QString &mid)
 {
     const auto message = params.value(QStringLiteral("message")).toObject();
@@ -110,7 +120,7 @@ void NotificationsService::handleIncomingNoticePull(const QString &command, cons
                     m_pendingInitialAlerts.dequeue();
                 m_pendingInitialAlerts.enqueue(entry);
             } else {
-                emit notificationReceived(entry);
+                emit notificationReceived(withPortalSound(entry, m_chatPopupSettings));
             }
         }
         return;
@@ -364,7 +374,7 @@ void NotificationsService::settleInitialPortalStatus()
         });
         if (current != m_notifications.cend() && !current->read
             && entry.createdAt.secsTo(now) <= freshPopupSeconds)
-            emit notificationReceived(entry);
+            emit notificationReceived(withPortalSound(entry, m_chatPopupSettings));
     }
     deliverChatPopups();
 }
