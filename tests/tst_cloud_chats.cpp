@@ -84,6 +84,7 @@ private slots:
     void accountSwitchReleasesDeferredPollRead();
     void refreshesConfirmedReactions();
     void decodesFullReactionCatalog();
+    void decodesWhoReactedAndFollowsReactionPull();
     void createsPrivateGroupAndChangesMembers();
     void createsUnnamedGroupOnceAndAllowsRetryAfterFailure_data();
     void createsUnnamedGroupOnceAndAllowsRetryAfterFailure();
@@ -1428,6 +1429,61 @@ void TestCloudChats::decodesFullReactionCatalog()
             QVERIFY(reaction.own);
         }
     }
+}
+
+void TestCloudChats::decodesWhoReactedAndFollowsReactionPull()
+{
+    CloudFixture fixture;
+    fixture.chatActionsFixture = true;
+    fixture.reactionUsers = QJsonObject{{"like", QJsonArray{22, 11}}, {"fire", QJsonArray{44}}};
+    fixture.reactionUsersShort = QJsonArray{
+        QJsonObject{{"id", 11}, {"name", "Я сам"}},
+        QJsonObject{{"id", 22}, {"name", "Сергей Шморгун"}, {"avatar", "/upload/sergey.png"}}};
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy online(&backend, &Backend::connectionChanged);
+    QSignalSpy history(&backend, &Backend::chatMessagesLoaded);
+    backend.start();
+    QTRY_COMPARE(online.size(), 1);
+    backend.requestChatMessages(QStringLiteral("chat91"));
+    QTRY_VERIFY(!history.isEmpty());
+    const auto reactionOf = [&history](const QString &code) {
+        const auto messages = history.last().at(1).value<QVector<Message>>();
+        if (messages.isEmpty())
+            return MessageReaction{};
+        for (const auto &reaction : messages.first().reactions) {
+            if (reaction.code == code)
+                return reaction;
+        }
+        return MessageReaction{};
+    };
+    auto like = reactionOf(QStringLiteral("like"));
+    QCOMPARE(like.count, 2);
+    QVERIFY(like.own);
+    // The current user is the own flag, not a listed person.
+    QCOMPARE(like.people.size(), 1);
+    QCOMPARE(like.people.first().id, QStringLiteral("22"));
+    QCOMPARE(like.people.first().name, QStringLiteral("Сергей Шморгун"));
+    QCOMPARE(like.people.first().avatarUrl.path(), QStringLiteral("/upload/sergey.png"));
+    const auto fire = reactionOf(QStringLiteral("fire"));
+    QCOMPARE(fire.people.size(), 1);
+    QCOMPARE(fire.people.first().name, QStringLiteral("Пользователь №44"));
+
+    const auto pushReaction = [&fixture](const QString &mid, const QString &command, int user) {
+        fixture.pushIm(mid, command, {{"dialogId", "chat91"}, {"chatId", 91}, {"userId", user}, {"reaction", "like"},
+            {"actualReactions", QJsonObject{{"reaction", QJsonObject{{"messageId", 701}}}}}});
+    };
+    const auto loads = history.size();
+    fixture.reactionUsers = QJsonObject{{"like", QJsonArray{11}}, {"fire", QJsonArray{44}}};
+    pushReaction(QStringLiteral("delete-like"), QStringLiteral("deleteReaction"), 22);
+    QTRY_VERIFY(history.size() > loads && reactionOf(QStringLiteral("like")).people.isEmpty());
+    QCOMPARE(reactionOf(QStringLiteral("like")).count, 1);
+
+    const auto again = history.size();
+    fixture.reactionUsers = QJsonObject{{"like", QJsonArray{11, 22}}, {"fire", QJsonArray{44}}};
+    pushReaction(QStringLiteral("add-like"), QStringLiteral("addReaction"), 22);
+    QTRY_VERIFY(history.size() > again && reactionOf(QStringLiteral("like")).people.size() == 1);
+    QCOMPARE(reactionOf(QStringLiteral("like")).people.first().name, QStringLiteral("Сергей Шморгун"));
 }
 
 void TestCloudChats::createsUnnamedGroupOnceAndAllowsRetryAfterFailure_data()

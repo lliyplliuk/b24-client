@@ -158,6 +158,24 @@ QVector<Message> CloudBackend::decodeMessages(const QJsonObject &data, bool sort
     }
     for (const auto &row : rows)
         rememberSource(row);
+    // reactionUsers names the first few people of each reaction; the names and photos come from the
+    // users of the same page. The current user is the own flag, not a listed person.
+    const auto reactionPeople = [this, &authors, &authorPictures](const QJsonArray &ids, int count) {
+        QVector<Person> people;
+        QSet<qint64> seen;
+        for (const auto &value : ids) {
+            if (people.size() >= count)
+                break;
+            const auto id = positiveId(cloud_rows::string(value));
+            if (id <= 0 || seen.contains(id) || QString::number(id) == m_userId)
+                continue;
+            seen.insert(id);
+            const auto key = QString::number(id);
+            people.append({key, authors.value(key, QStringLiteral("Пользователь №%1").arg(id)), {},
+                           avatarUrlFromPortal(authorPictures.value(key))});
+        }
+        return people;
+    };
     QHash<QString, QVector<MessageReaction>> reactions;
     for (const auto &value : data.value(QStringLiteral("reactions")).toArray()) {
         const auto row = value.toObject();
@@ -172,10 +190,13 @@ QVector<Message> CloudBackend::decodeMessages(const QJsonObject &data, bool sort
         }
         QVector<MessageReaction> decoded;
         const auto counters = row.value(QStringLiteral("reactionCounters")).toObject();
+        const auto listed = row.value(QStringLiteral("reactionUsers")).toObject();
         for (auto it = counters.constBegin(); it != counters.constEnd() && decoded.size() < maxMessageReactionKinds; ++it) {
             const auto count = it.value().toInt();
-            if (count > 0 && isReactionCode(it.key()))
+            if (count > 0 && isReactionCode(it.key())) {
                 decoded.append({it.key(), count, own.remove(it.key())});
+                decoded.last().people = reactionPeople(listed.value(it.key()).toArray(), count);
+            }
         }
         for (const auto &code : std::as_const(own)) {
             if (decoded.size() >= maxMessageReactionKinds)

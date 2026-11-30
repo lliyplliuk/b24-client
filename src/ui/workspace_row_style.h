@@ -62,7 +62,14 @@ constexpr int CountPartial = Qt::UserRole + 44;
 constexpr int ChatMessagePreview = Qt::UserRole + 45;
 constexpr int NoticeTargets = Qt::UserRole + 46;
 // int(ColleagueWorkday) of the person of a personal chat row; absent: nothing known.
-constexpr int ContactWorkday = Qt::UserRole + 47;
+constexpr int ContactWorkday = Qt::UserRole + 58;
+// Who else reacted, per reaction code: a list of {"name": QString, "avatar": QUrl} (the current user is
+// OwnMessageReactions, never listed here).
+// 47..51 are SpecialMessagePainter::Role (NoticeTargets + 1 ...), 53..57 the board card roles;
+// special_message_painter.h asserts that the message row roles are distinct.
+constexpr int MessageReactionPeople = Qt::UserRole + 60;
+// Loaded photos of those people: avatar URL text -> QPixmap.
+constexpr int MessageReactionAvatars = Qt::UserRole + 61;
 
 struct NoticeRow {
     QString day;

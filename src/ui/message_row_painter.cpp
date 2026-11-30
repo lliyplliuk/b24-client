@@ -107,6 +107,16 @@ void MessageRowPainter::paintMessage(QPainter &p, const QStyleOptionViewItem &op
             p.setFont(reactionFont(17));
             p.setPen(Ink);
             p.drawText(emojiRect, Qt::AlignCenter, reactionGlyph(target.code));
+            if (!target.person.isEmpty()) {
+                const auto photos = index.data(MessageReactionAvatars).toMap();
+                const auto url = target.person.value(QStringLiteral("avatar")).toUrl();
+                const QRect photo(target.rect.left() + RowPainter::reactionCountOffset,
+                                  target.rect.top() + (target.rect.height() - RowPainter::reactionAvatarSide) / 2,
+                                  RowPainter::reactionAvatarSide, RowPainter::reactionAvatarSide);
+                paintAvatar(p, photo, target.person.value(QStringLiteral("name")).toString(), AvatarKind::Person,
+                            url.isEmpty() ? QPixmap() : photos.value(url.toString()).value<QPixmap>());
+                continue;
+            }
             p.setFont(rowFont(ui::secondaryTextPixels, target.own));
             p.setPen(target.own ? colors.reactionOwnInk : colors.reactionInk);
             p.drawText(target.rect.adjusted(RowPainter::reactionCountOffset, 0, -RowPainter::reactionCountPadding, 0),

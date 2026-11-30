@@ -965,10 +965,18 @@ QByteArray CloudFixture::reply(const Request &request) const
             if (taskSharedInSource)
                 messages.append(QJsonObject{{"id", 702}, {"senderId", 0}, {"text",
                     "[URL=/company/personal/user/11/tasks/task/view/42/]Задача из сообщения[/URL]"}});
-            return ajaxResult(QJsonDocument(QJsonObject{{"chatId", 91},
-                {"messages", messages},
-                {"reactions", QJsonArray{QJsonObject{{"messageId", 701}, {"reactionCounters", counts},
-                    {"ownReactions", own}}}}}).toJson(QJsonDocument::Compact));
+            QJsonObject reactionRow{{"messageId", 701}, {"reactionCounters", counts}, {"ownReactions", own}};
+            QJsonObject page{{"chatId", 91}, {"messages", messages}};
+            if (!reactionUsers.isEmpty()) {
+                QJsonObject listed;
+                for (auto it = reactionUsers.constBegin(); it != reactionUsers.constEnd(); ++it)
+                    listed.insert(it.key(), it.value().toArray().size());
+                reactionRow.insert(QStringLiteral("reactionCounters"), listed);
+                reactionRow.insert(QStringLiteral("reactionUsers"), reactionUsers);
+                page.insert(QStringLiteral("users"), reactionUsersShort);
+            }
+            page.insert(QStringLiteral("reactions"), QJsonArray{reactionRow});
+            return ajaxResult(QJsonDocument(page).toJson(QJsonDocument::Compact));
         }
         if (presencePinsFixture) {
             if (request.field(QStringLiteral("dialogId")) == QLatin1String("103"))

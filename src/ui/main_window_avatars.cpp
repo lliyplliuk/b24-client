@@ -94,8 +94,12 @@ void MainWindow::loadVisibleAvatars()
             const auto rect = list->visualItemRect(item);
             if (rect.top() >= list->viewport()->height())
                 break;
-            if (rect.bottom() >= 0)
+            if (rect.bottom() >= 0) {
                 requestAvatar(item->data(workspace::AvatarUrl).toUrl());
+                for (const auto &people : item->data(workspace::MessageReactionPeople).toMap())
+                    for (const auto &person : people.toList())
+                        requestAvatar(person.toMap().value(QStringLiteral("avatar")).toUrl());
+            }
         }
     };
     if (m_tasks)
@@ -120,6 +124,18 @@ void MainWindow::updateAvatarRows()
             if (!url.isEmpty()) {
                 const auto *photo = m_avatars.object(url);
                 item->setData(workspace::AvatarImage, photo ? QVariant::fromValue(*photo) : QVariant{});
+            }
+            const auto reactionPeople = item->data(workspace::MessageReactionPeople).toMap();
+            if (!reactionPeople.isEmpty()) {
+                QVariantMap photos;
+                for (const auto &people : reactionPeople) {
+                    for (const auto &person : people.toList()) {
+                        const auto reactor = person.toMap().value(QStringLiteral("avatar")).toUrl();
+                        if (const auto *photo = reactor.isEmpty() ? nullptr : m_avatars.object(reactor))
+                            photos.insert(reactor.toString(), *photo);
+                    }
+                }
+                item->setData(workspace::MessageReactionAvatars, photos);
             }
         }
         if ((m_chatPanel && list == m_chatPanel->history()) || (m_tasks && list == m_tasks->history()))

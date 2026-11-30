@@ -297,13 +297,20 @@ void presentMessages(QListWidget *list, QLabel *state, const QVector<Message> &m
         item->setData(workspace::RawMessageBody, message.text);
         QVariantMap reactionCounts;
         QStringList ownReactions;
+        QVariantMap reactionPeople;
         for (const auto &reaction : message.reactions) {
             reactionCounts.insert(reaction.code, reaction.count);
             if (reaction.own)
                 ownReactions.append(reaction.code);
+            QVariantList people;
+            for (const auto &person : reaction.people)
+                people.append(QVariantMap{{QStringLiteral("name"), person.name}, {QStringLiteral("avatar"), person.avatarUrl}});
+            if (!people.isEmpty())
+                reactionPeople.insert(reaction.code, people);
         }
         item->setData(workspace::MessageReactionCounts, reactionCounts);
         item->setData(workspace::OwnMessageReactions, ownReactions);
+        item->setData(workspace::MessageReactionPeople, reactionPeople);
         context.prepend(author);
         if (unreadBoundary)
             context.prepend(workspace::UnreadMessages);

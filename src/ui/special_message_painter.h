@@ -2,6 +2,8 @@
 
 #include "ui/row_painter.h"
 
+#include <iterator>
+
 class QListWidgetItem;
 
 namespace bx::workspace {
@@ -9,6 +11,23 @@ namespace bx::workspace {
 struct SpecialMessagePainter {
     const RowPainter &rows;
     enum Role { Poll = NoticeTargets + 1, StickerUrl, BrowserUrl, Unsupported, BaseAccessibleText };
+    static constexpr int rowRoles[] = {Id, Title, Detail, Meta, Count, Outgoing, MarkupHtml, MarkupBlock, DayDivider,
+        UnreadDivider, AvatarUrl,
+        AvatarImage, AvatarType, Pinned, TaskId, MarkedUnread, ForwardByline, ReplyByline, ReplyPreview,
+        NoticePresentation, MessageFiles, ReplyFiles, SystemMessage, HasMention, HasReaction, ProjectAvatarColor,
+        ProjectAvatarVariant, ProjectAvatarType, ReceiptMessageId, ContactOnlineUntil, ContactPosition,
+        ReplyTargetId, MessageAuthor, RawMessageBody, MessageReactionCounts, OwnMessageReactions, MessageSeen,
+        MessageUnread, MessageCalendarDay, MessageLinks, CountPartial, ChatMessagePreview, NoticeTargets,
+        ContactWorkday, MessageReactionPeople, MessageReactionAvatars,
+        Poll, StickerUrl, BrowserUrl, Unsupported, BaseAccessibleText};
+    static constexpr bool distinctRoles()
+    {
+        for (std::size_t i = 0; i < std::size(rowRoles); ++i)
+            for (std::size_t j = i + 1; j < std::size(rowRoles); ++j)
+                if (rowRoles[i] == rowRoles[j])
+                    return false;
+        return true;
+    }
 
     static QString voiceCaption(const MessageFile &file);
     static QString unsupportedCaption();
@@ -25,5 +44,7 @@ struct SpecialMessagePainter {
 private:
     QPoint origin(const QModelIndex &index, const QRect &row) const;
 };
+
+static_assert(SpecialMessagePainter::distinctRoles(), "two item data roles of a message row share a number");
 
 } // namespace bx::workspace

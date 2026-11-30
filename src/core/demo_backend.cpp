@@ -154,6 +154,13 @@ DemoBackend::DemoBackend(QObject *parent) : Backend(parent)
         {QStringLiteral("m-3"), QStringLiteral("Ирина Соколова"), QStringLiteral("Спасибо, жду."), ago(4), false, {}}};
     for (const auto &chat : m_chats)
         m_chatMessages.insert(chat.id, chatMessages);
+    {
+        const auto &people = demoPeople();
+        auto &sales = m_chatMessages[m_chats.first().id];
+        // One person: the chip shows that person; several: the count and the list on hover.
+        sales[1].reactions = {{QStringLiteral("like"), 1, false, {people.at(1)}}};
+        sales[2].reactions = {{QStringLiteral("fire"), 3, true, {people.at(0), people.at(2)}}};
+    }
     addDemoRichMessages();
     const auto addTaskMessages = [this](const QString &id, const QString &first, const QString &second) {
         m_taskMessages.insert(id, {{id + QStringLiteral("-m1"), QStringLiteral("Ирина Соколова"), first, ago(50), false, {}},

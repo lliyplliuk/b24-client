@@ -3,6 +3,7 @@
 #include "ui/row_paint_primitives.h"
 #include "ui/message_markup.h"
 #include "ui/reaction_catalog.h"
+#include "ui/reaction_people_card.h"
 
 #include <QAbstractTextDocumentLayout>
 #include <QContextMenuEvent>
@@ -123,16 +124,31 @@ bool RowPainter::helpEvent(QHelpEvent *event, QAbstractItemView *view, const QSt
             return true;
         }
     }
-    if (event && event->type() == QEvent::ToolTip && canReact(index)) {
+    // Who reacted is shown wherever the chips are painted; the click hint only where a click reacts.
+    if (event && event->type() == QEvent::ToolTip && m_style == Row::Message && !index.data(SystemMessage).toBool()) {
         for (const auto &target : reactionTargets(index, messageBubble(option.rect, index))) {
             if (!target.rect.contains(event->pos()))
                 continue;
             const auto *reaction = ui::findReaction(target.code);
             const auto title = reaction ? QString::fromUtf8(reaction->caption) : target.code;
-            const auto hint = (target.own ? QStringLiteral("Снять реакцию «%1»")
-                                           : QStringLiteral("Поставить реакцию «%1»")).arg(title);
-            QToolTip::showText(event->globalPos(), ui::plainTooltip(hint),
-                               view->viewport(), target.rect);
+            ReactionPeople card;
+            card.emoji = reactionGlyph(target.code);
+            card.caption = title;
+            if (canReact(index))
+                card.hint = (target.own ? QStringLiteral("Нажмите, чтобы снять реакцию «%1»")
+                                        : QStringLiteral("Нажмите, чтобы поставить реакцию «%1»")).arg(title);
+            if (target.own)
+                card.people.append({QStringLiteral("Вы")});
+            const auto photos = index.data(MessageReactionAvatars).toMap();
+            for (const auto &value : index.data(MessageReactionPeople).toMap().value(target.code).toList()) {
+                const auto person = value.toMap();
+                const auto url = person.value(QStringLiteral("avatar")).toUrl();
+                card.people.append({person.value(QStringLiteral("name")).toString(),
+                                    url.isEmpty() ? QPixmap() : photos.value(url.toString()).value<QPixmap>()});
+            }
+            card.unlisted = qMax(0, target.count.toInt() - int(card.people.size()));
+            QToolTip::hideText();
+            showReactionPeople(view->viewport(), target.rect, card);
             return true;
         }
     }

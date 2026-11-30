@@ -24,6 +24,7 @@ private slots:
     void keepsEmojiClustersAndMarkup();
     void paintsEmojiInBodiesAndQuotes();
     void paintsAndHitsLargerReactionBadges();
+    void showsWhoReactedOnChipHover();
     void paintsRecognizableAttachmentTypesInChatAndTaskRows();
     void renderedPhotoUsesOnlyItsThumbnailHeight();
     void opensLinkOnlyOnClick();
@@ -827,8 +828,11 @@ void MessageMarkupTest::paintsAndHitsLargerReactionBadges()
     option.rect = row;
     QHelpEvent tooltip(QEvent::ToolTip, badge, list.viewport()->mapToGlobal(badge));
     QVERIFY(painter->helpEvent(&tooltip, &list, option, index));
-    QVERIFY(QToolTip::text().contains(u"Снять реакцию «Нравится»"_s));
-    QToolTip::hideText();
+    auto *card = list.findChild<QWidget *>(u"reactionPeoplePopup"_s);
+    QVERIFY(card && card->isVisible());
+    QVERIFY(card->accessibleDescription().contains(u"Нажмите, чтобы снять реакцию «Нравится»"_s));
+    QVERIFY(card->accessibleDescription().contains(u"Вы\nи ещё 1023"_s));
+    card->hide();
     // Qt's QWidget mouseMove uses the system cursor for moves without any button down.
     auto *viewport = list.viewport();
     QMouseEvent hover(QEvent::MouseMove, badge, viewport->mapToGlobal(badge),
@@ -858,6 +862,90 @@ void MessageMarkupTest::paintsAndHitsLargerReactionBadges()
         }
         QVERIFY(coloredRows >= qRound(11 * dpr));
     }
+}
+
+void MessageMarkupTest::showsWhoReactedOnChipHover()
+{
+    using namespace Qt::StringLiterals;
+    using namespace bx::workspace;
+    QListWidget list;
+    list.resize(430, 290);
+    configureRows(&list, Row::Message);
+    auto *single = addMarkupRow(&list, {}, u"Да"_s, u"11:18"_s, u"1"_s);
+    auto *many = addMarkupRow(&list, {}, u"Нет"_s, u"11:19"_s, u"2"_s);
+    const QUrl sergeyPhoto(u"https://portal.example/upload/sergey.png"_s);
+    const QVariantMap sergey{{u"name"_s, u"Сергей Шморгун"_s}, {u"avatar"_s, sergeyPhoto}};
+    const QVariantMap anna{{u"name"_s, u"Анна Петрова"_s}, {u"avatar"_s, QUrl()}};
+    for (auto *item : {single, many})
+        item->setData(ReceiptMessageId, item->data(Id));
+    single->setData(MessageReactionCounts, QVariantMap{{u"like"_s, 1}});
+    single->setData(MessageReactionPeople, QVariantMap{{u"like"_s, QVariantList{sergey}}});
+    QPixmap red(72, 72);
+    red.fill(Qt::red);
+    single->setData(MessageReactionAvatars, QVariantMap{{sergeyPhoto.toString(), red}});
+    many->setData(MessageReactionCounts, QVariantMap{{u"fire"_s, 4}});
+    many->setData(OwnMessageReactions, QStringList{u"fire"_s});
+    many->setData(MessageReactionPeople, QVariantMap{{u"fire"_s, QVariantList{anna, sergey}}});
+    auto *painter = static_cast<RowPainter *>(list.itemDelegate());
+    painter->setReactionActions([](const QModelIndex &, const QString &, const QPoint &) {}, [] { return true; });
+    list.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&list));
+
+    const auto chipOf = [&](QListWidgetItem *item) {
+        const auto bubble = painter->receiptArea(list.model()->index(list.row(item), 0), list.visualItemRect(item));
+        return QRect(bubble.left() + 9, bubble.bottom() - 25, 20, 23);
+    };
+    const auto hover = [&](QListWidgetItem *item, const QPoint &point) {
+        QStyleOptionViewItem option;
+        option.rect = list.visualItemRect(item);
+        QHelpEvent event(QEvent::ToolTip, point, list.viewport()->mapToGlobal(point));
+        return painter->helpEvent(&event, &list, option, list.model()->index(list.row(item), 0));
+    };
+
+    // One person: the chip carries that person's photo instead of the count.
+    const auto chip = chipOf(single);
+    const auto image = list.viewport()->grab().toImage();
+    const auto dpr = image.devicePixelRatio();
+    const auto photoCenter = QPointF(chip.left() + 26 + 8, chip.top() + 11) * dpr;
+    const auto pixel = image.pixelColor(photoCenter.toPoint());
+    QVERIFY2(pixel.red() > 200 && pixel.green() < 60 && pixel.blue() < 60, qPrintable(pixel.name()));
+
+    QVERIFY(hover(single, chip.center()));
+    auto *card = list.findChild<QWidget *>(u"reactionPeoplePopup"_s);
+    QVERIFY(card && card->isVisible());
+    const auto lines = card->accessibleDescription().split(u'\n');
+    QVERIFY(lines.first().contains(u"Нравится"_s));
+    QVERIFY(lines.contains(u"Сергей Шморгун"_s));
+    QVERIFY(!lines.contains(u"Вы"_s));
+    QVERIFY(!card->accessibleDescription().contains(u"и ещё"_s));
+
+    // Several people: the count stays, the card lists "Вы" first, then the listed people and the rest.
+    QVERIFY(hover(many, chipOf(many).center()));
+    QCOMPARE(list.findChildren<QWidget *>(u"reactionPeoplePopup"_s).size(), 1);
+    QVERIFY(card->isVisible());
+    const auto group = card->accessibleDescription().split(u'\n');
+    const auto you = group.indexOf(u"Вы"_s);
+    QVERIFY(you > 0);
+    QCOMPARE(group.mid(you, 4), (QStringList{u"Вы"_s, u"Анна Петрова"_s, u"Сергей Шморгун"_s, u"и ещё 1"_s}));
+
+    // Leaving the chip closes the card.
+    const auto away = list.visualItemRect(single).topLeft() + QPoint(5, 5);
+    QMouseEvent move(QEvent::MouseMove, away, list.viewport()->mapToGlobal(away), Qt::NoButton, Qt::NoButton,
+                     Qt::NoModifier);
+    QApplication::sendEvent(list.viewport(), &move);
+    QTRY_VERIFY(!card->isVisible());
+
+    // The card does not outlive its window's focus, its row or the shown history.
+    QVERIFY(hover(single, chip.center()) && card->isVisible());
+    QEvent deactivate(QEvent::WindowDeactivate);
+    QApplication::sendEvent(list.window(), &deactivate);
+    QVERIFY(!card->isVisible());
+    QVERIFY(hover(many, chipOf(many).center()) && card->isVisible());
+    delete list.takeItem(list.row(single));
+    QVERIFY(!card->isVisible());
+    QVERIFY(hover(many, chipOf(many).center()) && card->isVisible());
+    list.clear(); // another chat replaces the history
+    QVERIFY(!card->isVisible());
 }
 
 void MessageMarkupTest::opensLinkOnlyOnClick()

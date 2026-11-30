@@ -85,15 +85,8 @@ QWidget *openMessageViewers(Backend *backend, QListWidget *history, const QStrin
                 continue;
             const auto url = item->data(workspace::AvatarUrl).toUrl();
             const auto *photo = avatars.cached(url);
-            QPixmap pixmap(22, 22);
-            pixmap.fill(Qt::transparent);
-            {
-                QPainter painter(&pixmap);
-                painter.setRenderHint(QPainter::Antialiasing);
-                workspace::paintAvatar(painter, pixmap.rect(), item->text(), workspace::AvatarKind::Person,
-                                       photo ? *photo : QPixmap{});
-            }
-            item->setIcon(QIcon(pixmap));
+            item->setIcon(workspace::personAvatarIcon(item->text(), photo ? *photo : QPixmap{},
+                                                      rows->iconSize().width()));
             avatars.request(url);
         }
     };

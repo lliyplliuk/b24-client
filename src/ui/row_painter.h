@@ -167,6 +167,8 @@ private:
         QString code;
         QString count;
         bool own = false;
+        // The one person behind a reaction of one: the chip shows that person's photo, not "1".
+        QVariantMap person{};
     };
 
     static constexpr int reactionHeight = 23;
@@ -175,7 +177,10 @@ private:
     static constexpr int reactionCountOffset = reactionIconPadding + reactionGlyphBox + 3;
     static constexpr int reactionCountPadding = 5;
     static constexpr int reactionStart = 9;
+    static constexpr int reactionAvatarSide = 17;
     static int reactionBadgeWidth(const QString &count);
+    static QVariantMap reactionSinglePerson(const QModelIndex &index, const QString &code, int count, bool own);
+    static int reactionChipWidth(const QModelIndex &index, const QString &code, int count, bool own);
     static int reactionDeliverySpace(const QModelIndex &index);
     static int minimumReactionWidth(const QModelIndex &index);
     static QVector<ReactionTarget> reactionTargets(const QModelIndex &index, const QRect &bubble);

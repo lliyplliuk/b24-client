@@ -154,6 +154,21 @@ int RowPainter::reactionBadgeWidth(const QString &count)
     return reactionCountOffset + countWidth + reactionCountPadding;
 }
 
+QVariantMap RowPainter::reactionSinglePerson(const QModelIndex &index, const QString &code, int count, bool own)
+{
+    if (count != 1 || own)
+        return {};
+    const auto people = index.data(MessageReactionPeople).toMap().value(code).toList();
+    return people.size() == 1 ? people.first().toMap() : QVariantMap{};
+}
+
+int RowPainter::reactionChipWidth(const QModelIndex &index, const QString &code, int count, bool own)
+{
+    if (!reactionSinglePerson(index, code, count, own).isEmpty())
+        return reactionCountOffset + reactionAvatarSide + reactionCountPadding;
+    return reactionBadgeWidth(QString::number(count));
+}
+
 int RowPainter::reactionDeliverySpace(const QModelIndex &index)
 {
     const auto delivery = deliveryText(index);
@@ -167,9 +182,10 @@ int RowPainter::minimumReactionWidth(const QModelIndex &index)
         return 0;
     int widest = 0;
     const auto counts = index.data(MessageReactionCounts).toMap();
-    for (const auto &count : counts) {
-        if (count.toInt() > 0)
-            widest = qMax(widest, reactionBadgeWidth(count.toString()));
+    const auto own = index.data(OwnMessageReactions).toStringList();
+    for (auto it = counts.cbegin(); it != counts.cend(); ++it) {
+        if (it.value().toInt() > 0)
+            widest = qMax(widest, reactionChipWidth(index, it.key(), it.value().toInt(), own.contains(it.key())));
     }
     return widest > 0 ? reactionStart + widest + reactionDeliverySpace(index) + 1 : 0;
 }
@@ -189,10 +205,11 @@ QVector<RowPainter::ReactionTarget> RowPainter::reactionTargets(const QModelInde
             if (it.value().toInt() <= 0 || own.contains(it.key()) != marked)
                 continue;
             const auto count = it.value().toString();
-            const int width = reactionBadgeWidth(count);
+            const int width = reactionChipWidth(index, it.key(), it.value().toInt(), marked);
             if (left + width > right)
                 continue;
-            result.append({QRect(left, top, width, reactionHeight), it.key(), count, marked});
+            result.append({QRect(left, top, width, reactionHeight), it.key(), count, marked,
+                           reactionSinglePerson(index, it.key(), it.value().toInt(), marked)});
             left += width + 3;
         }
     }

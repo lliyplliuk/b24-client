@@ -140,6 +140,10 @@ public:
     bool refuseChatAction = false;
     bool completeReactionCatalog = false;
     mutable QString addedReaction;
+    // When set, the chat actions page lists these reactors per code (reactionUsers) with users, and the
+    // counters follow the lists.
+    mutable QJsonObject reactionUsers;
+    QJsonArray reactionUsersShort;
     bool omitReplySource = false;
     bool mismatchDownload = false;
     bool denyIdentity = false;

@@ -6,6 +6,7 @@
 |---|---|
 | Недавние чаты | `im.v2.Recent.load` |
 | Открытие диалога и чтение сообщений | `im.v2.Chat.load`, `im.v2.Chat.Message.list` |
+| Кто поставил реакцию | Без отдельного запроса: `reactions[].reactionUsers` (код → id первых поставивших) и `users` в ответе `im.v2.Chat.Message.list`; `addReaction`/`deleteReaction` в Push&Pull перечитывают страницу. Полный список — `im.v2.Chat.Message.Reaction.tail` (не используется) |
 | Отправка текста | `im.v2.Chat.Message.send` с `dialogId` и полями `message`, `templateId` |
 | Проекты | `socialnetwork.api.workgroup.list` |
 | Колонки и задачи канбана | `bitrix:tasks.kanban` → `applyFilter` с параметрами выбранной группы |

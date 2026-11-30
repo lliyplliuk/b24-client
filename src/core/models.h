@@ -74,10 +74,20 @@ struct ChatAsset {
 
 enum class MessageAction { React, RemoveReaction, Edit, Delete, Pin, Unpin, Favorite, Unfavorite, CreateTask };
 
+struct Person {
+    QString id;
+    QString name;
+    QString position;
+    QUrl avatarUrl;
+};
+
 struct MessageReaction {
     QString code;
     int count = 0;
     bool own = false;
+    // Who else reacted, as far as the portal lists them (reactionUsers names only the first few):
+    // the current user is `own`, never a listed person; count may exceed own + people.
+    QVector<Person> people{};
 };
 
 struct PollOption {
@@ -288,13 +298,6 @@ struct NotificationTarget {
     QString projectId;
     QString label;
     bool taskChat = false;
-};
-
-struct Person {
-    QString id;
-    QString name;
-    QString position;
-    QUrl avatarUrl;
 };
 
 struct MessageViewers {

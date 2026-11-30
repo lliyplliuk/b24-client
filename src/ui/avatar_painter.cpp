@@ -3,6 +3,7 @@
 #include "ui/workspace_row_style.h"
 
 #include <QPainter>
+#include <QtMath>
 #include <QPainterPath>
 
 #include <iterator>
@@ -178,6 +179,19 @@ void paintAvatar(QPainter &painter, const QRect &box, const QString &title,
     painter.setPen(QColor(tone.ink));
     painter.setFont(rowFont(box.width() >= 35 ? 13 : 12, true));
     painter.drawText(box, Qt::AlignCenter, initials);
+}
+
+QIcon personAvatarIcon(const QString &title, const QPixmap &photo, int side, qreal devicePixelRatio)
+{
+    QPixmap avatar(qCeil(side * devicePixelRatio), qCeil(side * devicePixelRatio));
+    avatar.setDevicePixelRatio(devicePixelRatio);
+    avatar.fill(Qt::transparent);
+    {
+        QPainter painter(&avatar);
+        painter.setRenderHint(QPainter::Antialiasing);
+        paintAvatar(painter, QRect(0, 0, side, side), title, AvatarKind::Person, photo);
+    }
+    return QIcon(avatar);
 }
 
 } // namespace bx::workspace

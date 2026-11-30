@@ -476,6 +476,7 @@ add_library(bxwidgets STATIC
     src/ui/message_files_voice.cpp
     src/ui/message_files_polls.cpp
     src/ui/workspace_message_viewers.cpp
+    src/ui/reaction_people_card.cpp
     src/ui/workspace_message_previews.cpp
     src/ui/chat_video_previews.cpp
     src/ui/message_menu_window.cpp
