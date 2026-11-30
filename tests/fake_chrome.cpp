@@ -6,7 +6,7 @@
 //   attach-error / navigate-error / navigate-failed / tab-closed / no-session: the matching refusal;
 //   late-csrf    the first page probes give no token, the third gives FAKE_CHROME_CSRF;
 //   oversized    answers the first command with more than the frame limit;
-//   eof          closes its pipe ends without exiting.
+//   eof          closes the reply channel and waits for Browser.close on the command channel.
 // FAKE_CHROME_LOG, when set, gets each received method on its own line.
 
 #include <unistd.h>
@@ -69,12 +69,6 @@ int main()
     const std::string log = env("FAKE_CHROME_LOG");
     if (mode == "exit")
         return 21;
-    if (mode == "eof") {
-        ::close(3);
-        ::close(4);
-        ::pause();
-        return 0;
-    }
     int probes = 0;
     std::string buffer;
     char chunk[4096];
@@ -105,6 +99,10 @@ int main()
             if (method == "Browser.close")
                 return 0;
             if (method == "Target.getTargets") {
+                if (mode == "eof") {
+                    ::close(4);
+                    continue;
+                }
                 sendFrame(head + "\"result\":{\"targetInfos\":[{\"type\":\"service_worker\",\"url\":\"about:blank\","
                                  "\"targetId\":\"W\"},{\"type\":\"page\",\"url\":\"about:blank\",\"targetId\":\"T1\"}]}}");
             } else if (method == "Target.attachToTarget") {

@@ -1046,8 +1046,16 @@ private slots:
         QCOMPARE(taskInput->toPlainText(), readOnly ? QString() : QStringLiteral("c"));
     }
 
+    void mentionSuggestionsLoadVisiblePhotosAndKeepKeyboardSelection_data()
+    {
+        QTest::addColumn<bool>("photoFirst");
+        QTest::newRow("photo-before-selection") << true;
+        QTest::newRow("selection-before-photo") << false;
+    }
+
     void mentionSuggestionsLoadVisiblePhotosAndKeepKeyboardSelection()
     {
+        QFETCH(bool, photoFirst);
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         backend->holdAvatarResponses = true;
         const QUrl portrait(QStringLiteral("https://example.bitrix24.ru/upload/mention-anna.png"));
@@ -1077,6 +1085,16 @@ private slots:
         QVERIFY(suggestions->item(0)->data(Qt::AccessibleTextRole).toString().contains(position));
         QVERIFY(!suggestions->item(1)->icon().isNull());
 
+        // Qt can give the view a current index on focus-in without selecting an item.
+        QFocusEvent activation(QEvent::FocusIn, Qt::ActiveWindowFocusReason);
+        QApplication::sendEvent(suggestions, &activation);
+        QVERIFY(suggestions->selectedItems().isEmpty());
+        if (!photoFirst) {
+            QTest::keyClick(input, Qt::Key_Down);
+            QCOMPARE(suggestions->currentRow(), 0);
+            QVERIFY(suggestions->item(0)->isSelected());
+        }
+
         QImage photo(36, 36, QImage::Format_RGB32);
         const QColor red(QStringLiteral("#ef392b"));
         photo.fill(red);
@@ -1093,7 +1111,10 @@ private slots:
 
         suggestions->scrollToItem(suggestions->item(suggestions->count() - 1));
         QTRY_COMPARE(backend->avatarRequests.count(offscreen), 1);
-        QTest::keyClick(input, Qt::Key_Down);
+        if (photoFirst)
+            QTest::keyClick(input, Qt::Key_Down);
+        QCOMPARE(suggestions->currentRow(), 0);
+        QVERIFY(suggestions->item(0)->isSelected());
         QTest::keyClick(input, Qt::Key_Return);
         QCOMPARE(input->toPlainText().trimmed(), QStringLiteral("@") + name);
         QVERIFY(!suggestions->isVisible());

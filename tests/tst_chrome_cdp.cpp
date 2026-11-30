@@ -147,6 +147,8 @@ void TestChromeCdp::browserRefusalsBecomeOneReadableReason()
     QVERIFY(signin.start(m_portal.origin()));
     QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, 15000);
     QCOMPARE(failed.first().first().toString(), reason);
+    if (mode == "eof")
+        QCOMPARE(loggedMethods(m_log), (QStringList{QStringLiteral("Target.getTargets"), QStringLiteral("Browser.close")}));
     QTest::qWait(100);
     QCOMPARE(failed.size(), 1);
     QVERIFY(ready.isEmpty());

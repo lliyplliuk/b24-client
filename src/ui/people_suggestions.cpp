@@ -216,7 +216,8 @@ void PeopleSuggestions::showPeople(const QVector<Person> &people)
     setLoadingIndicator(m_state, false);
     m_state->hide();
     m_list->show();
-    m_list->setCurrentRow(m_query.isEmpty() ? -1 : 0);
+    // Set the view's current index explicitly so focus-in preserves an empty selection.
+    m_list->setCurrentIndex(m_query.isEmpty() ? QModelIndex{} : m_list->model()->index(0, 0));
     refreshChecks();
     refreshAvatars();
     const int height = m_embedded ? embeddedResultHeight()
