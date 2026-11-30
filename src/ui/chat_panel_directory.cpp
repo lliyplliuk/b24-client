@@ -4,6 +4,7 @@
 #include "ui/chat_widgets.h"
 #include "ui/workspace_presentation.h"
 #include "ui/workspace_directory.h"
+#include <QToolButton>
 #include <QInputDialog>
 #include "ui/new_chat_dialog.h"
 #include "ui/chat_view_bar.h"
@@ -82,6 +83,9 @@ QWidget *ChatPanel::createDirectory(QWidget *splitter)
     m_chatSearch->setAccessibleName(QStringLiteral("Поиск чатов"));
     m_chatSearch->setPlaceholderText(QStringLiteral("Поиск чатов"));
     chatSearchRow->addWidget(m_chatSearch, 1);
+    // The view selector above is exactly as tall as the search field below it.
+    m_chatSearch->ensurePolished();
+    m_chatTabs->viewButton()->setFixedHeight(m_chatSearch->sizeHint().height());
     const auto newChat = QStringLiteral("Новый чат");
     m_newChatAction = new QAction(newChat, this);
     m_newChatAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_N));

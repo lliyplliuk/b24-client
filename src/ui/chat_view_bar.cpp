@@ -10,6 +10,7 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QResizeEvent>
+#include <QToolButton>
 
 namespace bx::ui {
 
@@ -20,13 +21,19 @@ ChatViewBar::ChatViewBar(QWidget *parent) : QWidget(parent)
     m_row = new QHBoxLayout(this);
     m_row->setContentsMargins(0, 0, 0, 0);
     m_row->setSpacing(2);
-    m_viewButton = button({}, QStringLiteral("Вид списка чатов"), this);
+    m_viewButton = new QToolButton(this);
+    m_viewButton->setAccessibleName(QStringLiteral("Вид списка чатов"));
+    theme::setRole(m_viewButton, theme::Role::ToolButton);
+    m_viewButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    m_viewButton->setPopupMode(QToolButton::InstantPopup);
     m_viewButton->setObjectName(QStringLiteral("chatViewSelector"));
     m_viewButton->setMinimumWidth(60);
-    m_viewButton->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    // Sized to its title (capped to the free width in refresh), so the chevron sits next to the text.
+    m_viewButton->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     m_menu = new QMenu(m_viewButton);
     m_viewButton->setMenu(m_menu);
-    m_row->addWidget(m_viewButton, 1);
+    m_row->addWidget(m_viewButton);
+    m_row->addStretch(1);
     m_unreadButton = new GlyphButton(Glyph::Unread, QStringLiteral("Только непрочитанные"), this);
     m_unreadButton->setObjectName(QStringLiteral("chatUnreadFilter"));
     m_unreadButton->setCheckable(true);
@@ -120,9 +127,18 @@ void ChatViewBar::rebuildMenu()
 void ChatViewBar::refresh()
 {
     // Long folder titles are elided so the trailing buttons are never clipped and the panel never grows.
+    int others = 0;
+    for (int i = 0; i < m_row->count(); ++i) {
+        auto *widget = m_row->itemAt(i)->widget();
+        if (widget && widget != m_viewButton && !widget->isHidden())
+            others += widget->sizeHint().width() + m_row->spacing();
+    }
+    const int room = qMax(m_viewButton->minimumWidth(), width() - others - m_row->spacing());
+    m_viewButton->setMaximumWidth(room);
     m_viewButton->setText(m_viewButton->fontMetrics().elidedText(
-        viewTitle(m_view), Qt::ElideRight, qMax(0, m_viewButton->width() - 40)));
-    m_viewButton->setToolTip(viewTitle(m_view));
+        viewTitle(m_view), Qt::ElideRight, qMax(0, room - 48)));
+    // Plain text is the whole label, so a tooltip would only repeat it; an elided folder title keeps one.
+    m_viewButton->setToolTip(m_viewButton->text() == viewTitle(m_view) ? QString() : viewTitle(m_view));
     for (auto *action : m_menu->actions()) {
         if (action->isSeparator())
             continue;

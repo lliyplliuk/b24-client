@@ -7,6 +7,7 @@ class QHBoxLayout;
 class QLabel;
 class QMenu;
 class QPushButton;
+class QToolButton;
 
 namespace bx::ui {
 
@@ -32,7 +33,7 @@ public:
     void setTaskUnreadCount(qint64 count);
     qint64 taskUnreadCount() const { return m_taskUnreadCount; }
     void addTrailing(QWidget *widget);
-    QPushButton *viewButton() const { return m_viewButton; }
+    QToolButton *viewButton() const { return m_viewButton; }
     GlyphButton *unreadButton() const { return m_unreadButton; }
     QMenu *viewMenu() const { return m_menu; }
 
@@ -47,7 +48,7 @@ private:
     void refresh();
 
     QHBoxLayout *m_row = nullptr;
-    QPushButton *m_viewButton = nullptr;
+    QToolButton *m_viewButton = nullptr;
     GlyphButton *m_unreadButton = nullptr;
     QLabel *m_unreadBadge = nullptr;
     QMenu *m_menu = nullptr;

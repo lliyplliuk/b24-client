@@ -1,3 +1,4 @@
+#include <QToolButton>
 #include "ui/chat_view_bar.h"
 #include "pilot_fixture.h"
 #include "ui/chat_panel.h"
@@ -223,6 +224,7 @@ private slots:
         QCOMPARE(tabs->viewCount(), 4);
         QCOMPARE(tabs->viewTitle(0), QStringLiteral("Все чаты"));
         QCOMPARE(tabs->viewButton()->text(), QStringLiteral("Все чаты"));
+        QVERIFY(tabs->viewButton()->toolTip().isEmpty()); // the visible title is the whole label
         QCOMPARE(rows->count(), 2);
         const auto requests = backend->chatRefreshCalls.count(QStringLiteral("directory"));
         tabs->setState(ui::ChatViewBar::All, true);
@@ -250,6 +252,33 @@ private slots:
         QCOMPARE(backend->taskChatRequests, 1);
         QCOMPARE(rows->count(), 1);
         QCOMPARE(rows->item(0)->data(workspace::Id).toString(), task.id);
+    }
+
+    void viewSelectorTextAlignsWithSearchPlaceholder()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(1000, 700);
+        window.show();
+        QTest::qWait(200); // let the stylesheet polish and the layout settle before measuring
+        auto *tabs = window.findChild<ui::ChatViewBar *>(QStringLiteral("chatViewBar"));
+        auto *search = findAccessible<QLineEdit>(&window, QStringLiteral("Поиск чатов"));
+        QVERIFY(tabs && search);
+        // First column holding ink (a pixel differing from the widget background), left of the border radius.
+        const QImage shot = window.grab().toImage();
+        const auto inkStart = [&shot](QWidget *widget) {
+            const QPoint origin = widget->mapTo(widget->window(), QPoint(0, 0));
+            const QRgb bg = shot.pixel(origin.x() + 4, origin.y() + widget->height() / 2);
+            for (int x = 4; x < widget->width(); ++x)
+                for (int y = 4; y < widget->height() - 4; ++y)
+                    if (qAbs(qGray(shot.pixel(origin.x() + x, origin.y() + y)) - qGray(bg)) > 40)
+                        return origin.x() + x;
+            return -1;
+        };
+        const int selector = inkStart(tabs->viewButton());
+        const int field = inkStart(search);
+        QVERIFY(selector > 0 && field > 0);
+        QVERIFY2(qAbs(selector - field) <= 1, qPrintable(QStringLiteral("selector %1 field %2").arg(selector).arg(field)));
     }
 
     void restoresFolderByIdOnlyOnItsPortal()

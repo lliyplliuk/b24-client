@@ -66,7 +66,9 @@ QString styleSheet()
             color: @accent@; background: @tabSelected@; border-color: @tabSelectedBorder@;
         }
         QTabBar#projectScopeTabs::tab:focus { border-color: @accent@; }
-        QPushButton#chatViewSelector { text-align: left; }
+        /* A field's text starts at its padding plus the Xxs line margin; the selector text, centered in a button
+           that reserves room for the chevron, would sit Xxs to the right, so its left padding shrinks by Xxs. */
+        QToolButton#chatViewSelector { font-weight: 400; padding-left: @fieldTextPad@px; }
         QSplitter#chatDirectorySplitter::handle:hover { background: @splitterHover@; }
         QWidget#conversationHeader { background: @surface@; border-bottom: 1px solid @borderSoft@; }
         QLabel#conversationTitle { color: @ink@; font-size: 18px; font-weight: 650; }
@@ -166,6 +168,7 @@ QString styleSheet()
     for (const auto &[token, path] : images)
         sheet.replace(QLatin1String(token), path);
     sheet.replace(QStringLiteral("@menuGlyph@"), QString::number(glyphImagePixels));
+    sheet.replace(QStringLiteral("@fieldTextPad@"), QString::number(theme::space::S - theme::space::Xxs));
     sheet.replace(QStringLiteral("@menuPad@"), QString::number(theme::space::L + glyphImagePixels));
     return theme::expand(std::move(sheet));
 }
