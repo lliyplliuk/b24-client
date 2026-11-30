@@ -24,7 +24,8 @@ namespace bx {
 class ClientUpdateFeed final : public QObject {
     Q_OBJECT
 public:
-    void publish(const QString &tag, const QUrl &downloadUrl);
+    // platform and downloadLabel come from the package the update checker watches (Windows ZIP, Linux AppImage).
+    void publish(const QString &tag, const QUrl &downloadUrl, const QString &platform, const QString &downloadLabel);
     const Notification &notice() const { return m_notice; }
     void markRead();
 

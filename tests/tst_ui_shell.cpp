@@ -446,6 +446,16 @@ private slots:
         settings.remove(key);
     }
 
+    void clientUpdateNamesThePackagePlatform()
+    {
+        ClientUpdateFeed feed;
+        const QUrl url(QStringLiteral("https://github.com/lliyplliuk/b24-client/releases/download/1.2.3/bitrix24-client-1.2.3-linux-x86_64.AppImage"));
+        feed.publish(QStringLiteral("1.2.3"), url, QStringLiteral("Linux"), QStringLiteral("Скачать AppImage"));
+        QCOMPARE(feed.notice().title, QStringLiteral("Доступно обновление Битрикс24 1.2.3 для Linux"));
+        QCOMPARE(feed.notice().text, QStringLiteral("Скачать AppImage"));
+        QVERIFY(feed.notice().markup.contains(url.toString()));
+    }
+
     void periodicUpdateStaysLocalAcrossPortalSnapshots()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
@@ -460,7 +470,9 @@ private slots:
         auto *read = window.findChild<QAction *>(QStringLiteral("readNotice"));
         QVERIFY(sections && notices && search && read);
         const QUrl url(QStringLiteral("https://github.com/lliyplliuk/b24-client/releases/download/v1.2.3/bitrix24-client-v1.2.3-windows-x64.zip"));
-        feed.publish(QStringLiteral("v1.2.3"), url);
+        feed.publish(QStringLiteral("v1.2.3"), url, QStringLiteral("Windows"), QStringLiteral("Скачать ZIP"));
+        QCOMPARE(feed.notice().title, QStringLiteral("Доступно обновление Битрикс24 v1.2.3 для Windows"));
+        QCOMPARE(feed.notice().text, QStringLiteral("Скачать ZIP"));
         QVERIFY(window.isHidden());
         QCOMPARE(sections->currentRow(), 0);
         QVERIFY(sections->item(2)->data(Qt::AccessibleDescriptionRole).toString().contains(QStringLiteral("1")));
@@ -478,7 +490,7 @@ private slots:
         QVERIFY(feed.notice().read);
         QVERIFY(backend->noticeReadId.isEmpty());
         QVERIFY(backend->noticeReadBatches.isEmpty());
-        feed.publish(QStringLiteral("v1.2.3"), url);
+        feed.publish(QStringLiteral("v1.2.3"), url, QStringLiteral("Windows"), QStringLiteral("Скачать ZIP"));
         QVERIFY(feed.notice().read);
         search->setText(QStringLiteral("другое"));
         QTest::keyClick(search, Qt::Key_Return);
@@ -491,7 +503,7 @@ private slots:
         QVERIFY(sections->item(2)->data(Qt::AccessibleDescriptionRole).toString().isEmpty());
         QApplication::setActiveWindow(&window);
         window.onConnectionChanged(true);
-        feed.publish(QStringLiteral("v1.2.4"), QUrl(url.toString().replace(QStringLiteral("1.2.3"), QStringLiteral("1.2.4"))));
+        feed.publish(QStringLiteral("v1.2.4"), QUrl(url.toString().replace(QStringLiteral("1.2.3"), QStringLiteral("1.2.4"))), QStringLiteral("Windows"), QStringLiteral("Скачать ZIP"));
         QTRY_VERIFY(feed.notice().read);
         QCOMPARE(notices->count(), 1);
         QVERIFY(backend->noticeReadBatches.isEmpty());

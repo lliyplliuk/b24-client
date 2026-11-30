@@ -1,4 +1,4 @@
-#include "app/windows_update.h"
+#include "app/client_update.h"
 
 #include <QFile>
 #include <QJsonArray>
@@ -40,7 +40,21 @@ std::optional<Version> stableVersion(const QString &tag)
 
 } // namespace
 
-QString readWindowsPackageVersion(const QString &filePath)
+const UpdatePackage &windowsPackage()
+{
+    static const UpdatePackage package{QStringLiteral("Windows"), QStringLiteral("windows-x64.zip"),
+                                       QStringLiteral("Скачать ZIP")};
+    return package;
+}
+
+const UpdatePackage &linuxPackage()
+{
+    static const UpdatePackage package{QStringLiteral("Linux"), QStringLiteral("linux-x86_64.AppImage"),
+                                       QStringLiteral("Скачать AppImage")};
+    return package;
+}
+
+QString readPackageVersion(const QString &filePath)
 {
     QFile file(filePath);
     if (!file.open(QIODevice::ReadOnly))
@@ -56,7 +70,8 @@ QString readWindowsPackageVersion(const QString &filePath)
     return stableVersion(tag) ? tag : QString();
 }
 
-std::optional<WindowsRelease> newerWindowsRelease(const QString &installedVersion, const QByteArray &response)
+std::optional<ClientRelease> newerRelease(const UpdatePackage &package, const QString &installedVersion,
+                                          const QByteArray &response)
 {
     const auto installed = stableVersion(installedVersion);
     if (!installed || response.size() > responseLimit)
@@ -70,7 +85,7 @@ std::optional<WindowsRelease> newerWindowsRelease(const QString &installedVersio
     if (!available || *available <= *installed)
         return std::nullopt;
 
-    const auto name = QStringLiteral("bitrix24-client-%1-windows-x64.zip").arg(tag);
+    const auto name = QStringLiteral("bitrix24-client-%1-%2").arg(tag, package.assetSuffix);
     const auto url = QStringLiteral("https://github.com/lliyplliuk/b24-client/releases/download/%1/%2").arg(tag, name);
     for (const auto item : release.value(QStringLiteral("assets")).toArray()) {
         const auto asset = item.toObject();
@@ -78,13 +93,14 @@ std::optional<WindowsRelease> newerWindowsRelease(const QString &installedVersio
             && asset.value(QStringLiteral("browser_download_url")).toString() == url
             && asset.value(QStringLiteral("state")) == QLatin1String("uploaded")
             && asset.value(QStringLiteral("size")).toInteger() > 0)
-            return WindowsRelease{tag, QUrl(url)};
+            return ClientRelease{tag, QUrl(url)};
     }
     return std::nullopt;
 }
 
-WindowsUpdateChecker::WindowsUpdateChecker(QString installedVersion, Notice startup, Notice periodic, Fetch fetch)
-    : m_minimumVersion(std::move(installedVersion)), m_startup(std::move(startup)),
+ClientUpdateChecker::ClientUpdateChecker(UpdatePackage package, QString installedVersion, Notice startup,
+                                         Notice periodic, Fetch fetch)
+    : m_package(std::move(package)), m_minimumVersion(std::move(installedVersion)), m_startup(std::move(startup)),
       m_periodic(std::move(periodic)), m_fetch(std::move(fetch)), m_period(this)
 {
     m_network.setProxy(QNetworkProxy::NoProxy);
@@ -93,7 +109,7 @@ WindowsUpdateChecker::WindowsUpdateChecker(QString installedVersion, Notice star
     connect(&m_period, &QTimer::timeout, this, [this] { check(m_periodic); });
 }
 
-void WindowsUpdateChecker::start()
+void ClientUpdateChecker::start()
 {
     if (m_period.isActive() || !stableVersion(m_minimumVersion) || !m_startup || !m_periodic)
         return;
@@ -101,10 +117,10 @@ void WindowsUpdateChecker::start()
     check(m_startup);
 }
 
-void WindowsUpdateChecker::check(const Notice &notify)
+void ClientUpdateChecker::check(const Notice &notify)
 {
     const auto complete = [this, notify](const QByteArray &response) {
-        if (const auto release = newerWindowsRelease(m_minimumVersion, response)) {
+        if (const auto release = newerRelease(m_package, m_minimumVersion, response)) {
             m_minimumVersion = release->tag;
             notify(*release);
         }
@@ -115,7 +131,7 @@ void WindowsUpdateChecker::check(const Notice &notify)
         fetchLatest(complete);
 }
 
-void WindowsUpdateChecker::fetchLatest(Response complete)
+void ClientUpdateChecker::fetchLatest(Response complete)
 {
     if (m_pending)
         return;

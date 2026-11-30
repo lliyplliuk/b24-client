@@ -56,7 +56,7 @@ cmake --build build --config Release
 .\build\bin\Release\bitrix24-client.exe --demo
 ```
 
-The [GitHub Actions workflow](.github/workflows/windows-build.yml) lists the Qt and build settings used in CI.
+The [GitHub Actions workflow](.github/workflows/windows-build.yml) lists the Qt and build settings used in CI. It builds and tests the client on Windows and Linux with the same Qt version. Each release contains a Windows ZIP and a Linux AppImage (`bitrix24-client-<version>-linux-x86_64.AppImage`, built on Ubuntu 22.04); both packaged builds check GitHub releases and offer the update for their platform. Re-running the publication for an older release that has only the Windows asset fails on purpose with "already exists without the expected published assets".
 
 ## Run the tests
 

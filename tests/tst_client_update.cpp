@@ -1,4 +1,4 @@
-#include "app/windows_update.h"
+#include "app/client_update.h"
 
 #include <QFile>
 #include <QJsonArray>
@@ -11,25 +11,35 @@ using namespace bx::update;
 
 namespace {
 
-QString assetName(const QString &tag)
+QString assetName(const QString &tag, const QString &suffix = QStringLiteral("windows-x64.zip"))
 {
-    return QStringLiteral("bitrix24-client-%1-windows-x64.zip").arg(tag);
+    return QStringLiteral("bitrix24-client-%1-%2").arg(tag, suffix);
 }
 
-QString assetUrl(const QString &tag)
+QString assetUrl(const QString &tag, const QString &suffix = QStringLiteral("windows-x64.zip"))
 {
     return QStringLiteral("https://github.com/lliyplliuk/b24-client/releases/download/%1/%2")
-        .arg(tag, assetName(tag));
+        .arg(tag, assetName(tag, suffix));
 }
 
-QJsonObject release(const QString &tag)
+QJsonObject asset(const QString &tag, const QString &suffix)
 {
-    return {{QStringLiteral("tag_name"), tag}, {QStringLiteral("draft"), false},
-            {QStringLiteral("prerelease"), false},
-            {QStringLiteral("assets"), QJsonArray{QJsonObject{
-                {QStringLiteral("name"), assetName(tag)}, {QStringLiteral("browser_download_url"), assetUrl(tag)},
-                {QStringLiteral("state"), QStringLiteral("uploaded")}, {QStringLiteral("size"), 2048}}}}};
+    return {{QStringLiteral("name"), assetName(tag, suffix)},
+            {QStringLiteral("browser_download_url"), assetUrl(tag, suffix)},
+            {QStringLiteral("state"), QStringLiteral("uploaded")}, {QStringLiteral("size"), 2048}};
 }
+
+QJsonObject release(const QString &tag, const QStringList &suffixes = {QStringLiteral("windows-x64.zip")})
+{
+    QJsonArray assets;
+    for (const auto &suffix : suffixes)
+        assets.append(asset(tag, suffix));
+    return {{QStringLiteral("tag_name"), tag}, {QStringLiteral("draft"), false},
+            {QStringLiteral("prerelease"), false}, {QStringLiteral("assets"), assets}};
+}
+
+const QString windowsZip = QStringLiteral("windows-x64.zip");
+const QString linuxAppImage = QStringLiteral("linux-x86_64.AppImage");
 
 QByteArray json(const QJsonObject &obj)
 {
@@ -38,16 +48,16 @@ QByteArray json(const QJsonObject &obj)
 
 } // namespace
 
-class WindowsUpdateTest : public QObject {
+class ClientUpdateTest : public QObject {
     Q_OBJECT
 private slots:
     void startupAndPeriodicChecksUseTheirOwnDestinations()
     {
         QStringList startup, periodic;
         QString tag = QStringLiteral("v1.2.3");
-        WindowsUpdateChecker checker(QStringLiteral("1.0.0"),
-            [&](const WindowsRelease &r) { startup.append(r.tag); },
-            [&](const WindowsRelease &r) { periodic.append(r.tag); },
+        ClientUpdateChecker checker(windowsPackage(), QStringLiteral("1.0.0"),
+            [&](const ClientRelease &r) { startup.append(r.tag); },
+            [&](const ClientRelease &r) { periodic.append(r.tag); },
             [&](auto complete) { complete(json(release(tag))); });
         checker.start();
         QCOMPARE(startup, QStringList{tag});
@@ -86,12 +96,12 @@ private slots:
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         const auto path = dir.filePath(QStringLiteral("bitrix24-version.txt"));
-        QCOMPARE(readWindowsPackageVersion(path), QString());
+        QCOMPARE(readPackageVersion(path), QString());
         QFile file(path);
         QVERIFY(file.open(QIODevice::WriteOnly));
         QCOMPARE(file.write(marker), marker.size());
         file.close();
-        QCOMPARE(readWindowsPackageVersion(path), expected);
+        QCOMPARE(readPackageVersion(path), expected);
     }
 
     void comparesNumericStableVersions_data()
@@ -115,7 +125,7 @@ private slots:
         QFETCH(QString, local);
         QFETCH(QString, remote);
         QFETCH(bool, offer);
-        const auto update = newerWindowsRelease(local, json(release(remote)));
+        const auto update = newerRelease(windowsPackage(), local, json(release(remote)));
         QCOMPARE(update.has_value(), offer);
         if (update) {
             QCOMPARE(update->tag, remote);
@@ -148,7 +158,51 @@ private slots:
         auto asset = candidate.value(QStringLiteral("assets")).toArray().first().toObject();
         asset.insert(field, value);
         candidate.insert(QStringLiteral("assets"), QJsonArray{asset});
-        QVERIFY(!newerWindowsRelease(QStringLiteral("0.0.1"), json(candidate)));
+        QVERIFY(!newerRelease(windowsPackage(), QStringLiteral("0.0.1"), json(candidate)));
+    }
+
+    void choosesTheAssetOfItsOwnPlatform()
+    {
+        const auto tag = QStringLiteral("0.0.2");
+        const auto both = json(release(tag, {windowsZip, linuxAppImage}));
+        const auto onLinux = newerRelease(linuxPackage(), QStringLiteral("0.0.1"), both);
+        QVERIFY(onLinux);
+        QCOMPARE(onLinux->downloadUrl.toString(), assetUrl(tag, linuxAppImage));
+        const auto onWindows = newerRelease(windowsPackage(), QStringLiteral("0.0.1"), both);
+        QVERIFY(onWindows);
+        QCOMPARE(onWindows->downloadUrl.toString(), assetUrl(tag, windowsZip));
+    }
+
+    void ignoresReleaseWithoutItsPlatformAsset()
+    {
+        const auto installed = QStringLiteral("0.0.1");
+        QVERIFY(!newerRelease(linuxPackage(), installed, json(release(QStringLiteral("0.0.2"), {windowsZip}))));
+        QVERIFY(!newerRelease(windowsPackage(), installed, json(release(QStringLiteral("0.0.2"), {linuxAppImage}))));
+    }
+
+    void linuxCheckerOffersOnlyLinuxPackage()
+    {
+        QList<QUrl> startup;
+        auto response = json(release(QStringLiteral("0.0.2"), {windowsZip}));
+        ClientUpdateChecker checker(linuxPackage(), QStringLiteral("0.0.1"),
+            [&](const ClientRelease &r) { startup.append(r.downloadUrl); }, [](const ClientRelease &) {},
+            [&](auto complete) { complete(response); });
+        checker.start();
+        QVERIFY(startup.isEmpty());
+        response = json(release(QStringLiteral("0.0.2"), {windowsZip, linuxAppImage}));
+        ClientUpdateChecker second(linuxPackage(), QStringLiteral("0.0.1"),
+            [&](const ClientRelease &r) { startup.append(r.downloadUrl); }, [](const ClientRelease &) {},
+            [&](auto complete) { complete(response); });
+        second.start();
+        QCOMPARE(startup, QList<QUrl>{QUrl(assetUrl(QStringLiteral("0.0.2"), linuxAppImage))});
+    }
+
+    void packagesNameTheirPlatform()
+    {
+        QCOMPARE(windowsPackage().platform, QStringLiteral("Windows"));
+        QCOMPARE(windowsPackage().downloadLabel, QStringLiteral("Скачать ZIP"));
+        QCOMPARE(linuxPackage().platform, QStringLiteral("Linux"));
+        QCOMPARE(linuxPackage().downloadLabel, QStringLiteral("Скачать AppImage"));
     }
 
     void ignoresUnpublishedAndInvalidResponses()
@@ -156,17 +210,17 @@ private slots:
         const auto installed = QStringLiteral("0.0.1");
         auto candidate = release(QStringLiteral("0.0.2"));
         candidate.insert(QStringLiteral("draft"), true);
-        QVERIFY(!newerWindowsRelease(installed, json(candidate)));
+        QVERIFY(!newerRelease(windowsPackage(), installed, json(candidate)));
         candidate.insert(QStringLiteral("draft"), false);
         candidate.insert(QStringLiteral("prerelease"), true);
-        QVERIFY(!newerWindowsRelease(installed, json(candidate)));
+        QVERIFY(!newerRelease(windowsPackage(), installed, json(candidate)));
         auto oversized = json(release(QStringLiteral("0.0.2")));
         oversized.append(QByteArray(256 * 1024, ' '));
-        QVERIFY(!newerWindowsRelease(installed, oversized));
-        QVERIFY(!newerWindowsRelease(installed, "{malformed"));
-        QVERIFY(!newerWindowsRelease(installed, "[]"));
+        QVERIFY(!newerRelease(windowsPackage(), installed, oversized));
+        QVERIFY(!newerRelease(windowsPackage(), installed, "{malformed"));
+        QVERIFY(!newerRelease(windowsPackage(), installed, "[]"));
     }
 };
 
-QTEST_GUILESS_MAIN(WindowsUpdateTest)
-#include "tst_windows_update.moc"
+QTEST_GUILESS_MAIN(ClientUpdateTest)
+#include "tst_client_update.moc"

@@ -116,15 +116,16 @@ void NotificationsPanel::connectNotificationHistory()
     });
 }
 
-void ClientUpdateFeed::publish(const QString &tag, const QUrl &downloadUrl)
+void ClientUpdateFeed::publish(const QString &tag, const QUrl &downloadUrl, const QString &platform,
+                               const QString &downloadLabel)
 {
     const auto id = QStringLiteral("client-update:") + tag;
     if (m_notice.id == id)
         return;
     m_notice = {};
     m_notice.id = id;
-    m_notice.title = QStringLiteral("Доступно обновление Битрикс24 %1 для Windows").arg(tag);
-    m_notice.text = QStringLiteral("Скачать ZIP");
+    m_notice.title = QStringLiteral("Доступно обновление Битрикс24 %1 для %2").arg(tag, platform);
+    m_notice.text = downloadLabel;
     m_notice.markup = QStringLiteral("[URL=%1]%2[/URL]").arg(downloadUrl.toString(), m_notice.text);
     prepareNotificationDisplay(m_notice);
     m_notice.createdAt = QDateTime::currentDateTimeUtc();

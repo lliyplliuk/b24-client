@@ -36,8 +36,10 @@
 #include <cstdio>
 #include <optional>
 
-#ifdef Q_OS_WIN
-#include "app/windows_update.h"
+// Packaged builds (Windows ZIP, Linux AppImage) carry a version marker and check GitHub releases.
+#if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
+#define BX_CLIENT_UPDATES
+#include "app/client_update.h"
 
 #include <QDesktopServices>
 #include <QDir>
@@ -659,8 +661,14 @@ int main(int argc, char **argv) {
     app.setQuitOnLastWindowClosed(false);
     QCoreApplication::setApplicationName(QStringLiteral("bitrix24-client"));
     QCoreApplication::setApplicationVersion(QStringLiteral("0.1.0-pilot"));
+#ifdef BX_CLIENT_UPDATES
 #ifdef Q_OS_WIN
-    const auto packagedVersion = update::readWindowsPackageVersion(
+    const auto &updatePackage = update::windowsPackage();
+#else
+    const auto &updatePackage = update::linuxPackage();
+#endif
+    // A source build has no marker next to the executable and never checks for updates.
+    const auto packagedVersion = update::readPackageVersion(
         QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("bitrix24-version.txt")));
     if (!packagedVersion.isEmpty())
         QCoreApplication::setApplicationVersion(packagedVersion);
@@ -720,36 +728,38 @@ int main(int argc, char **argv) {
     }
 
     ClientUpdateFeed updates;
-#ifdef Q_OS_WIN
+#ifdef BX_CLIENT_UPDATES
     QPointer<QMessageBox> updateNotice;
-    std::unique_ptr<update::WindowsUpdateChecker> updateChecker;
+    std::unique_ptr<update::ClientUpdateChecker> updateChecker;
     if (!packagedVersion.isEmpty()) {
-        updateChecker = std::make_unique<update::WindowsUpdateChecker>(packagedVersion,
-            [&updateNotice, &icon, &minimized, &updates](const update::WindowsRelease &release) {
+        updateChecker = std::make_unique<update::ClientUpdateChecker>(updatePackage, packagedVersion,
+            [&updateNotice, &icon, &minimized, &updates, &updatePackage](const update::ClientRelease &release) {
                 if (autostart::startInTray(minimized, QSystemTrayIcon::isSystemTrayAvailable())
                     && !QApplication::activeWindow()) {
-                    updates.publish(release.tag, release.downloadUrl);
+                    updates.publish(release.tag, release.downloadUrl, updatePackage.platform,
+                                    updatePackage.downloadLabel);
                     return;
                 }
                 if (updateNotice)
                     updateNotice->close();
                 auto *notice = new QMessageBox(QMessageBox::Information, QStringLiteral("Доступно обновление"),
-                    QStringLiteral("Доступна версия Битрикс24 %1 для Windows.").arg(release.tag), QMessageBox::Close);
+                    QStringLiteral("Доступна версия Битрикс24 %1 для %2.").arg(release.tag, updatePackage.platform),
+                    QMessageBox::Close);
                 updateNotice = notice;
                 notice->setAttribute(Qt::WA_DeleteOnClose);
                 notice->setAttribute(Qt::WA_ShowWithoutActivating);
                 notice->setWindowModality(Qt::NonModal);
                 notice->setTextFormat(Qt::PlainText);
                 notice->setWindowIcon(icon);
-                auto *download = notice->addButton(QStringLiteral("Скачать ZIP"), QMessageBox::AcceptRole);
+                auto *download = notice->addButton(updatePackage.downloadLabel, QMessageBox::AcceptRole);
                 notice->setDefaultButton(QMessageBox::Close);
                 QObject::connect(download, &QPushButton::clicked, notice, [url = release.downloadUrl] {
                     QDesktopServices::openUrl(url);
                 });
                 notice->show();
             },
-            [&updates](const update::WindowsRelease &release) {
-                updates.publish(release.tag, release.downloadUrl);
+            [&updates, &updatePackage](const update::ClientRelease &release) {
+                updates.publish(release.tag, release.downloadUrl, updatePackage.platform, updatePackage.downloadLabel);
             });
         updateChecker->start();
     }
