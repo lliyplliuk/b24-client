@@ -685,7 +685,7 @@ int main(int argc, char **argv) {
     if (!packagedVersion.isEmpty())
         QCoreApplication::setApplicationVersion(packagedVersion);
 #endif
-    app.setDesktopFileName(QStringLiteral("bitrix24-client"));
+    app.setDesktopFileName(desktop::desktopEntryId());
     QIcon icon;
     for (const auto size : {16, 22, 24, 32, 48, 64, 128, 256})
         icon.addFile(QStringLiteral(":/app-icon/%1.png").arg(size), QSize(size, size));

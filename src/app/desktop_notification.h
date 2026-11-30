@@ -11,6 +11,13 @@ struct Notification;
 
 namespace desktop {
 
+// The application id: the .desktop file name without the extension. GNOME matches notifications, the dock
+// count and windows to the launcher by it.
+inline QString desktopEntryId()
+{
+    return QStringLiteral("bitrix24-client");
+}
+
 inline bool shouldShowNotification(Qt::ApplicationState applicationState, bool loggedOut)
 {
     return !loggedOut && applicationState != Qt::ApplicationActive;

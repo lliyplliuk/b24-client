@@ -12,6 +12,7 @@ class TestCloudPull : public CloudTestCase {
 
 private slots:
     void minimizedWorkspaceStillRefreshesChatListOnIncomingMessage();
+    void minimizedWorkspaceReloadsChatListChangedDuringLoad();
     void handlesIncomingCallLifecycle();
     void disconnectSilencesCallAndResumeProcessesFinish();
     void lostFinishEndsCallAfterSafetyLimit();
@@ -454,6 +455,46 @@ void TestCloudPull::minimizedWorkspaceStillRefreshesChatListOnIncomingMessage()
     QTRY_VERIFY_WITH_TIMEOUT(fixture.requestsFor(QStringLiteral("im.v2.Recent.load")).size() > reads, 2000);
     QTRY_VERIFY(recent.size() > shown);
     QVERIFY(fixture.requestsFor(QStringLiteral("im.v2.Chat.Message.read")).isEmpty());
+}
+
+// A message that arrives while the chat list is loading must cause one more load once it finishes, or the tray
+// dot and the dock count lag until the next event.
+void TestCloudPull::minimizedWorkspaceReloadsChatListChangedDuringLoad()
+{
+    CloudFixture fixture;
+    fixture.liveRecentFixture = true;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy online(&backend, &Backend::connectionChanged);
+    QSignalSpy recent(&backend, &Backend::recentChatsLoaded);
+    backend.setVisibleAreas({QString(area::chats)});
+    backend.setWorkspaceVisible(true);
+    backend.setForeground(true);
+    backend.start();
+    QTRY_COMPARE(online.size(), 1);
+    backend.requestRecentChats();
+    QTRY_VERIFY(!recent.isEmpty());
+    backend.setForeground(false);
+    backend.setWorkspaceVisible(false);
+    const auto load = QStringLiteral("im.v2.Recent.load");
+    const auto reads = fixture.requestsFor(load).size();
+    fixture.hold(load);
+    const auto push = [&fixture](const QString &mid, int id, int counter) {
+        fixture.pushIm(mid, QStringLiteral("messageChat"),
+                       {{"chatId", 91}, {"dialogId", "chat91"}, {"notify", true}, {"counter", counter},
+                        {"message", QJsonObject{{"id", id}, {"authorId", 22}, {"text", "Сообщение"}}}});
+    };
+    push(QStringLiteral("first"), 901, 1);
+    QTRY_VERIFY_WITH_TIMEOUT(fixture.isHeld(load), 2000);
+    QCOMPARE(fixture.requestsFor(load).size(), reads + 1);
+    push(QStringLiteral("during-load"), 902, 2);
+    QVERIFY(fixture.waitForPullDelivery());
+    QTRY_COMPARE(backend.unreadChatCount().value_or(-1), 2);
+    const auto shown = recent.size();
+    fixture.release(load);
+    QTRY_VERIFY(recent.size() > shown);
+    QTRY_COMPARE_WITH_TIMEOUT(fixture.requestsFor(load).size(), reads + 2, 2000);
+    QTRY_COMPARE(backend.unreadChatCount().value_or(-1), 2);
 }
 
 void TestCloudPull::dispatchesPullByModuleAndDeduplicatesAcrossModules()

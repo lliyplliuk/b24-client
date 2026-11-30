@@ -25,8 +25,6 @@ namespace bx::desktop {
 
 namespace {
 
-const auto desktopEntry = QStringLiteral("bitrix24-client");
-
 // Every size of the base icon gets the dot in its top right corner, a third of the icon wide.
 QPixmap withDot(const QPixmap &source)
 {
@@ -106,7 +104,7 @@ QDBusMessage launcherEntryUpdate(qint64 unread)
         QStringLiteral("com.canonical.Unity.LauncherEntry"), QStringLiteral("Update"));
     const QVariantMap properties{{QStringLiteral("count"), qint64(qMax<qint64>(unread, 0))},
                                  {QStringLiteral("count-visible"), unread > 0}};
-    message.setArguments({QStringLiteral("application://%1.desktop").arg(desktopEntry), properties});
+    message.setArguments({QStringLiteral("application://%1.desktop").arg(desktopEntryId()), properties});
     return message;
 }
 #endif

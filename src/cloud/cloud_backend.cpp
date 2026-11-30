@@ -517,6 +517,11 @@ void CloudBackend::invalidateActiveView()
     scheduleRefresh();
 }
 
+namespace {
+// Pause before a dirty view is read again, so a burst of events costs one request. The value is unchanged.
+constexpr int dirtyViewRefreshDelayMs = 250;
+} // namespace
+
 void CloudBackend::scheduleRefresh()
 {
     if (!m_started || m_authExpired || m_refresh.isActive())
@@ -525,14 +530,14 @@ void CloudBackend::scheduleRefresh()
     // carries the counters for the tray dot and the dock, and the message must be listed when the window is back.
     if (!canAutoRefreshChats()) {
         if (m_timeline.isRecentDirty() && !m_timeline.recentChats(m_timeline.showingTaskChats()).isEmpty())
-            m_refresh.start(250);
+            m_refresh.start(dirtyViewRefreshDelayMs);
         return;
     }
     const bool sectionDirty = (areaVisible(area::chats) && (m_timeline.isRecentDirty() || m_timeline.isHistoryDirty(false)))
         || (m_foreground && ((areaVisible(area::projects) && m_projects.boardDirty())
                              || (areaVisible(area::notifications) && m_notificationsDirty)));
     if (sectionDirty || m_timeline.isHistoryDirty(true))
-        m_refresh.start(250);
+        m_refresh.start(dirtyViewRefreshDelayMs);
 }
 
 void CloudBackend::refreshDirtyViews()

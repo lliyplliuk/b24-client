@@ -142,7 +142,7 @@ void closeNotifications(QObject &lifetime)
 
 QVariantMap notificationHints(NotificationKind kind, bool silent)
 {
-    QVariantMap hints{{QStringLiteral("desktop-entry"), QStringLiteral("bitrix24-client")}};
+    QVariantMap hints{{QStringLiteral("desktop-entry"), desktopEntryId()}};
     if (kind == NotificationKind::IncomingCall || silent)
         hints.insert(QStringLiteral("suppress-sound"), true);
     else // GNOME Shell plays a popup sound only when the sender names one; this is the freedesktop theme name.
@@ -178,7 +178,7 @@ void showNotification(QSystemTrayIcon &tray, const Notification &notification, Q
         auto request = QDBusMessage::createMethodCall(notificationService, notificationPath, notificationService,
             QStringLiteral("Notify"));
         const auto hints = notificationHints(kind, notification.silent);
-        request.setArguments({QStringLiteral("Битрикс24"), uint(0), QStringLiteral("bitrix24-client"),
+        request.setArguments({QStringLiteral("Битрикс24"), uint(0), desktopEntryId(),
                               title, text.toHtmlEscaped(), QStringList{}, hints, 6000});
         auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(request, 2500), QCoreApplication::instance());
         QObject::connect(watcher, &QDBusPendingCallWatcher::finished, watcher, [watcher, scope, showTrayMessage] {
