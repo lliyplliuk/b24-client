@@ -188,3 +188,10 @@ endif()
 add_executable(tst_demo_backend_edits tst_demo_backend_edits.cpp)
 target_link_libraries(tst_demo_backend_edits PRIVATE bxcore Qt6::Test)
 add_test(NAME tst_demo_backend_edits COMMAND tst_demo_backend_edits)
+
+add_executable(tst_test_isolation tst_test_isolation.cpp)
+target_link_libraries(tst_test_isolation PRIVATE Qt6::Test)
+target_compile_definitions(tst_test_isolation PRIVATE BX_BUILD_DIR="${CMAKE_BINARY_DIR}")
+add_test(NAME tst_test_isolation COMMAND tst_test_isolation)
+
+bx_isolate_ctest_directory()

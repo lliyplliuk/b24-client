@@ -556,6 +556,23 @@ endforeach()
 # --- tests ----------------------------------------------------------------
 if(Qt6Test_FOUND)
     enable_testing()
+    # TESTS and their properties are directory-scoped in CMake 3.16.
+    function(bx_isolate_ctest_directory)
+        get_property(test_names DIRECTORY PROPERTY TESTS)
+        foreach(name IN LISTS test_names)
+            set(home "${CMAKE_BINARY_DIR}/test-home/${name}")
+            file(MAKE_DIRECTORY "${home}/config" "${home}/data" "${home}/cache" "${home}/state")
+            set_property(TEST "${name}" APPEND PROPERTY ENVIRONMENT
+                "HOME=${home}" "XDG_CONFIG_HOME=${home}/config" "XDG_DATA_HOME=${home}/data"
+                "XDG_CACHE_HOME=${home}/cache" "XDG_STATE_HOME=${home}/state")
+        endforeach()
+    endfunction()
+
+    if(WIN32)
+        # Directly include the initializer in each Qt Test consumer, including app-less tests.
+        target_sources(Qt6::Test INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_test_settings.cpp")
+        target_link_libraries(Qt6::Test INTERFACE advapi32)
+    endif()
     add_subdirectory(tests)
     add_executable(tst_autostart tests/tst_autostart.cpp)
     target_link_libraries(tst_autostart PRIVATE bxsections Qt6::Test)
@@ -609,6 +626,7 @@ if(Qt6Test_FOUND)
     target_include_directories(tst_client_update PRIVATE src)
     target_link_libraries(tst_client_update PRIVATE Qt6::Network Qt6::Test)
     add_test(NAME tst_client_update COMMAND tst_client_update)
+    bx_isolate_ctest_directory()
 else()
     message(WARNING "Qt6 Test not found - tests are skipped")
 endif()
