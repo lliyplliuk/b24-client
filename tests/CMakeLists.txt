@@ -36,7 +36,7 @@ bx_add_test(tst_employees)
 add_library(pilot_fixture STATIC pilot_fixture.cpp pilot_fixture.h)
 target_link_libraries(pilot_fixture PUBLIC bxsections Qt6::Test)
 
-foreach(section IN ITEMS chat chat_history chat_media special_messages voice_player notifications projects task_card shell sections optional_sections theme_screens theme calendar employees task_card_failures board_drag)
+foreach(section IN ITEMS chat chat_history chat_media special_messages voice_player notifications projects task_card shell sections optional_sections theme_screens theme calendar employees task_card_failures board_drag chat_failures)
     bx_add_test(tst_ui_${section})
     target_link_libraries(tst_ui_${section} PRIVATE pilot_fixture)
 endforeach()

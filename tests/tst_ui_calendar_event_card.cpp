@@ -630,6 +630,63 @@ private slots:
         EventCard unsafe(event, api, nullptr);
         QVERIFY(find(unsafe, "eventJoin") == nullptr);
     }
+
+    // Every part of a full event shows: the private mark, the room, the description, reminders, files
+    // (a web link opens, a local one is plain text); an organizer not among the attendees is asked for
+    // and shown by name, or by id when the profile is closed.
+    void showsEveryPartOfAFullEvent()
+    {
+        StubCalendar api;
+        auto event = invitation();
+        event.isPrivate = true;
+        event.location = QStringLiteral("Переговорная у окна");
+        event.locationId = QStringLiteral("calendar_77");
+        event.description = QStringLiteral("[b]Повестка[/b]");
+        event.reminders = {{CalendarReminder::Kind::Minutes, 15, {}, {}}};
+        event.attachments = {{QStringLiteral("1"), QStringLiteral("план.pdf"), QUrl(QStringLiteral("https://portal.example/план.pdf"))},
+                             {QStringLiteral("2"), QStringLiteral("local.txt"), QUrl(QStringLiteral("file:///tmp/local.txt"))}};
+        event.organizerId = QStringLiteral("9");
+        DemoBackend backend;
+        EventCard card(event, api, nullptr, &backend);
+        QList<QUrl> opened;
+        card.setLinkOpener([&](const QUrl &url) { opened.append(url); }); // never the real browser
+        card.show();
+        QVERIFY(card.findChild<QLabel *>(QStringLiteral("eventMarks"))->text().contains(QStringLiteral("Личное")));
+        QCOMPARE(card.findChild<QLabel *>(QStringLiteral("eventLocation"))->text(), event.location);
+        QVERIFY(card.findChild<QWidget *>(QStringLiteral("eventDescription")));
+        QVERIFY(!card.findChild<QLabel *>(QStringLiteral("eventReminders"))->text().isEmpty());
+        auto *files = card.findChild<QLabel *>(QStringLiteral("eventAttachments"));
+        QVERIFY(files->text().contains(QStringLiteral("<a href=")));
+        QVERIFY(files->text().contains(QStringLiteral("local.txt")));
+        emit files->linkActivated(QStringLiteral("https://portal.example/план.pdf"));
+        QCOMPARE(opened.size(), 1);
+
+        Person organizer;
+        organizer.id = QStringLiteral("9");
+        organizer.name = QStringLiteral("Анна Смит");
+        emit backend.personLoaded(organizer);
+        QTRY_VERIFY(!card.findChildren<QLabel *>().isEmpty());
+        bool named = false;
+        for (auto *label : card.findChildren<QLabel *>())
+            named |= label->text() == QStringLiteral("Анна Смит");
+        QVERIFY(named);
+
+        // The profile is closed: the id stands for the organizer.
+        auto other = event;
+        other.organizerId = QStringLiteral("10");
+        EventCard closed(other, api, nullptr, &backend);
+        emit backend.failed(operationKey(OperationKind::Person, QStringLiteral("10")), QStringLiteral("Профиль недоступен"));
+        bool byId = false;
+        for (auto *label : closed.findChildren<QLabel *>())
+            byId |= label->text() == QStringLiteral("10");
+        QVERIFY(byId);
+        // Without a backend the id is all there is.
+        EventCard bare(other, api, nullptr);
+        bool bareId = false;
+        for (auto *label : bare.findChildren<QLabel *>())
+            bareId |= label->text() == QStringLiteral("10");
+        QVERIFY(bareId);
+    }
 };
 
 QTEST_MAIN(TstEventCard)

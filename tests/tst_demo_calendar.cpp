@@ -706,6 +706,77 @@ private slots:
         QVERIFY(!first.isEmpty());
         QVERIFY(first != second);
     }
+
+    // The demo refuses what the portal refuses, with the same kind of reason, and keeps nothing.
+    void refusesWhatThePortalRefuses()
+    {
+        DemoCalendar calendar(kToday, kPeople);
+        QSignalSpy failed(&calendar, &CalendarApi::actionFailed);
+        const auto events = load(calendar, kWeek);
+        QVERIFY(!events.isEmpty());
+        const auto reason = [&failed]() {
+            if (failed.isEmpty() && !failed.wait(1000))
+                return QString();
+            return failed.takeFirst().value(2).toString();
+        };
+        CalendarEvent missing;
+        missing.id = QStringLiteral("404");
+        missing.start = QDateTime(kToday.startOfDay());
+        missing.end = missing.start.addSecs(3600);
+
+        calendar.respondToInvitation(events.first(), AttendeeStatus::Unknown, RecurrenceScope::This);
+        QCOMPARE(reason(), QStringLiteral("Можно только принять, отклонить или ответить «возможно»"));
+        calendar.respondToInvitation(missing, AttendeeStatus::Accepted, RecurrenceScope::This);
+        QCOMPARE(reason(), QStringLiteral("Событие не найдено"));
+        const auto own = std::find_if(events.begin(), events.end(), [](const CalendarEvent &e) { return e.canEdit && !e.isMeeting; });
+        QVERIFY(own != events.end());
+        calendar.respondToInvitation(*own, AttendeeStatus::Accepted, RecurrenceScope::This);
+        QCOMPARE(reason(), QStringLiteral("Вы не приглашены на это событие"));
+
+        CalendarEvent draft = *own;
+        draft.end = draft.start.addSecs(-60);
+        calendar.createEvent(draft);
+        QCOMPARE(reason(), QStringLiteral("Неверное время события"));
+        calendar.updateEvent(missing, missing, RecurrenceScope::All);
+        QCOMPARE(reason(), QStringLiteral("Событие не найдено"));
+        calendar.updateEvent(*own, draft, RecurrenceScope::All);
+        QCOMPARE(reason(), QStringLiteral("Неверное время события"));
+        const auto foreign = std::find_if(events.begin(), events.end(), [](const CalendarEvent &e) { return !e.canEdit; });
+        if (foreign != events.end()) {
+            calendar.updateEvent(*foreign, *foreign, RecurrenceScope::All);
+            QCOMPARE(reason(), QStringLiteral("Нет прав на изменение события"));
+            calendar.deleteEvent(*foreign, RecurrenceScope::All);
+            QCOMPARE(reason(), QStringLiteral("Нет прав на удаление события"));
+        }
+        calendar.moveEvent(missing, missing.start, missing.end, RecurrenceScope::All);
+        QCOMPARE(reason(), QStringLiteral("Событие не найдено"));
+
+        const auto sections = calendarsOf(calendar);
+        const auto ownCalendar = std::find_if(sections.begin(), sections.end(),
+                                              [](const CalendarSection &s) { return s.ownership == CalendarOwnership::Own; });
+        QVERIFY(ownCalendar != sections.end());
+        calendar.updateCalendar(ownCalendar->id, QStringLiteral("Личный"), QStringLiteral("not-a-colour"));
+        QCOMPARE(reason(), QStringLiteral("Неверный цвет календаря"));
+
+        // The planner: a range that is not one; the own event of the form is not busy for itself.
+        QSignalSpy readFailed(&calendar, &CalendarApi::loadFailed);
+        calendar.requestBusy(CalendarBusyQuery{});
+        QTRY_COMPARE(readFailed.size(), 1);
+        CalendarBusyQuery query;
+        query.userIds = {kMe};
+        query.from = QDateTime(kWeek.from.startOfDay());
+        query.to = QDateTime(kWeek.to.startOfDay());
+        query.eventId = own->id;
+        QSignalSpy busy(&calendar, &CalendarApi::busyLoaded);
+        calendar.requestBusy(query);
+        QTRY_COMPARE(busy.size(), 1);
+        query.eventId = QStringLiteral("404");
+        calendar.requestBusy(query);
+        QTRY_COMPARE(busy.size(), 2);
+        calendar.prepareChatMeeting(QStringLiteral("  "));
+        QTRY_COMPARE(readFailed.size(), 2);
+        QCOMPARE(readFailed.last().value(1).toString(), QStringLiteral("Чат не выбран"));
+    }
 };
 
 QTEST_GUILESS_MAIN(DemoCalendarTest)

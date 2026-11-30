@@ -20,16 +20,16 @@ scripts/coverage_report.py --build build-cov --source . --file cloud_calendar   
 ## Свод
 
 <!-- coverage:begin -->
-Lines: **92.8 %** (44639 of 48100), functions: **95.0 %** (5607 of 5905), files: 547.
+Lines: **93.0 %** (44741 of 48100), functions: **95.1 %** (5613 of 5905), files: 547.
 
 ### Modules by uncovered lines
 
 | Module | Lines | Covered | Uncovered |
 |---|---:|---:|---:|
-| src/ui | 29107 | 92.9 % | 2066 |
-| src/cloud | 12172 | 92.6 % | 906 |
-| src/core | 4685 | 95.5 % | 210 |
+| src/ui | 29107 | 93.2 % | 1979 |
+| src/cloud | 12172 | 92.6 % | 905 |
 | src/app | 1134 | 82.1 % | 203 |
+| src/core | 4685 | 95.8 % | 196 |
 | src/chromesignin | 432 | 91.2 % | 38 |
 | src/signin | 570 | 93.3 % | 38 |
 
@@ -57,24 +57,19 @@ Lines: **92.8 %** (44639 of 48100), functions: **95.0 %** (5607 of 5905), files:
 |---|---:|---:|---:|---:|
 | src/app/main.cpp | 624 | 78.7 % | 133 | 57/73 |
 | src/ui/public_link_preview.cpp | 350 | 68.0 % | 112 | 22/28 |
-| src/cloud/worktime/cloud_worktime.cpp | 608 | 86.7 % | 81 | 41/41 |
+| src/cloud/worktime/cloud_worktime.cpp | 608 | 86.8 % | 80 | 41/41 |
 | src/ui/chat_panel_actions.cpp | 450 | 84.4 % | 70 | 34/47 |
 | src/cloud/cloud_chat_badges.cpp | 507 | 89.7 % | 52 | 33/35 |
 | src/ui/message_files.cpp | 371 | 86.3 % | 51 | 38/43 |
-| src/ui/universal/record_card.cpp | 614 | 91.7 % | 51 | 38/42 |
 | src/cloud/projects_service.cpp | 615 | 91.9 % | 50 | 53/54 |
-| src/ui/calendar/event_card.cpp | 438 | 89.7 % | 45 | 39/42 |
 | src/cloud/cloud_backend.cpp | 579 | 92.9 % | 41 | 55/57 |
 | src/cloud/calendar/cloud_calendar.cpp | 1111 | 96.4 % | 40 | 120/126 |
 | src/cloud/chats_service.cpp | 562 | 92.9 % | 40 | 30/34 |
 | src/ui/chat_video_previews.cpp | 181 | 77.9 % | 40 | 19/22 |
 | src/ui/projects_panel_directory.cpp | 252 | 84.1 % | 40 | 23/23 |
 | src/cloud/notification_popups.cpp | 496 | 92.1 % | 39 | 39/42 |
-| src/ui/chat_panel_events.cpp | 338 | 88.5 % | 39 | 35/35 |
 | src/chromesignin/chrome_signin.cpp | 432 | 91.2 % | 38 | 40/41 |
-| src/core/calendar/demo_calendar.cpp | 546 | 93.4 % | 36 | 84/86 |
 | src/cloud/chats_service_search.cpp | 341 | 89.7 % | 35 | 24/24 |
-| src/ui/universal/record_card_editing.cpp | 388 | 91.0 % | 35 | 28/30 |
 | src/ui/universal/record_list_model.cpp | 326 | 89.3 % | 35 | 35/35 |
 | src/app/client_update.cpp | 115 | 70.4 % | 34 | 10/14 |
 | src/ui/task_card_dialog.cpp | 597 | 94.3 % | 34 | 74/80 |
@@ -85,6 +80,7 @@ Lines: **92.8 %** (44639 of 48100), functions: **95.0 %** (5607 of 5905), files:
 | src/core/message_markup.cpp | 558 | 94.3 % | 32 | 36/36 |
 | src/ui/notifications_panel_actions.cpp | 157 | 79.6 % | 32 | 15/18 |
 | src/ui/task_card_controller_errors.cpp | 158 | 79.7 % | 32 | 1/1 |
+| src/ui/universal/record_card_editing.cpp | 388 | 91.8 % | 32 | 28/30 |
 | src/ui/worktime_panel.cpp | 532 | 94.0 % | 32 | 46/46 |
 | src/cloud/chats_service_actions.cpp | 255 | 87.8 % | 31 | 20/20 |
 | src/ui/calendar/calendar_panel.cpp | 563 | 94.5 % | 31 | 60/61 |
@@ -109,12 +105,15 @@ Lines: **92.8 %** (44639 of 48100), functions: **95.0 %** (5607 of 5905), files:
 | src/ui/history_list.cpp | 560 | 95.7 % | 24 | 55/55 |
 | src/ui/task_detail_editor.cpp | 625 | 96.2 % | 24 | 66/66 |
 | src/ui/universal/record_filter_bar.cpp | 192 | 87.5 % | 24 | 26/31 |
+| src/ui/chat_panel_events.cpp | 338 | 93.2 % | 23 | 35/35 |
 | src/ui/projects_panel_board.cpp | 175 | 86.9 % | 23 | 22/24 |
 | src/ui/reaction_people_card.cpp | 157 | 85.4 % | 23 | 6/8 |
 | src/cloud/pull_channel.cpp | 286 | 92.3 % | 22 | 19/24 |
+| src/core/calendar/demo_calendar.cpp | 546 | 96.0 % | 22 | 85/86 |
 | src/cloud/cloud_message_uploads.cpp | 178 | 88.2 % | 21 | 17/18 |
 | src/cloud/projects_service_chats.cpp | 312 | 93.3 % | 21 | 20/20 |
 | src/core/notification_targets.cpp | 445 | 95.3 % | 21 | 37/38 |
+| src/ui/universal/record_card.cpp | 614 | 96.6 % | 21 | 42/42 |
 | src/cloud/cloud_avatars.cpp | 286 | 93.0 % | 20 | 26/27 |
 | src/cloud/tasks_service_checklist.cpp | 107 | 81.3 % | 20 | 11/11 |
 | src/ui/universal/time_grid.cpp | 234 | 91.5 % | 20 | 37/40 |
@@ -188,6 +187,7 @@ Lines: **92.8 %** (44639 of 48100), functions: **95.0 %** (5607 of 5905), files:
 | src/cloud/cloud_people.cpp | 180 | 96.1 % | 7 | 15/15 |
 | src/cloud/task_card_fields.cpp | 116 | 94.0 % | 7 | 9/9 |
 | src/core/operations.cpp | 28 | 75.0 % | 7 | 6/6 |
+| src/ui/calendar/event_card.cpp | 438 | 98.4 % | 7 | 40/42 |
 | src/ui/employees/employee_filter_bar.cpp | 62 | 88.7 % | 7 | 5/6 |
 | src/ui/main_window_sections.cpp | 144 | 95.1 % | 7 | 48/52 |
 | src/ui/message_files_polls.cpp | 42 | 83.3 % | 7 | 5/6 |

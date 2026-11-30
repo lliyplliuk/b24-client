@@ -1057,6 +1057,85 @@ private slots:
         card.beginEdit();
         QVERIFY(!card.isEditing());
     }
+
+    // Each way a read or a save fails reads as the user would say it; a record that is gone or closed takes
+    // the open card with it; opening nothing leaves the card idle.
+    void failureKindsReadAsTheUserSaysThem()
+    {
+        const EntitySchema schema = demoRecordSchema();
+        ScriptedSource source(schema);
+        RecordCard card(&source);
+        card.setCulture(FieldCellCulture{});
+        card.setAvatarSource({});
+        card.setKeyFields({QStringLiteral("title")});
+        card.open(QStringLiteral("1"));
+        source.answerSchema();
+        source.failRecord(0, RecordSourceErrorKind::Forbidden);
+        QCOMPARE(card.errorText(), QStringLiteral("Нет прав на просмотр записи"));
+        card.retry();
+        source.failRecord(1, RecordSourceErrorKind::Portal);
+        QCOMPARE(card.errorText(), QStringLiteral("Не удалось загрузить запись"));
+        card.retry();
+        source.answerRecord(2, demoRecord(demoRecords(schema), QStringLiteral("1")));
+        QCOMPARE(card.state(), RecordCard::State::Ready);
+
+        // Saves: forbidden, gone, a portal refusal without its own words.
+        card.beginEdit();
+        for (const auto &[kind, text] : {std::pair{RecordSourceErrorKind::Forbidden, QStringLiteral("Нет прав на изменение записи")},
+                                         std::pair{RecordSourceErrorKind::NotFound, QStringLiteral("Запись не найдена или удалена")},
+                                         std::pair{RecordSourceErrorKind::Portal, QStringLiteral("Не удалось сохранить запись")}}) {
+            auto *title = dynamic_cast<TextLineFieldEditor *>(card.fieldEditor(QStringLiteral("title")));
+            QVERIFY(title);
+            title->lineEdit()->end(false);
+            QTest::keyClick(title->lineEdit(), Qt::Key_X);
+            const auto before = source.saves.size();
+            card.save();
+            QCOMPARE(source.saves.size(), before + 1);
+            source.failSave(int(source.saves.size()) - 1, kind);
+            QCOMPARE(card.formMessageLabel()->text(), text);
+        }
+
+        // Esc with changes moves to «Отмена» and keeps them.
+        card.show();
+        QApplication::setActiveWindow(&card);
+        QTest::keyClick(card.fieldEditor(QStringLiteral("title"))->focusTarget(), Qt::Key_Escape);
+        QVERIFY(card.isEditing());
+        QVERIFY(card.cancelButton()->hasFocus() || card.hasUnsavedChanges());
+        card.cancelEdit();
+
+        // A re-read that fails with «gone» drops the shown record.
+        source.changed(QStringLiteral("1"));
+        source.failRecord(int(source.records.size()) - 1, RecordSourceErrorKind::NotFound);
+        QVERIFY(!card.hasRecord());
+        QCOMPARE(card.errorText(), QStringLiteral("Запись не найдена или удалена"));
+
+        // A record without the right to read it.
+        card.open(QStringLiteral("2"));
+        Record closed = demoRecord(demoRecords(schema), QStringLiteral("2"));
+        closed.rights.read = false;
+        source.answerRecord(int(source.records.size()) - 1, closed);
+        QCOMPARE(card.errorText(), QStringLiteral("Нет прав на просмотр записи"));
+
+        // Nothing to open: idle; a retry then asks nothing.
+        const auto asked = source.records.size();
+        card.open(QString());
+        QCOMPARE(card.state(), RecordCard::State::Idle);
+        card.retry();
+        QCOMPARE(source.records.size(), asked);
+
+        // The schema fails first: a retry asks for the schema again.
+        ScriptedSource failing(schema);
+        RecordCard second(&failing);
+        second.open(QStringLiteral("1"));
+        failing.failSchema(RecordSourceErrorKind::Transport);
+        QCOMPARE(second.errorText(), QStringLiteral("Нет связи с порталом"));
+        second.retry();
+        QCOMPARE(failing.schemaRequests.size(), 2);
+        RecordCard none(nullptr);
+        none.retry();
+        none.open(QStringLiteral("1"));
+        QCOMPARE(none.state(), RecordCard::State::Idle);
+    }
 };
 
 QTEST_MAIN(UiRecordCardTest)
