@@ -10,6 +10,7 @@
 #include "workspace_sections.h"
 #include "app/unread_attention.h"
 #include "cloud/cloud_backend.h"
+#include "ui/chat_panel.h"
 #include "ui/chat_view_bar.h"
 #include "ui/section_rail_painter.h"
 #include "ui/workspace_row_style.h"
@@ -19,6 +20,7 @@
 #include <QJsonObject>
 #include <QMap>
 #include <QSystemTrayIcon>
+#include <QTimer>
 
 #include <memory>
 
@@ -402,6 +404,64 @@ public:
 
     void deliverRead() { bx::test::deliverPendingTimer(*window, QStringLiteral("visibleChatReadTimer")); }
 
+    // The visible read of the open chat is delivered by hand: the automatic read that
+    // follows an incoming message would hide the bug under test.
+    void holdVisibleRead()
+    {
+        if (!m_readGuard) {
+            m_readGuard = new QTimer(window.get());
+            m_readGuard->setInterval(5);
+            QObject::connect(m_readGuard, &QTimer::timeout, window.get(), [this] {
+                auto *timer = readTimer();
+                if (timer && timer->isActive())
+                    timer->stop();
+            });
+        }
+        m_readGuard->start();
+        if (auto *timer = readTimer())
+            timer->stop();
+    }
+
+    // The visible read is delivered by the real timer again.
+    void releaseVisibleRead()
+    {
+        if (m_readGuard)
+            m_readGuard->stop();
+    }
+
+    // Delivers the visible read now, as the focus of the window does.
+    void deliverVisibleRead()
+    {
+        auto *timer = readTimer();
+        QVERIFY(timer);
+        timer->start();
+        bx::test::deliverPendingTimer(*window, QStringLiteral("visibleChatReadTimer"));
+    }
+
+    QTimer *readTimer() const { return window->findChild<QTimer *>(QStringLiteral("visibleChatReadTimer")); }
+
+    // The panel of the open chat: the notifications open a chat through it.
+    ChatPanel *panel() const { return window->findChild<ChatPanel *>(); }
+
+    // The separator above the first unread message of the feed.
+    bool hasUnreadDivider() const
+    {
+        auto *list = history();
+        for (int row = 0; list && row < list->count(); ++row) {
+            if (list->item(row)->data(workspace::UnreadDivider).toBool())
+                return true;
+        }
+        return false;
+    }
+
+    // Scrolls the feed up: the newest messages leave the screen.
+    void scrollHistoryUp()
+    {
+        auto *list = history();
+        QVERIFY(list);
+        list->scrollToTop();
+    }
+
     QMenu *messageMenu(qint64 id)
     {
         auto *list = history();
@@ -430,6 +490,7 @@ public:
     std::unique_ptr<MainWindow> window;
     QSystemTrayIcon tray;
     std::unique_ptr<desktop::UnreadAttention> attention;
+    QTimer *m_readGuard = nullptr;
 };
 
 } // namespace functional

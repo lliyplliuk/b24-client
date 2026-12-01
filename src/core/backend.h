@@ -306,6 +306,9 @@ signals:
                                 const QVector<Message> &messages, bool hasMore);
     void chatHistoryRemoved(const QString &dialogId, const QStringList &messageIds, qint64 through = 0);
     void chatBadgeAnchorAvailable(const QString &dialogId);
+    // The window came to the foreground (or left it): the open chat reads its visible
+    // messages again, because the focus can arrive before the foreground is known.
+    void foregroundChanged(bool foreground);
     void peopleFound(const QString &requestId, const QVector<Person> &people);
     void messageSent(const QString &scopeId, const QString &messageId);
     void chatMessagesSeen(const QString &dialogId, const QStringList &messageIds);

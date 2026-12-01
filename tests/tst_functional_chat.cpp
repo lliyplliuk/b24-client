@@ -550,6 +550,204 @@ private slots:
         QTRY_COMPARE(ws.railCount(), 1);
     }
 
+    // 2. The user follows the notification into the open chat: the jump to the newest
+    // message must not pause the read of the visible message. The badge of the chat and
+    // the separator above the unread message go away.
+    void s2_jumpIntoOpenChatReadsTheVisibleMessage()
+    {
+        ChatWorld world;
+        QVERIFY(world.fixture.start());
+        Workspace ws(world);
+        QVERIFY(ws.start());
+        ws.holdVisibleRead();
+        QTRY_VERIFY(ws.chatRow(QStringLiteral("chat91")));
+        ws.openChat(QStringLiteral("chat91"));
+        QTRY_VERIFY(ws.shownIds().contains(QStringLiteral("730")));
+        QTRY_VERIFY(ws.atBottom());
+
+        const auto id = world.receive(91, QStringLiteral("Пожалуйста"));
+        QTRY_VERIFY(ws.messageRow(id));
+        QVERIFY(ws.hasUnreadDivider());
+        QTRY_COMPARE(ws.chatCount(QStringLiteral("chat91")), 1);
+
+        // The notification is clicked: the client jumps to the message in the open chat.
+        QVERIFY(ws.panel());
+        ws.panel()->openLinkedChat({NotificationTargetKind::Chat, QStringLiteral("chat91"),
+                                    QString::number(id), {}, {}});
+        ws.deliverVisibleRead();
+
+        // The visible message is read on the portal: the badge and the separator are gone.
+        QTRY_VERIFY(!world.reads.isEmpty());
+        QCOMPARE(world.reads.last().first, 91);
+        QVERIFY(world.reads.last().second.contains(QString::number(id)));
+        QTRY_COMPARE(ws.chatCount(QStringLiteral("chat91")), 0);
+        QTRY_VERIFY(!ws.hasUnreadDivider());
+    }
+
+    // 2. A jump to an older message keeps the pause: the newer messages that are not on
+    // the screen stay unread.
+    void s2_jumpToOlderMessageKeepsTheTailUnread()
+    {
+        ChatWorld world;
+        QVERIFY(world.fixture.start());
+        Workspace ws(world);
+        QVERIFY(ws.start());
+        ws.holdVisibleRead();
+        QTRY_VERIFY(ws.chatRow(QStringLiteral("chat91")));
+        ws.openChat(QStringLiteral("chat91"));
+        QTRY_VERIFY(ws.shownIds().contains(QStringLiteral("730")));
+
+        const auto first = world.receive(91, QStringLiteral("Первое"));
+        const auto second = world.receive(91, QStringLiteral("Второе"));
+        QTRY_VERIFY(ws.messageRow(second));
+        QTRY_COMPARE(ws.chatCount(QStringLiteral("chat91")), 2);
+
+        // The notification points to an old message of the same chat.
+        QVERIFY(ws.panel());
+        const auto oldest = ws.shownIds().first();
+        QVERIFY(!oldest.isEmpty());
+        ws.panel()->openLinkedChat({NotificationTargetKind::Chat, QStringLiteral("chat91"),
+                                    oldest, {}, {}});
+        QVERIFY(!ws.atBottom());
+        ws.deliverVisibleRead();
+
+        // The unseen tail is not read.
+        QVERIFY(world.reads.isEmpty() || !world.reads.last().second.contains(QString::number(second)));
+        QVERIFY(world.reads.isEmpty() || !world.reads.last().second.contains(QString::number(first)));
+        QTRY_COMPARE(ws.chatCount(QStringLiteral("chat91")), 2);
+        QVERIFY(ws.hasUnreadDivider());
+    }
+
+    // 2. A jump to an old unread message reads that message: it is on the screen, and the
+    // newer messages that are not on the screen stay unread.
+    void s2_jumpToOldUnreadMessageReadsIt()
+    {
+        ChatWorld world;
+        // The oldest message of the feed is unread: the jump to it reads it.
+        world.chats[91].readThrough = 705;
+        QVERIFY(world.fixture.start());
+        Workspace ws(world);
+        QVERIFY(ws.start());
+        ws.holdVisibleRead();
+        QTRY_VERIFY(ws.chatRow(QStringLiteral("chat91")));
+        ws.openChat(QStringLiteral("chat91"));
+        QTRY_VERIFY(ws.shownIds().contains(QStringLiteral("730")));
+
+        const auto oldest = ws.shownIds().first();
+        QVERIFY(!oldest.isEmpty());
+        QVERIFY(oldest.toLongLong() > world.chats[91].readThrough);
+        const auto unreadBefore = ws.chatCount(QStringLiteral("chat91"));
+        QVERIFY(unreadBefore > 0);
+
+        ws.panel()->openLinkedChat({NotificationTargetKind::Chat, QStringLiteral("chat91"),
+                                    oldest, {}, {}});
+        QVERIFY(!ws.atBottom());
+        ws.deliverVisibleRead();
+
+        // The message we jumped to is read, the unseen tail is not.
+        QTRY_VERIFY(!world.reads.isEmpty());
+        QVERIFY(world.reads.last().second.contains(oldest));
+        QVERIFY(!world.reads.last().second.contains(QStringLiteral("730")));
+        QTRY_COMPARE(ws.chatCount(QStringLiteral("chat91")), unreadBefore - 1);
+        QVERIFY(ws.hasUnreadDivider());
+    }
+
+    // 2. The portal refuses the read: the ids are not lost, the next trigger of the read
+    // sends them again and the badge goes away.
+    void s2_failedReadIsRepeatedOnTheNextTrigger()
+    {
+        ChatWorld world;
+        int attempts = 0;
+        world.fixture.route(QStringLiteral("im.v2.Chat.Message.read"),
+            [&world, &attempts](const cloud_test::Request &request) {
+                const int id = request.field(QStringLiteral("chatId")).toInt();
+                QStringList ids;
+                for (int index = 0;; ++index) {
+                    const auto value = request.field(QStringLiteral("ids[%1]").arg(index));
+                    if (value.isEmpty())
+                        break;
+                    ids.append(value);
+                }
+                world.reads.append({id, ids});
+                if (++attempts == 1)
+                    return QByteArray(R"({"status":"error","errors":[{"code":"ACCESS_DENIED"}]})");
+                for (const auto &value : ids)
+                    world.chats[id].readThrough = std::max(world.chats[id].readThrough, value.toLongLong());
+                return cloud_test::ajaxResult(QJsonDocument(QJsonObject{
+                    {QStringLiteral("chatId"), id},
+                    {QStringLiteral("lastId"), world.chats[id].readThrough},
+                    {QStringLiteral("counter"), world.unread(id)}}).toJson(QJsonDocument::Compact));
+            });
+        QVERIFY(world.fixture.start());
+        Workspace ws(world);
+        QVERIFY(ws.start());
+        ws.holdVisibleRead();
+        QTRY_VERIFY(ws.chatRow(QStringLiteral("chat91")));
+        ws.openChat(QStringLiteral("chat91"));
+        QTRY_VERIFY(ws.shownIds().contains(QStringLiteral("730")));
+
+        const auto id = world.receive(91, QStringLiteral("Пожалуйста"));
+        QTRY_VERIFY(ws.messageRow(id));
+        QTRY_COMPARE(ws.chatCount(QStringLiteral("chat91")), 1);
+
+        // The first read fails on the portal.
+        ws.deliverVisibleRead();
+        QTRY_VERIFY(attempts >= 1);
+        QTRY_COMPARE(ws.chatCount(QStringLiteral("chat91")), 1);
+
+        // The message leaves the screen: the feed is scrolled up.
+        ws.scrollHistoryUp();
+        ws.deliverVisibleRead();
+        QTRY_VERIFY(attempts >= 2);
+        // The repeated read carries the id of the failed read.
+        QVERIFY(world.reads.last().second.contains(QString::number(id)));
+        QTRY_COMPARE(ws.chatCount(QStringLiteral("chat91")), 0);
+    }
+
+    // 3. The focus of the window arrives before the client knows that the window is in
+    // the foreground: the read of the visible messages goes out when the foreground is
+    // known.
+    void s2_foregroundSchedulesTheVisibleRead()
+    {
+        ChatWorld world;
+        QVERIFY(world.fixture.start());
+        Workspace ws(world);
+        QVERIFY(ws.start());
+        ws.holdVisibleRead();
+        QTRY_VERIFY(ws.chatRow(QStringLiteral("chat91")));
+        ws.openChat(QStringLiteral("chat91"));
+        QTRY_VERIFY(ws.shownIds().contains(QStringLiteral("730")));
+
+        const auto id = world.receive(91, QStringLiteral("Пожалуйста"));
+        QTRY_VERIFY(ws.messageRow(id));
+        QTRY_COMPARE(ws.chatCount(QStringLiteral("chat91")), 1);
+
+        // The window goes to the background: the read of the visible message is dropped.
+        ws.activity(false);
+        // The portal does not answer the history reload: the read of the visible
+        // messages must not wait for it.
+        world.fixture.route(QStringLiteral("im.v2.Chat.load"),
+                            cloud_test::ajaxResult(R"({"status":"error","errors":[{"code":"ACCESS_DENIED"}]})"));
+        ws.releaseVisibleRead();
+
+        // The window takes the focus, but the client does not know yet that it is in the
+        // foreground: the planned read is dropped.
+        ws.input()->setFocus(Qt::OtherFocusReason);
+        ws.history()->setFocus(Qt::OtherFocusReason);
+        QTest::qWait(400);
+        QVERIFY(world.reads.isEmpty());
+        QTRY_COMPARE(ws.chatCount(QStringLiteral("chat91")), 1);
+
+        // The client learns that the window is in the foreground: the read of the visible
+        // messages is planned right away, without waiting for the history reload.
+        ws.activity(true);
+        QVERIFY(ws.readTimer()->isActive());
+        QTRY_VERIFY(!world.reads.isEmpty());
+        QCOMPARE(world.reads.last().first, 91);
+        QVERIFY(world.reads.last().second.contains(QString::number(id)));
+        QTRY_COMPARE(ws.chatCount(QStringLiteral("chat91")), 0);
+    }
+
 private:
     std::unique_ptr<QTemporaryDir> m_settings;
 };

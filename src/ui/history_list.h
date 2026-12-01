@@ -102,6 +102,9 @@ private:
     bool m_queued = false;
     bool m_liveReadHistory = false;
     bool m_readPausedByJump = false;
+    // The message the last jump landed on: it is on the screen and is read even while
+    // the read of the unseen tail is paused.
+    QString m_jumpTargetId;
     QLabel *m_stickyDay = nullptr;
     bool m_browsingOlder = false;
     bool m_hasOlder = true;

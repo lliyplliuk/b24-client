@@ -592,13 +592,24 @@ void CloudBackend::readVisibleChat(const QString &dialog, const QStringList &inc
 
     const auto operation = operationKey(OperationKind::ReadVisibleMessages, dialog);
     auto &state = m_timeline.dialogMessageState(dialog);
+    // The ids of a read that failed stay pending: they go out with the next trigger
+    // (the next visible read, the focus of the window, a new incoming message).
+    QStringList wanted;
+    for (const auto &value : state.pendingReadIds) {
+        if (!wanted.contains(value))
+            wanted.append(value);
+    }
+    for (const auto &value : incoming) {
+        if (!wanted.contains(value))
+            wanted.append(value);
+    }
     if (m_portalHttp.contains(operation)) {
-        state.pendingReadIds = incoming.mid(0, maxVisibleReadIds);
+        state.pendingReadIds = wanted.mid(0, maxVisibleReadIds);
         state.pendingReadTask = task;
         return;
     }
     QStringList ids;
-    for (const auto &value : incoming) {
+    for (const auto &value : wanted) {
         const auto id = positiveId(value);
         const auto canonical = QString::number(id);
         if (id > state.confirmedReadThrough && (id > state.lastReadId || state.historyUnread.contains(id))
@@ -610,6 +621,10 @@ void CloudBackend::readVisibleChat(const QString &dialog, const QStringList &inc
     }
     if (ids.isEmpty())
         return;
+    // The ids leave the pending list while the request is in flight: a failed read puts
+    // them back, so the next trigger sends them again.
+    for (const auto &id : ids)
+        state.pendingReadIds.removeAll(id);
     const auto revision = m_timeline.badgeRevision();
     const auto scope = m_accountScopeRevision;
     Fields fields{{QStringLiteral("chatId"), QString::number(chatId)},
@@ -617,7 +632,7 @@ void CloudBackend::readVisibleChat(const QString &dialog, const QStringList &inc
     for (qsizetype index = 0; index < ids.size(); ++index)
         fields.append({QStringLiteral("ids[%1]").arg(index), ids.at(index)});
     ajax(QStringLiteral("im.v2.Chat.Message.read"), fields, operation,
-         [this, dialog, chatId, revision, scope, ids](const QJsonValue &value) {
+         Handler([this, dialog, chatId, revision, scope, ids](const QJsonValue &value) {
         if (scope != m_accountScopeRevision)
             return;
         auto &updated = m_timeline.dialogMessageState(dialog);
@@ -645,7 +660,16 @@ void CloudBackend::readVisibleChat(const QString &dialog, const QStringList &inc
         }
         if (!pending.isEmpty())
             readVisibleChat(dialog, pending, {}, pendingTask);
-    });
+    }, [this, dialog, scope, ids](const QString &) {
+        if (scope != m_accountScopeRevision)
+            return;
+        // The read failed: the ids are not lost, they wait for the next read trigger.
+        auto &failed = m_timeline.dialogMessageState(dialog);
+        for (const auto &id : ids) {
+            if (!failed.pendingReadIds.contains(id))
+                failed.pendingReadIds.append(id);
+        }
+    }));
 }
 
 void CloudBackend::readVisibleAnchors(qint64 chatId, const QStringList &visible)

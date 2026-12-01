@@ -90,6 +90,7 @@ void HistoryList::setLiveReadHistory(bool live)
         if (m_openMessageMenu)
             m_openMessageMenu->close();
         m_readPausedByJump = false;
+        m_jumpTargetId.clear();
         m_pendingOlder.clear();
         if (m_browsingOlder) {
             clearHistoryWindow();
@@ -444,10 +445,20 @@ bool HistoryList::focusOnMessage(const QString &id)
         auto *entry = item(row);
         if (entry->data(workspace::ReceiptMessageId).toString() != id)
             continue;
-        m_readPausedByJump = m_liveReadHistory;
         setCurrentItem(entry);
         scrollToItem(entry, QAbstractItemView::PositionAtCenter);
         setFocus(Qt::OtherFocusReason);
+        // A jump to the newest message leaves the feed at the bottom: nothing hides
+        // behind it, so the visible messages are read as usual. A jump to an older
+        // message pauses the read of the unseen tail, but the message we jumped to
+        // is on the screen and is read.
+        if (atLatest()) {
+            m_readPausedByJump = false;
+            m_jumpTargetId.clear();
+        } else {
+            m_readPausedByJump = m_liveReadHistory;
+            m_jumpTargetId = m_liveReadHistory ? id : QString();
+        }
         return true;
     }
     return false;
@@ -456,8 +467,26 @@ bool HistoryList::focusOnMessage(const QString &id)
 HistoryList::VisibleMessages HistoryList::visibleMessageIds() const
 {
     VisibleMessages result;
-    if (!m_liveReadHistory || m_readPausedByJump || !isVisible() || count() == 0)
+    if (!m_liveReadHistory || !isVisible() || count() == 0)
         return result;
+    if (m_readPausedByJump) {
+        // The jump to an older message must not mark the unseen tail as read: only the
+        // message we jumped to, which is on the screen and still unread, is read.
+        const auto visible = viewport()->visibleRegion().boundingRect();
+        for (int row = 0; row < count(); ++row) {
+            const auto *entry = item(row);
+            if (entry->data(workspace::ReceiptMessageId).toString() != m_jumpTargetId)
+                continue;
+            if (!visible.intersects(visualItemRect(entry)))
+                break;
+            if (!entry->data(workspace::MessageUnread).toBool())
+                break; // the message is read already: there is nothing to send
+            result.all.append(m_jumpTargetId);
+            result.incoming.append(m_jumpTargetId);
+            break;
+        }
+        return result;
+    }
     const auto visible = viewport()->visibleRegion().boundingRect();
     if (visible.isEmpty())
         return result;
@@ -515,6 +544,7 @@ void HistoryList::resumeReadAfterJump()
     if (!m_readPausedByJump)
         return;
     m_readPausedByJump = false;
+    m_jumpTargetId.clear();
     if (m_onViewportChanged)
         m_onViewportChanged();
 }

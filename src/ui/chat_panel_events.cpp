@@ -106,6 +106,12 @@ void ChatPanel::connectBackend()
     connect(qApp, &QGuiApplication::focusWindowChanged, this, [this](QWindow *) {
         scheduleVisibleChatRead();
     });
+    // The focus of the window can arrive before the foreground is known: the read of the
+    // visible messages is planned again when the window really comes to the foreground.
+    connect(m_backend, &Backend::foregroundChanged, this, [this](bool foreground) {
+        if (foreground)
+            scheduleVisibleChatRead();
+    });
     connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *current) {
         if (current && (current->window() == window() || current->window() == m_workspace.card()))
             scheduleVisibleChatRead();

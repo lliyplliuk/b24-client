@@ -321,6 +321,7 @@ void CloudBackend::setForeground(bool foreground)
         return;
     const bool wasWatching = canAutoRefreshChats();
     m_foreground = foreground;
+    emit foregroundChanged(foreground);
     if (foreground && areaVisible(area::projects))
         m_projects.publishProjectUnreadCounts();
     if (foreground && m_started)
