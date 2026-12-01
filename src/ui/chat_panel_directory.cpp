@@ -188,7 +188,7 @@ void ChatPanel::updateChatUnreadBadges()
                 id = directoryServerId(chat);
             const auto key = id > 0 ? QStringLiteral("server:%1").arg(id) : QStringLiteral("dialog:") + chat.id;
             // A row from the dedicated task list supersedes older copies in the ordinary list.
-            const int source = scope == 1 ? 2 : int(chat.taskChat || !chat.taskId.isEmpty());
+            const int source = scope == 1 ? 2 : int(isTaskChat(chat));
             const auto unread = visibleUnreadCount(chat.unread, chat.markedUnread);
             auto &counter = counters[key];
             if (source > counter.source)
@@ -394,7 +394,7 @@ void ChatPanel::showChatResults(const QVector<Chat> &chats, bool useSearchMode, 
         }
     }
     ordered.erase(std::remove_if(ordered.begin(), ordered.end(), [&](const Chat &chat) {
-        if (m_chatScope == 0 && (chat.taskChat || !chat.taskId.isEmpty() || taskDialogs.contains(chat.id)
+        if (m_chatScope == 0 && (isTaskChat(chat) || taskDialogs.contains(chat.id)
                                 || taskServerIds.contains(directoryServerId(chat))))
             return true;
         if (unreadOnly && visibleUnreadCount(chat.unread, chat.markedUnread) == 0 && chat.id != m_unreadKeepId)

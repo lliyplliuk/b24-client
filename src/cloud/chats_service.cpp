@@ -701,6 +701,8 @@ void ChatsService::applyRecentPull(const QString &command, const QString &dialog
         return;
     auto &live = m_timeline.recentOverlay(dialog);
     live.chatId = canonicalChatId;
+    const auto eventChat = pullChatMetadata(params, dialog, chatId);
+    live.taskChat |= isRecentTaskChat(isTaskChatMetadata(eventChat), listedTask, sections);
     live.counterRevision = m_timeline.nextBadgeRevision();
     if (counter)
         live.counter = counter;

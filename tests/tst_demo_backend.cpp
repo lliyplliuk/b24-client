@@ -143,9 +143,8 @@ void TestDemoBackend::incomingMessagesUpdateUnreadDialogs()
 
     const auto task = QStringLiteral("t-1");
     backend.simulateIncomingMessage(task, text);
-    QCOMPARE(counts.size(), 1);
-    QCOMPARE(counts.last().first().toLongLong(), 3);
-    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 3);
+    QVERIFY(counts.isEmpty());
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 2);
     QCOMPARE(taskChats.size(), 1);
     QCOMPARE(taskHistory.size(), 1);
     QCOMPARE(history.last().first().toString(), task);
@@ -156,8 +155,7 @@ void TestDemoBackend::incomingMessagesUpdateUnreadDialogs()
     QCOMPARE(message.text, text);
     backend.readTaskChatMessages(task, {message.id});
     backend.readChatMessages(task, {message.id});
-    QCOMPARE(counts.size(), 2);
-    QCOMPARE(counts.last().first().toLongLong(), 2);
+    QVERIFY(counts.isEmpty());
     QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 2);
     QCOMPARE(taskChats.size(), 2);
     const auto replies = taskHistory.size();

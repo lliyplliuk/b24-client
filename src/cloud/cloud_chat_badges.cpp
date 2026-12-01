@@ -187,7 +187,7 @@ void CloudBackend::applyChatCounterSnapshot(const QJsonArray &rows, quint64 revi
             counters.insert(id, {displayCount, row.value(QStringLiteral("isMarkedAsUnread")).toBool(), int(count)});
             const auto type = row.value(QStringLiteral("type")).toString();
             const auto sections = row.value(QStringLiteral("recentSections")).toArray();
-            if (type == QLatin1String("tasksTask") || (type.isEmpty() && sections.contains(QStringLiteral("tasksTask"))))
+            if (isRecentTaskChat(isTaskChatType(type), false, sections))
                 taskParents.insert(id, positiveId(row.value(QStringLiteral("parentChatId"))));
             else if (!type.isEmpty() || !sections.isEmpty())
                 nonTaskChats.insert(id);
@@ -196,19 +196,17 @@ void CloudBackend::applyChatCounterSnapshot(const QJsonArray &rows, quint64 revi
     m_haveCounterSnapshot = true;
     m_dismissedChatIdAttempts.clear();
     m_chatCounterSnapshotTotal = {};
-    for (const auto &badge : std::as_const(counters))
-        m_chatCounterSnapshotTotal.replace(0, visibleUnreadCount(badge.unread, badge.marked));
+    for (auto it = counters.cbegin(); it != counters.cend(); ++it) {
+        const int unread = visibleUnreadCount(it->unread, it->marked);
+        m_chatCounterSnapshotTotal.messages += unread;
+        if (!taskParents.contains(it.key()))
+            m_chatCounterSnapshotTotal.dialogs += countsAsUnreadDialog(unread);
+    }
     m_chatCounterBadges = std::move(counters);
     m_projects.setChatClassification(std::move(taskParents), std::move(nonTaskChats));
     m_timeline.applyCounterSnapshotRevision(revision);
     publishUnreadCounts();
     republishChatBadges();
-}
-
-void CloudBackend::UnreadTotals::replace(int previous, int current, bool dismissed, bool showDismissed)
-{
-    messages += current - previous;
-    dialogs += countsAsUnreadDialog(current, dismissed, showDismissed) - countsAsUnreadDialog(previous);
 }
 
 void CloudBackend::publishUnreadChatCount()
@@ -222,6 +220,7 @@ void CloudBackend::publishUnreadChatCount()
     struct Entry {
         ChatCounterBadge baseline;
         bool dismissed = false;
+        bool taskChat = false;
         std::optional<int> counter;
         std::optional<bool> marked;
         quint64 counterRevision = 0;
@@ -239,27 +238,32 @@ void CloudBackend::publishUnreadChatCount()
         if (m_haveCounterSnapshot && key < 0 && !showDismissed && !m_dismissedChatIdAttempts.contains(it.key()))
             unresolved.append(it.key());
     }
-    if (!m_haveCounterSnapshot) {
-        for (const auto *rows : {&m_timeline.recentChats(false), &m_timeline.recentChats(true), &m_timeline.legacyTasks()}) {
-            for (const auto &chat : *rows) {
-                const auto key = keyFor(chat.id, chat.serverChatId);
-                if (key == 0 || visibleUnreadCount(chat.unread, chat.markedUnread) == 0)
-                    continue;
-                auto &base = changes[key].baseline;
-                base.unread = std::max(base.unread, chat.unread);
-                base.marked |= chat.markedUnread;
+    for (const auto *rows : {&m_timeline.recentChats(false), &m_timeline.recentChats(true), &m_timeline.legacyTasks()}) {
+        for (const auto &chat : *rows) {
+            const bool task = isTaskChat(chat);
+            if (!task && (m_haveCounterSnapshot || visibleUnreadCount(chat.unread, chat.markedUnread) == 0))
+                continue;
+            const auto key = keyFor(chat.id, chat.serverChatId);
+            if (key == 0)
+                continue;
+            auto &change = changes[key];
+            change.taskChat |= task;
+            if (!m_haveCounterSnapshot) {
+                change.baseline.unread = std::max(change.baseline.unread, chat.unread);
+                change.baseline.marked |= chat.markedUnread;
             }
         }
     }
     for (auto it = m_timeline.overlays().cbegin(); it != m_timeline.overlays().cend(); ++it) {
         const bool isDismissed = dismissed.contains(it.key());
-        if (!it->counter && !it->markedUnread && !isDismissed)
+        if (!it->counter && !it->markedUnread && !isDismissed && !it->taskChat)
             continue;
         const auto key = keyFor(it.key(), it->chatId);
         if (key == 0 || (m_haveCounterSnapshot && key < 0))
             continue;
         auto &change = changes[key];
         change.dismissed |= isDismissed;
+        change.taskChat |= it->taskChat;
         if (it->counter && it->counterRevision >= change.counterRevision) {
             change.counter = it->counter;
             change.counterRevision = it->counterRevision;
@@ -274,7 +278,12 @@ void CloudBackend::publishUnreadChatCount()
         const auto base = m_haveCounterSnapshot ? m_chatCounterBadges.value(it.key()) : it->baseline;
         const int previous = m_haveCounterSnapshot ? visibleUnreadCount(base.unread, base.marked) : 0;
         const int current = visibleUnreadCount(it->counter.value_or(base.unread), it->marked.value_or(base.marked));
-        totals.replace(previous, current, it->dismissed, showDismissed);
+        totals.messages += current - previous;
+        if (!m_projects.hasTaskParent(it.key())) {
+            totals.dialogs -= countsAsUnreadDialog(previous);
+            if (!it->taskChat)
+                totals.dialogs += countsAsUnreadDialog(current, it->dismissed, showDismissed);
+        }
     }
     m_dismissedChatLookupDeferred = false;
     if (totals.dialogs > 0) {

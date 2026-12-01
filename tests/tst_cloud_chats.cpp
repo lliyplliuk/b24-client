@@ -67,6 +67,8 @@ private slots:
     void dropsLivePreviewWhenTheLastMessageIsDeletedOrEdited();
     void loadsAuthoritativeUnreadCountsForBothChatSections();
     void totalsUnreadChatsOutsideRecentAndTracksPush();
+    void dockCountsOnlyOrdinarySnapshotDialogs();
+    void taskPushUpdatesOnlyMessageTotal();
     void deduplicatesRecentFallbackAndKeepsPushNewerThanTheSnapshot();
     void guardsRecentPreviewMessageScope();
     void loadsAndClearsPersonalAnchorsIndependentlyOfUnreadCounts();
@@ -287,6 +289,58 @@ void TestCloudChats::totalsUnreadChatsOutsideRecentAndTracksPush()
     QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 0);
 }
 
+void TestCloudChats::dockCountsOnlyOrdinarySnapshotDialogs()
+{
+    CloudFixture fixture;
+    fixture.messengerPage = R"HTML(<script>
+        BX.Messenger.v2.Application.Launch('messenger', {"currentUser":{"id":11},"counters":[
+            {"chatId":91,"counter":3},{"chatId":92,"counter":2},
+            {"chatId":93,"counter":1,"type":"tasksTask"},{"chatId":94,"counter":1,"type":"tasksTask"},
+            {"chatId":95,"counter":1,"type":"tasksTask"}]});
+        </script>)HTML";
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    backend.start();
+    QTRY_COMPARE(backend.unreadChatCount().value_or(-1), 8);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 2);
+}
+
+void TestCloudChats::taskPushUpdatesOnlyMessageTotal()
+{
+    CloudFixture fixture;
+    fixture.messengerPage = R"HTML(<script>
+        BX.Messenger.v2.Application.Launch('messenger', {"currentUser":{"id":11},"counters":[
+            {"chatId":91,"counter":0},{"chatId":94,"counter":0},
+            {"chatId":93,"counter":0,"type":"chat","recentSections":["tasksTask"]}]});
+        </script>)HTML";
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    backend.setForeground(false);
+    QSignalSpy online(&backend, &Backend::connectionChanged);
+    backend.start();
+    QTRY_COMPARE(online.size(), 1);
+    QTRY_COMPARE(backend.unreadChatCount().value_or(-1), 0);
+    const auto incoming = [&fixture](int chat, int message) {
+        fixture.pushIm(QString::number(message), QStringLiteral("messageChat"),
+                       {{"chatId", chat}, {"counter", 1},
+                        {"message", QJsonObject{{"id", message}, {"senderId", 22}, {"text", "Incoming"}}}});
+    };
+    incoming(93, 900);
+    QTRY_COMPARE(backend.unreadChatCount().value_or(-1), 1);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 0);
+    incoming(91, 901);
+    QTRY_COMPARE(backend.unreadChatCount().value_or(-1), 2);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 1);
+
+    // An off-page counter can acquire its task classification from the incoming event.
+    fixture.pushIm(QStringLiteral("task-metadata"), QStringLiteral("messageChat"),
+                   {{"chatId", 94}, {"counter", 1},
+                    {"chat", QJsonObject{{"id", 94}, {"entityType", "TASKS_TASK"}}},
+                    {"message", QJsonObject{{"id", 902}, {"senderId", 22}, {"text", "Task update"}}}});
+    QTRY_COMPARE(backend.unreadChatCount().value_or(-1), 3);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 1);
+}
+
 void TestCloudChats::deduplicatesRecentFallbackAndKeepsPushNewerThanTheSnapshot()
 {
     CloudFixture fixture;
@@ -311,7 +365,7 @@ void TestCloudChats::deduplicatesRecentFallbackAndKeepsPushNewerThanTheSnapshot(
     backend.requestTaskChats();
     QTRY_COMPARE(online.size(), 1);
     QTRY_COMPARE_WITH_TIMEOUT(backend.unreadChatCount().value_or(-1), 4, 1200);
-    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 2);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 0);
 
     fixture.pushIm(QStringLiteral("personal-push"), QStringLiteral("message"),
                    {{"dialogId", "201"}, {"chatId", 91}, {"counter", 5},
@@ -319,6 +373,7 @@ void TestCloudChats::deduplicatesRecentFallbackAndKeepsPushNewerThanTheSnapshot(
     QTRY_COMPARE(backend.unreadChatCount().value_or(-1), 6);
     fixture.releaseHeldOnlineResponse();
     QTRY_COMPARE(backend.unreadChatCount().value_or(-1), 7);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 0);
     QCOMPARE(fixture.requestsFor(QStringLiteral("im.v2.Counter.get")).size(), 0);
 }
 

@@ -64,6 +64,31 @@ bool isTaskChatMetadata(const QString &kind, const QJsonObject &entity)
     return isTaskChatType(kind) || isTaskChatType(field(entity, {"type"}));
 }
 
+QJsonObject pullChatMetadata(const QJsonObject &params, const QString &dialog, const QString &chatId)
+{
+    if (chatId.isEmpty())
+        return {};
+    const auto chatMap = params.value(QStringLiteral("chat")).toObject();
+    auto chat = chatMap.value(chatId).toObject();
+    if (chat.isEmpty() && numericId(field(chatMap, {"id", "chatId", "CHAT_ID"})) == chatId)
+        chat = chatMap;
+    const auto reportedDialog = oneOf(chat, {"dialogId"});
+    if (!reportedDialog.isUndefined() && validDialog(string(reportedDialog)) != dialog)
+        return {};
+    for (const auto *key : {"id", "chatId", "CHAT_ID"}) {
+        const auto reportedId = chat.value(QLatin1String(key));
+        if (!reportedId.isUndefined() && numericId(string(reportedId)) != chatId)
+            return {};
+    }
+    return chat;
+}
+
+bool isTaskChatMetadata(const QJsonObject &chat)
+{
+    return isTaskChatMetadata(field(chat, {"type", "kind"}), chat.value(QStringLiteral("entityLink")).toObject())
+        || isTaskChatType(field(chat, {"entityType", "entity_type"}));
+}
+
 bool isRecentTaskChat(bool metadataTaskChat, bool listedTask, const QJsonArray &sections)
 {
     return metadataTaskChat || listedTask || sections.contains(QStringLiteral("tasksTask"));

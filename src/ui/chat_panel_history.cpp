@@ -1,4 +1,5 @@
 #include "ui/chat_panel.h"
+#include "core/chat_unread.h"
 #include "ui/colleague_workday_watch.h"
 #include "ui/chat_widgets.h"
 #include "ui/chat_view_bar.h"
@@ -222,7 +223,7 @@ void ChatPanel::openLinkedChat(const NotificationTarget &target, Chat linkedChat
                 return chat.id == target.id;
             });
             if (match != list->cend()) {
-                scope = candidate == 1 || target.taskChat || match->taskChat || !match->taskId.isEmpty();
+                scope = candidate == 1 || target.taskChat || isTaskChat(*match);
                 linkedChat = *match;
             }
         }

@@ -146,30 +146,14 @@ void NotificationsService::prepareMessagePullNotice(Notification &entry, const Q
     auto target = incomingMessageTarget(params, command == QLatin1String("messageChat"), true);
     QString taskId;
     if (target) {
-        const auto chatMap = params.value(QStringLiteral("chat")).toObject();
         const auto targetChatId = QString::number(groupDialogChatId(target->id));
-        auto eventChat = chatMap.value(targetChatId).toObject();
-        if (eventChat.isEmpty() && numericId(field(chatMap, {"id", "chatId", "CHAT_ID"})) == targetChatId)
-            eventChat = chatMap;
-        const auto knownDialog = oneOf(eventChat, {"dialogId"});
-        if (!knownDialog.isUndefined() && validDialog(string(knownDialog)) != target->id)
-            eventChat = {};
-        for (const auto *key : {"id", "chatId", "CHAT_ID"}) {
-            const auto reportedId = eventChat.value(QLatin1String(key));
-            if (!reportedId.isUndefined() && numericId(string(reportedId)) != targetChatId) {
-                eventChat = {};
-                break;
-            }
-        }
+        const auto eventChat = pullChatMetadata(params, target->id, targetChatId);
         taskId = target->id.startsWith(QLatin1String("chat"))
             ? notificationTaskId(target->id, eventChat) : QString();
         const bool listedTask = std::any_of(m_timeline.recentChats(true).cbegin(), m_timeline.recentChats(true).cend(),
                                            [&target](const Chat &chat) { return chat.id == target->id; });
         const auto sections = params.value(QStringLiteral("recentConfig")).toObject().value(QStringLiteral("sections")).toArray();
-        const bool metadataTaskChat = isTaskChatMetadata(field(eventChat, {"type", "kind"}),
-            eventChat.value(QStringLiteral("entityLink")).toObject())
-            || isTaskChatType(field(eventChat, {"entityType", "entity_type"}));
-        target->taskChat = !taskId.isEmpty() || isRecentTaskChat(metadataTaskChat, listedTask, sections)
+        target->taskChat = !taskId.isEmpty() || isRecentTaskChat(isTaskChatMetadata(eventChat), listedTask, sections)
             || m_timeline.hasTaskForDialog(target->id);
         entry.ordinaryChatMessage = !target->taskChat;
     }

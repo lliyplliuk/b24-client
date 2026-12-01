@@ -427,8 +427,6 @@ private:
     struct UnreadTotals {
         qint64 messages = 0;
         qint64 dialogs = 0;
-        // The snapshot includes every dialog before dismissal metadata is applied.
-        void replace(int previous, int current, bool dismissed = false, bool showDismissed = false);
     };
     UnreadTotals m_chatCounterSnapshotTotal;
     std::optional<qint64> m_unreadChatDialogCount;

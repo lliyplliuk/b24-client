@@ -162,6 +162,28 @@ private slots:
         QTRY_COMPARE(ws.railCount(), 1);
     }
 
+    void dockMatchesOrdinaryUnreadBadgeWithTaskChats()
+    {
+        ChatWorld world;
+        world.fixture.messengerPage = R"HTML(<script>
+            BX.Messenger.v2.Application.Launch('messenger', {"currentUser":{"id":11},"counters":[
+                {"chatId":92,"counter":0},{"chatId":93,"counter":4,"type":"tasksTask"}]});
+            </script>)HTML";
+        QVERIFY(world.fixture.start());
+        Workspace ws(world);
+        QVERIFY(ws.start());
+        QTRY_COMPARE(ws.backend->unreadChatCount().value_or(-1), 4);
+        QTRY_VERIFY(ws.chatRow(QStringLiteral("chat91")));
+        ws.openChat(QStringLiteral("chat91"));
+        QTRY_VERIFY(ws.shownIds().contains(QStringLiteral("730")));
+        world.receive(92, QStringLiteral("Сообщение в обычном чате"));
+        QTRY_COMPARE(ws.backend->unreadChatCount().value_or(-1), 5);
+        auto *badge = ws.window->findChild<QLabel *>(QStringLiteral("chatScopeUnreadBadge"));
+        QVERIFY(badge);
+        QTRY_COMPARE(badge->text(), QStringLiteral("1"));
+        QCOMPARE(ws.attention->unread(), badge->text().toInt());
+    }
+
     // 3. The feed stays at the bottom for an incoming and an own message.
     void s3_feedStaysAtBottom()
     {

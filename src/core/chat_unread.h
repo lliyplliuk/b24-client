@@ -1,8 +1,15 @@
 #pragma once
 
+#include "core/models.h"
+
 #include <algorithm>
 
 namespace bx {
+
+inline bool isTaskChat(const Chat &chat)
+{
+    return chat.taskChat || !chat.taskId.isEmpty();
+}
 
 inline int visibleUnreadCount(int unread, bool marked)
 {

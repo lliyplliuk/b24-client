@@ -15,6 +15,8 @@ std::optional<qint64> explicitMessageAuthorId(const QJsonObject &message);
 qint64 groupDialogChatId(const QString &dialog);
 bool isTaskChatType(const QString &type);
 bool isTaskChatMetadata(const QString &kind, const QJsonObject &entity);
+QJsonObject pullChatMetadata(const QJsonObject &params, const QString &dialog, const QString &chatId);
+bool isTaskChatMetadata(const QJsonObject &chat);
 bool isRecentTaskChat(bool metadataTaskChat, bool listedTask, const QJsonArray &sections);
 bool mutedListContains(const QJsonValue &list, const QString &user);
 std::optional<bool> dismissedPersonalUser(const QString &dialog, const QJsonObject &row, const QJsonObject &user);

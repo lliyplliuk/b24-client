@@ -21,6 +21,7 @@ public:
 
     struct RecentOverlay {
         Chat preview;
+        bool taskChat = false; // Pull metadata can identify an off-page task chat without a preview.
         struct HistoryPreview {
             qint64 chatId = 0;
             qint64 messageId = 0;

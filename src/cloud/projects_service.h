@@ -61,6 +61,7 @@ public:
     void requestProjectTimeline(const QString &projectId);
     void requestProjectTaskChats(const QString &projectId, int offset = 0);
 
+    bool hasTaskParent(qint64 chat) const { return m_projectUnreadParentsByChat.contains(chat); }
     void setChatClassification(QHash<qint64, qint64> taskParents, QSet<qint64> nonTaskChats);
     void refreshUnreadCounts();
     void publishProjectUnreadCounts(bool force = false);
@@ -94,7 +95,6 @@ signals:
 
 private:
     void invalidateBoardForTask(const QString &groupId, const QString &taskId);
-    bool hasTaskParent(qint64 chat) const { return m_projectUnreadParentsByChat.contains(chat); }
     ProjectsHost &m_host;
     PortalHttp &m_portalHttp;
     using Fields = PortalHttp::Fields;

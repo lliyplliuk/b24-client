@@ -247,10 +247,10 @@ std::optional<qint64> DemoBackend::unreadChatDialogCount() const
 qint64 DemoBackend::countUnreadChatDialogs(bool showDismissed) const
 {
     const auto unread = [showDismissed](const Chat &chat) {
-        return countsAsUnreadDialog(visibleUnreadCount(chat.unread, chat.markedUnread), chat.dismissed, showDismissed);
+        return !isTaskChat(chat)
+            && countsAsUnreadDialog(visibleUnreadCount(chat.unread, chat.markedUnread), chat.dismissed, showDismissed);
     };
-    return std::count_if(m_chats.cbegin(), m_chats.cend(), unread)
-         + std::count_if(m_taskChats.cbegin(), m_taskChats.cend(), unread);
+    return std::count_if(m_chats.cbegin(), m_chats.cend(), unread);
 }
 
 void DemoBackend::simulateIncomingMessage(const QString &dialog, const QString &text)
