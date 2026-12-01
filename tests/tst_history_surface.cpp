@@ -1,9 +1,12 @@
 #include "core/demo_backend.h"
 #include "ui/history_list.h"
 #include "ui/history_surface.h"
+#include "ui/row_painter.h"
+#include "ui/workspace_rows.h"
 
 #include <QLabel>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -60,6 +63,55 @@ private slots:
         deliver(view.pageScope, task);
         QCOMPARE(added.count(), 1);
         QVERIFY(history.focusOnMessage(older.id));
+    }
+
+    // The message the jump landed on is read only when the common rule of the visible
+    // rows counts it: a bubble that shows only an edge is not on the screen.
+    void jumpTargetFollowsTheCommonVisibilityRule()
+    {
+        ui::HistoryList history(nullptr);
+        workspace::configureRows(&history, workspace::Row::Message);
+        history.resize(420, 260);
+        history.show();
+        QLabel status;
+        QVector<Message> messages;
+        for (int index = 0; index < 40; ++index) {
+            Message message;
+            message.id = QStringLiteral("%1").arg(700 + index);
+            message.text = QStringLiteral("Сообщение %1").arg(index);
+            message.unread = index == 20;
+            messages.append(message);
+        }
+        history.showHistory(QStringLiteral("chat42"), &status, messages);
+        const auto target = QStringLiteral("720");
+        QVERIFY(history.focusOnMessage(target));
+        // The message is on the screen: it is read.
+        QCOMPARE(history.visibleMessageIds().incoming, QStringList{target});
+
+        // The feed moves so that only an edge of the bubble stays in the viewport.
+        int row = 0;
+        for (; row < history.count(); ++row) {
+            if (history.item(row)->data(workspace::ReceiptMessageId).toString() == target)
+                break;
+        }
+        QVERIFY(row < history.count());
+        const auto *delegate = static_cast<const workspace::RowPainter *>(history.itemDelegate());
+        const auto body = delegate->receiptArea(history.model()->index(row, 0),
+                                                 history.visualItemRect(history.item(row)));
+        QVERIFY(!body.isEmpty());
+        const auto visible = history.viewport()->visibleRegion().boundingRect();
+        const auto shift = body.bottom() - visible.top() - 2;
+        QVERIFY(shift > 0);
+        // The scroll value is a pixel offset: the feed moves up, the bubble leaves the
+        // viewport except for its lower edge.
+        history.verticalScrollBar()->setValue(history.verticalScrollBar()->value() + shift);
+        const auto edge = delegate->receiptArea(history.model()->index(row, 0),
+                                                history.visualItemRect(history.item(row)));
+        const auto shown = edge.intersected(history.viewport()->visibleRegion().boundingRect()).height();
+        QVERIFY(shown > 0);
+        QVERIFY(shown < qMin(24, edge.height()));
+        // The edge of the bubble is not on the screen: the message is not read.
+        QVERIFY(history.visibleMessageIds().incoming.isEmpty());
     }
 
     void dialogEventsFollowCardReplacement()

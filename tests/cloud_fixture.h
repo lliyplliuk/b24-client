@@ -255,6 +255,11 @@ public:
         return true;
     }
     static void markRecentDirty(bx::CloudBackend &backend) { backend.m_timeline.invalidateRecent(); }
+    // The ids of the read that wait for the next read trigger.
+    static QStringList pendingReadIds(bx::CloudBackend &backend, const QString &dialog)
+    {
+        return backend.m_timeline.dialogMessageState(dialog).pendingReadIds;
+    }
     static void stopRefresh(bx::CloudBackend &backend) { backend.m_refresh.stop(); }
     static bool refreshScheduled(const bx::CloudBackend &backend) { return backend.m_refresh.isActive(); }
     static void refreshNow(bx::CloudBackend &backend)

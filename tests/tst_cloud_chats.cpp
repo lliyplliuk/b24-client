@@ -82,6 +82,8 @@ private slots:
     void ownMessageCounterRespectsNewerIncoming();
     void newerPushDuringReadKeepsItsCounter();
     void pinpointReadKeepsOlderUnseenMessageEligible();
+    void readAlreadyIdsLeaveThePendingReadList();
+    void failedReadKeepsThePendingReadListWithinTheBound();
     void acknowledgesVisibleReactionAnchorsWithoutLosingNewPush();
     void exactReadLeavesOlderUnseenMessageEligible();
     void readsExplicitTaskUnreadBeforeNewerSystemCursor();
@@ -986,6 +988,75 @@ void TestCloudChats::pinpointReadKeepsOlderUnseenMessageEligible()
     backend.readChatMessages(QStringLiteral("103"), {QStringLiteral("800")});
     QTRY_COMPARE(fixture.requestsFor(readAction).size(), 2);
     QTRY_COMPARE(row().unread, 0);
+}
+
+void TestCloudChats::readAlreadyIdsLeaveThePendingReadList()
+{
+    CloudFixture fixture;
+    prepareOpenChatBadges(fixture, R"([{"id":800,"chatId":91,"authorId":103,"text":"Incoming","unread":true}])");
+    fixture.approveVisibleRead = false; // the portal refuses the read
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy history(&backend, &Backend::chatMessagesLoaded);
+    const auto readAction = QStringLiteral("im.v2.Chat.Message.read");
+    backend.start();
+    backend.requestRecentChats();
+    backend.requestChatMessages(QStringLiteral("103"));
+    QTRY_VERIFY(!history.isEmpty());
+
+    // The read fails: the id waits for the next read trigger.
+    backend.readChatMessages(QStringLiteral("103"), {QStringLiteral("800")});
+    QTRY_VERIFY(!fixture.requestsFor(readAction).isEmpty());
+    QTRY_COMPARE(CloudTestAccess::pendingReadIds(backend, QStringLiteral("103")),
+                 QStringList{QStringLiteral("800")});
+
+    // The portal confirms the read by another way: the id is read already.
+    fixture.pushIm(QStringLiteral("read-800"), QStringLiteral("readMessageChat"),
+                   {{"chatId", 91}, {"dialogId", "103"}, {"lastId", 800}, {"counter", 0}});
+    QVERIFY(fixture.waitForPullDelivery());
+
+    // The next trigger has nothing to send: the read id leaves the pending list.
+    backend.readChatMessages(QStringLiteral("103"), {QStringLiteral("800")});
+    QTRY_VERIFY(CloudTestAccess::pendingReadIds(backend, QStringLiteral("103")).isEmpty());
+}
+
+void TestCloudChats::failedReadKeepsThePendingReadListWithinTheBound()
+{
+    CloudFixture fixture;
+    QJsonArray history;
+    for (int index = 0; index < 30; ++index) {
+        history.append(QJsonObject{{"id", 800 + index}, {"chatId", 91}, {"authorId", 103},
+                                   {"text", "Incoming"}, {"unread", true}});
+    }
+    prepareOpenChatBadges(fixture, QJsonDocument(history).toJson(QJsonDocument::Compact));
+    fixture.approveVisibleRead = false; // the portal refuses the read
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy loaded(&backend, &Backend::chatMessagesLoaded);
+    const auto readAction = QStringLiteral("im.v2.Chat.Message.read");
+    backend.start();
+    backend.requestRecentChats();
+    backend.requestChatMessages(QStringLiteral("103"));
+    QTRY_VERIFY(!loaded.isEmpty());
+
+    QStringList first;
+    QStringList second;
+    for (int index = 0; index < 30; ++index) {
+        first.append(QString::number(800 + index));
+        second.append(QString::number(900 + index));
+    }
+    // The first read stays in flight: the ids of the second read wait for it.
+    fixture.holdNextReadResponse = readAction;
+    backend.readChatMessages(QStringLiteral("103"), first);
+    QTRY_VERIFY(fixture.holdNextReadResponse.isEmpty());
+    backend.readChatMessages(QStringLiteral("103"), second);
+    QTRY_VERIFY(!CloudTestAccess::pendingReadIds(backend, QStringLiteral("103")).isEmpty());
+
+    // The refused read comes back: the pending list stays within the bound of one request.
+    fixture.releaseHeldReadResponse();
+    QTRY_VERIFY(CloudTestAccess::pendingReadIds(backend, QStringLiteral("103")).contains(QStringLiteral("800")));
+    QVERIFY(CloudTestAccess::pendingReadIds(backend, QStringLiteral("103")).size()
+            <= tunables::kMaxVisibleReadIds);
 }
 
 void TestCloudChats::acknowledgesVisibleReactionAnchorsWithoutLosingNewPush()

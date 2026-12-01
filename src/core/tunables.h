@@ -16,6 +16,10 @@ inline constexpr int kPageSizeProjects = 50;
 inline constexpr int kPageSizeBoardTasks = 200;
 inline constexpr int kPageSizeNotifications = 100;
 
+// The number of message ids one read request carries, and the bound of the list of the ids
+// that wait for the next read trigger.
+inline constexpr qsizetype kMaxVisibleReadIds = 25;
+
 // Bound automatic attachment media fetches and locally opened videos.
 inline constexpr qint64 kChatVideoPreviewBytes = 16LL * 1024 * 1024;
 inline constexpr qint64 kChatVideoPlaybackBytes = 64LL * 1024 * 1024;

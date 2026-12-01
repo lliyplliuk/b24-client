@@ -464,20 +464,29 @@ bool HistoryList::focusOnMessage(const QString &id)
     return false;
 }
 
+bool HistoryList::rowIsVisible(int row, const QRect &visible) const
+{
+    const auto *delegate = static_cast<const workspace::RowPainter *>(itemDelegate());
+    const auto body = delegate->receiptArea(model()->index(row, 0), visualItemRect(item(row)));
+    return !body.isEmpty() && body.intersected(visible).height() >= qMin(24, body.height());
+}
+
 HistoryList::VisibleMessages HistoryList::visibleMessageIds() const
 {
     VisibleMessages result;
     if (!m_liveReadHistory || !isVisible() || count() == 0)
         return result;
+    const auto visible = viewport()->visibleRegion().boundingRect();
+    if (visible.isEmpty())
+        return result;
     if (m_readPausedByJump) {
         // The jump to an older message must not mark the unseen tail as read: only the
         // message we jumped to, which is on the screen and still unread, is read.
-        const auto visible = viewport()->visibleRegion().boundingRect();
         for (int row = 0; row < count(); ++row) {
             const auto *entry = item(row);
             if (entry->data(workspace::ReceiptMessageId).toString() != m_jumpTargetId)
                 continue;
-            if (!visible.intersects(visualItemRect(entry)))
+            if (!rowIsVisible(row, visible))
                 break;
             if (!entry->data(workspace::MessageUnread).toBool())
                 break; // the message is read already: there is nothing to send
@@ -487,10 +496,6 @@ HistoryList::VisibleMessages HistoryList::visibleMessageIds() const
         }
         return result;
     }
-    const auto visible = viewport()->visibleRegion().boundingRect();
-    if (visible.isEmpty())
-        return result;
-    const auto *delegate = static_cast<const workspace::RowPainter *>(itemDelegate());
     const auto first = indexAt(QPoint(visible.left() + 2, visible.top()));
     for (int row = first.isValid() ? first.row() : 0; row < count(); ++row) {
         const auto *entry = item(row);
@@ -500,8 +505,7 @@ HistoryList::VisibleMessages HistoryList::visibleMessageIds() const
         const auto id = entry->data(workspace::ReceiptMessageId).toString();
         if (id.isEmpty())
             continue;
-        const auto body = delegate->receiptArea(model()->index(row, 0), rect);
-        if (body.isEmpty() || body.intersected(visible).height() < qMin(24, body.height()))
+        if (!rowIsVisible(row, visible))
             continue;
         result.all.append(id);
         if (!entry->data(workspace::Outgoing).toBool())

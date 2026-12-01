@@ -23,7 +23,24 @@ constexpr qint64 badgeRefreshIntervalMs = 15 * 1000;
 using badge_data::maxBadgeEntries;
 using badge_data::positiveId;
 constexpr qsizetype maxPendingAnchorEvents = 64;
-constexpr qsizetype maxVisibleReadIds = 25;
+constexpr qsizetype maxVisibleReadIds = tunables::kMaxVisibleReadIds;
+
+// The pending list of the read holds the ids that still have to be sent. The new ids come
+// first: they are the ones the portal has just refused. The list never grows beyond the
+// bound of one request.
+void mergePendingReadIds(QStringList &pending, const QStringList &ids)
+{
+    QStringList merged;
+    for (const auto &id : ids) {
+        if (!merged.contains(id))
+            merged.append(id);
+    }
+    for (const auto &value : pending) {
+        if (!merged.contains(value))
+            merged.append(value);
+    }
+    pending = merged.mid(0, maxVisibleReadIds);
+}
 const QString snapshotOperation = operationKey(OperationKind::ChatBadgesSnapshot);
 
 QJsonObject launchConfig(QStringView source)
@@ -604,21 +621,29 @@ void CloudBackend::readVisibleChat(const QString &dialog, const QStringList &inc
             wanted.append(value);
     }
     if (m_portalHttp.contains(operation)) {
-        state.pendingReadIds = wanted.mid(0, maxVisibleReadIds);
+        mergePendingReadIds(state.pendingReadIds, wanted);
         state.pendingReadTask = task;
         return;
     }
     QStringList ids;
+    QStringList readAlready;
     for (const auto &value : wanted) {
         const auto id = positiveId(value);
         const auto canonical = QString::number(id);
-        if (id > state.confirmedReadThrough && (id > state.lastReadId || state.historyUnread.contains(id))
-            && !state.exactlyRead.contains(id) && !ids.contains(canonical)) {
-            ids.append(canonical);
-            if (ids.size() >= maxVisibleReadIds)
-                break;
+        if (id <= state.confirmedReadThrough || (!state.historyUnread.contains(id) && id <= state.lastReadId)
+            || state.exactlyRead.contains(id)) {
+            readAlready.append(canonical);
+            continue;
         }
+        if (ids.contains(canonical))
+            continue;
+        ids.append(canonical);
+        if (ids.size() >= maxVisibleReadIds)
+            break;
     }
+    // The ids that are read already leave the pending list: they are never sent.
+    for (const auto &id : readAlready)
+        state.pendingReadIds.removeAll(id);
     if (ids.isEmpty())
         return;
     // The ids leave the pending list while the request is in flight: a failed read puts
@@ -665,10 +690,7 @@ void CloudBackend::readVisibleChat(const QString &dialog, const QStringList &inc
             return;
         // The read failed: the ids are not lost, they wait for the next read trigger.
         auto &failed = m_timeline.dialogMessageState(dialog);
-        for (const auto &id : ids) {
-            if (!failed.pendingReadIds.contains(id))
-                failed.pendingReadIds.append(id);
-        }
+        mergePendingReadIds(failed.pendingReadIds, ids);
     }));
 }
 

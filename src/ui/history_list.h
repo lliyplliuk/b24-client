@@ -78,6 +78,9 @@ private:
     bool handleTextSelectionKey(const QKeyEvent *event);
     void resumeReadAfterJump();
     void updateStickyDay();
+    // The rule of the visible rows: the bubble of the row must show at least
+    // min(24, its height) pixels in the viewport.
+    bool rowIsVisible(int row, const QRect &visible) const;
 
     static constexpr qsizetype maxHistoryRows = tunables::kRetainedChatMessages;
     bool atLatest() const;
