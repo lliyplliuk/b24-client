@@ -10,7 +10,7 @@ namespace bx::workspace {
 
 struct SpecialMessagePainter {
     const RowPainter &rows;
-    enum Role { Poll = NoticeTargets + 1, StickerUrl, BrowserUrl, Unsupported, BaseAccessibleText };
+    enum Role { Poll = NoticeTargets + 1, StickerUrl, BrowserUrl, EmptyContent, BaseAccessibleText };
     static constexpr int rowRoles[] = {Id, Title, Detail, Meta, Count, Outgoing, MarkupHtml, MarkupBlock, DayDivider,
         UnreadDivider, AvatarUrl,
         AvatarImage, AvatarType, Pinned, TaskId, MarkedUnread, ForwardByline, ReplyByline, ReplyPreview,
@@ -19,7 +19,7 @@ struct SpecialMessagePainter {
         ReplyTargetId, MessageAuthor, RawMessageBody, MessageReactionCounts, OwnMessageReactions, MessageSeen,
         MessageUnread, MessageCalendarDay, MessageLinks, CountPartial, ChatMessagePreview, NoticeTargets,
         ContactWorkday, MessageReactionPeople, MessageReactionAvatars,
-        Poll, StickerUrl, BrowserUrl, Unsupported, BaseAccessibleText};
+        Poll, StickerUrl, BrowserUrl, EmptyContent, BaseAccessibleText};
     static constexpr bool distinctRoles()
     {
         for (std::size_t i = 0; i < std::size(rowRoles); ++i)
@@ -30,7 +30,7 @@ struct SpecialMessagePainter {
     }
 
     static QString voiceCaption(const MessageFile &file);
-    static QString unsupportedCaption();
+    static QString browserLinkCaption();
     static void updatePoll(QListWidgetItem *item, const MessagePoll &poll);
     static bool hasCard(const QModelIndex &index);
     static int height(const QModelIndex &index, int width);

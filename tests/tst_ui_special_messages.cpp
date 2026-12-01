@@ -158,6 +158,7 @@ private slots:
     void unknownHasBrowserAction()
     {
         QListWidget list;
+        list.resize(380, 400);
         auto *rows = workspace::configureRows(&list, workspace::Row::Message);
         Message message;
         message.id = QStringLiteral("99");
@@ -167,9 +168,73 @@ private slots:
         ui::presentMessages(&list, &state, {message});
         list.show();
         const auto label = list.item(0)->data(Qt::AccessibleTextRole).toString();
-        QVERIFY(label.contains(QStringLiteral("Сообщение этого типа пока не поддерживается — открыть в браузере")));
+        QVERIFY2(!label.contains(QStringLiteral("не поддерживается")), qPrintable(label));
+        QVERIFY2(label.contains(QStringLiteral("Открыть в браузере")), qPrintable(label));
         const auto index = list.model()->index(0, 0);
-        QVERIFY(!workspace::SpecialMessagePainter{*rows}.browserActionRect(index, list.visualRect(index)).isEmpty());
+        const auto area = list.visualRect(index);
+        const auto link = workspace::SpecialMessagePainter{*rows}.browserActionRect(index, area);
+        QVERIFY(!link.isEmpty());
+        QDesktopServices::setUrlHandler(QStringLiteral("https"), this, "recordBrowser");
+        QTest::mouseClick(list.viewport(), Qt::LeftButton, Qt::NoModifier, link.center());
+        QDesktopServices::unsetUrlHandler(QStringLiteral("https"));
+        QCOMPARE(browserTarget, message.browserUrl);
+    }
+
+    void emptyMessageWithoutBrowserUrlStaysPlain()
+    {
+        QListWidget list;
+        list.resize(380, 400);
+        auto *rows = workspace::configureRows(&list, workspace::Row::Message);
+        Message message;
+        message.id = QStringLiteral("96");
+        message.author = QStringLiteral("Иван");
+        message.unsupportedContent = true;
+        QLabel state;
+        ui::presentMessages(&list, &state, {message});
+        list.show();
+        const auto *item = list.item(0);
+        QVERIFY(item);
+        const auto label = item->data(Qt::AccessibleTextRole).toString();
+        QVERIFY2(!label.contains(QStringLiteral("не поддерживается")), qPrintable(label));
+        QVERIFY2(!label.contains(QStringLiteral("Открыть в браузере")), qPrintable(label));
+        const auto index = list.model()->index(0, 0);
+        const auto area = list.visualRect(index);
+        const auto painter = workspace::SpecialMessagePainter{*rows};
+        QVERIFY(painter.browserActionRect(index, area).isEmpty());
+        QVERIFY(!painter.hasCard(index));
+    }
+
+    void unsupportedContentWithTextShowsNoPlaque()
+    {
+        QListWidget list;
+        list.resize(380, 400);
+        auto *rows = workspace::configureRows(&list, workspace::Row::Message);
+        Message message;
+        message.id = QStringLiteral("98");
+        message.text = QStringLiteral("Обычное сообщение");
+        message.unsupportedContent = true;
+        QLabel state;
+        ui::presentMessages(&list, &state, {message});
+        list.show();
+        const auto label = list.item(0)->data(Qt::AccessibleTextRole).toString();
+        QVERIFY2(!label.contains(QStringLiteral("не поддерживается")), qPrintable(label));
+        QVERIFY(label.contains(message.text));
+        const auto index = list.model()->index(0, 0);
+        const auto area = list.visualRect(index);
+        QVERIFY(workspace::SpecialMessagePainter{*rows}.browserActionRect(index, area).isEmpty());
+        QVERIFY(!workspace::SpecialMessagePainter{*rows}.hasCard(index));
+
+        // The row is as tall as a plain text message of the same kind.
+        QListWidget plain;
+        plain.resize(380, 400);
+        workspace::configureRows(&plain, workspace::Row::Message);
+        Message ordinary = message;
+        ordinary.unsupportedContent = false;
+        QLabel plainState;
+        ui::presentMessages(&plain, &plainState, {ordinary});
+        plain.show();
+        QCOMPARE(list.model()->index(0, 0).data(Qt::SizeHintRole).toSize(),
+                 plain.model()->index(0, 0).data(Qt::SizeHintRole).toSize());
     }
 
     void stickerPaintsLargeImageOnTransparentBackground()

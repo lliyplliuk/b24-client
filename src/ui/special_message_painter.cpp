@@ -53,42 +53,47 @@ struct Card {
     QVector<QRect> browser;
 };
 
+// How a block of the special message is drawn: plain text, a framed button or a bare link.
+enum class Block { Text, Button, Link };
+
 // Measurement, painting and hit testing use the same wrapping and padding.
 Card layout(const QModelIndex &index, QPoint origin, int width, QPainter *painter = nullptr)
 {
     Card result;
     int y = origin.y();
-    const auto add = [&](const QString &text, bool bold, bool button) {
+    const auto add = [&](const QString &text, bool bold, Block block) {
         const auto font = rowFont(ui::bodyTextPixels, bold);
-        const int inset = button ? 8 : 1;
+        const int inset = block == Block::Button ? 8 : 1;
         const int textWidth = qMax(1, width - inset * 2);
         const int textHeight = wrappedText(text, textWidth, font);
-        const QRect box(origin.x(), y, width, textHeight + (button ? 10 : 4));
+        const QRect box(origin.x(), y, width, textHeight + (block == Block::Button ? 10 : 4));
         if (painter) {
-            if (button)
+            if (block == Block::Button)
                 fill(*painter, box, QColor("#e8f1ee"), QColor("#b5cec4"), 6);
-            painter->setPen(button ? Accent : Ink);
-            wrappedText(text, textWidth, font, painter, box.topLeft() + QPoint(inset, button ? 5 : 2));
+            painter->setPen(block == Block::Text ? Ink : Accent);
+            wrappedText(text, textWidth, font, painter, box.topLeft() + QPoint(inset, block == Block::Button ? 5 : 2));
         }
         y = box.bottom() + 1 + 3;
         return box;
     };
     if (const auto value = index.data(SpecialMessagePainter::Poll); value.isValid()) {
         const auto poll = value.value<MessagePoll>();
-        add(anonymity(poll), false, false);
+        add(anonymity(poll), false, Block::Text);
         if (!poll.question.isEmpty())
-            add(poll.question, true, false);
+            add(poll.question, true, Block::Text);
         const bool vote = supportsVoting(poll);
         for (const auto &option : poll.options)
-            result.options.append(add(optionCaption(option), false, vote));
+            result.options.append(add(optionCaption(option), false, vote ? Block::Button : Block::Text));
         const auto status = votingStatus(poll);
         if (!status.isEmpty())
-            add(status, false, false);
+            add(status, false, Block::Text);
         else if (!vote && !index.data(SpecialMessagePainter::BrowserUrl).toUrl().isEmpty())
-            result.browser.append(add(voteInBrowser, true, true));
+            result.browser.append(add(voteInBrowser, true, Block::Button));
     }
-    if (index.data(SpecialMessagePainter::Unsupported).toBool())
-        result.browser.append(add(SpecialMessagePainter::unsupportedCaption(), false, true));
+    // A message with nothing to show offers the portal page itself as a plain link.
+    if (index.data(SpecialMessagePainter::EmptyContent).toBool()
+        && !index.data(SpecialMessagePainter::BrowserUrl).toUrl().isEmpty())
+        result.browser.append(add(SpecialMessagePainter::browserLinkCaption(), false, Block::Link));
     result.height = y - origin.y();
     return result;
 }
@@ -104,9 +109,9 @@ QString SpecialMessagePainter::voiceCaption(const MessageFile &file)
                    .arg(file.durationSeconds % 60, 2, 10, QLatin1Char('0'));
 }
 
-QString SpecialMessagePainter::unsupportedCaption()
+QString SpecialMessagePainter::browserLinkCaption()
 {
-    return QStringLiteral("Сообщение этого типа пока не поддерживается — открыть в браузере");
+    return QStringLiteral("Открыть в браузере");
 }
 
 static QString accessibility(const MessagePoll &poll, bool browserAvailable)
@@ -141,9 +146,8 @@ void SpecialMessagePainter::updatePoll(QListWidgetItem *item, const MessagePoll 
 
 bool SpecialMessagePainter::hasCard(const QModelIndex &index)
 {
-    return index.data(Poll).isValid() || index.data(Unsupported).toBool();
+    return index.data(Poll).isValid() || index.data(EmptyContent).toBool();
 }
-
 int SpecialMessagePainter::height(const QModelIndex &index, int width)
 {
     return hasCard(index) ? layout(index, {}, width).height : 0;

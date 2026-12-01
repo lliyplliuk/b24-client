@@ -217,12 +217,17 @@ void presentMessages(QListWidget *list, QLabel *state, const QVector<Message> &m
             item->setData(Special::StickerUrl, message.stickerUrl);
             context.append(QStringLiteral("Стикер"));
         }
-        if (message.unsupportedContent) {
-            item->setData(Special::Unsupported, true);
-            context.append(Special::unsupportedCaption());
-        }
         if (!message.browserUrl.isEmpty())
             item->setData(Special::BrowserUrl, message.browserUrl);
+        // A message with nothing to show offers the portal page itself: one plain link, no plaque.
+        const bool showsContent = !message.text.trimmed().isEmpty() || !message.files.isEmpty()
+            || !message.attachments.isEmpty() || message.poll.has_value() || !message.stickerUrl.isEmpty()
+            || message.forwarded || !message.replyId.isEmpty() || !message.replyText.isEmpty()
+            || !message.replyFiles.isEmpty() || !message.replyAuthor.isEmpty();
+        if (!showsContent && !message.system && !message.browserUrl.isEmpty()) {
+            item->setData(Special::EmptyContent, true);
+            context.append(Special::browserLinkCaption());
+        }
         item->setData(workspace::MessageFiles, QVariant::fromValue(message.files));
         if (message.forwarded) {
             const auto origin = workspace::markupPlainText(message.forwardedAuthor.left(512)).simplified();

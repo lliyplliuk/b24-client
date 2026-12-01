@@ -68,10 +68,13 @@ int RowPainter::messageBubbleWidth(int outerWidth, const QModelIndex &index) con
     if (mediaQuote)
         headingWidth += 55; // Thumbnail and its spacing sit inside the quotation's text allowance.
     const auto detail = index.data(Detail).toString();
-    const int contentLimit = detail.isEmpty() && reply.isEmpty() ? qMin(available, compactMessageCap) : available;
-    int result = qMax(bubbleWidth(contentLimit, detail, headingWidth, index.data(MarkupBlock).toBool()),
+    // A message with nothing but the browser link is as wide as that link.
+    const bool browserFallback = index.data(SpecialMessagePainter::EmptyContent).toBool();
+    const auto content = browserFallback ? SpecialMessagePainter::browserLinkCaption() : detail;
+    const int contentLimit = content.isEmpty() && reply.isEmpty() ? qMin(available, compactMessageCap) : available;
+    int result = qMax(bubbleWidth(contentLimit, content, headingWidth, index.data(MarkupBlock).toBool()),
                       qMin(available, minimumReactionWidth(index)));
-    if (SpecialMessagePainter::hasCard(index))
+    if (index.data(SpecialMessagePainter::Poll).isValid())
         result = qMax(result, qMin(linkCardMinimum, available));
     if (mediaQuote)
         result = qMax(result, qMin(available, 285));
