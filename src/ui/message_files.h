@@ -3,6 +3,8 @@
 #include "ui/chat_video_previews.h"
 
 #include <QImage>
+#include <QList>
+#include <QPointer>
 #include <QThreadPool>
 
 class QDialog;
@@ -31,6 +33,7 @@ public:
 
 private:
     void finishVoiceDownload(QWidget *parent, const QString &path);
+    void repaintBoundLists();
     std::function<bool()> m_voiceVisible;
     std::shared_ptr<QTemporaryDir> m_voiceDownload;
     std::shared_ptr<QTemporaryDir> m_playingVoice;
@@ -42,6 +45,7 @@ private:
     DownloadStatus m_downloadStatus;
     ChatImagePreviews m_chatImagePreviews;
     ChatVideoPreviews m_chatVideoPreviews;
+    QList<QPointer<QListWidget>> m_boundLists;
     QPointer<QFileDialog> m_messageSaveDialog;
     QUrl m_messageDownloadUrl;
     QString m_messageDownloadPath;

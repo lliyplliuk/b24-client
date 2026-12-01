@@ -114,11 +114,29 @@ RowPainter::FileGeometry RowPainter::fileGeometry(const QRect &card, const Messa
     if (file.isVoice)
         return {{}, card};
     const auto *photo = filePreview(file);
-    if (!photo)
+    if (photo) {
+        const auto source = file.previewSize.isEmpty() ? photo->size() : file.previewSize;
+        const QRect thumbnail(card.topLeft(), ui::chatPreviewDisplaySize(source, card.width()));
+        return {thumbnail, {}};
+    }
+    // The raster cache is an LRU: it drops the pixels of the previews that left it. The size
+    // of a loaded preview is known for good, so the height of the row does not depend on the
+    // pixels that the cache happened to keep.
+    const auto known = knownPreviewSize(file);
+    if (known.isEmpty())
         return {{}, card};
-    const auto source = file.previewSize.isEmpty() ? photo->size() : file.previewSize;
-    const QRect thumbnail(card.topLeft(), ui::chatPreviewDisplaySize(source, card.width()));
+    const QRect thumbnail(card.topLeft(), ui::chatPreviewDisplaySize(known, card.width()));
     return {thumbnail, {}};
+}
+
+QSize RowPainter::knownPreviewSize(const MessageFile &file) const
+{
+    if (!m_messagePreviewSize)
+        return {};
+    auto size = m_messagePreviewSize(file.previewUrl);
+    if (size.isEmpty() && !file.originalPreviewUrl.isEmpty())
+        size = m_messagePreviewSize(file.originalPreviewUrl);
+    return size;
 }
 
 int RowPainter::fileHeight(const QVector<MessageFile> &entries, int width, AttachmentSection section) const

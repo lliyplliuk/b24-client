@@ -63,6 +63,10 @@ void FixtureBackend::requestMessageImage(const QUrl &url)
     if (holdMessageImages)
         return;
     const auto bytes = messageImages.value(url);
+    if (syncMessageImages) {
+        emit messageImageLoaded(url, bytes);
+        return;
+    }
     QTimer::singleShot(0, this, [this, url, bytes] { emit messageImageLoaded(url, bytes); });
 }
 

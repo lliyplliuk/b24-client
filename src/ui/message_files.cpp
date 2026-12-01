@@ -111,7 +111,7 @@ QImage readMessagePhoto(const QString &path)
 MessageFiles::MessageFiles(Backend *backend, ChatVideoPreviews::Changed changed,
                            ChatVideoPreviews::ShowError videoError, DownloadStatus downloadStatus, bool readOnly)
     : m_voiceChanged(changed), m_backend(backend), m_readOnly(readOnly), m_downloadStatus(std::move(downloadStatus)),
-      m_chatVideoPreviews(backend, changed, std::move(videoError))
+      m_chatVideoPreviews(backend, changed, std::move(videoError), [this] { repaintBoundLists(); })
 {
     m_chatPhotoDecodePool.setMaxThreadCount(1);
     connect(m_backend, &Backend::messageFileDownloaded, this, [this](const QUrl &url, const QString &path) {
@@ -144,9 +144,14 @@ MessageFiles::MessageFiles(Backend *backend, ChatVideoPreviews::Changed changed,
             clearVoice();
     });
     connect(m_backend, &Backend::messageImageLoaded, this, [this, changed](const QUrl &url, const QByteArray &bytes) {
-        if (!m_chatImagePreviews.complete(url, bytes))
+        const auto update = m_chatImagePreviews.complete(url, bytes);
+        if (update == ChatImagePreviews::Ignored)
             return;
-        changed(m_chatImagePreviews.photo(url) != nullptr);
+        // The pixels are back in the cache: the rows that show them have to be repainted.
+        // The layout is touched only when the size of the preview really changed.
+        repaintBoundLists();
+        if (update == ChatImagePreviews::Changed)
+            changed(true);
     });
 }
 
@@ -154,6 +159,13 @@ MessageFiles::~MessageFiles()
 {
     if (m_chatPhoto)
         m_chatPhoto->close();
+}
+
+void MessageFiles::repaintBoundLists()
+{
+    for (const auto &list : m_boundLists)
+        if (list)
+            list->viewport()->update();
 }
 
 void MessageFiles::downloadFailed(const QString &reason)
@@ -174,14 +186,22 @@ void MessageFiles::bindMessageFiles(QListWidget *list)
 {
     auto *delegate = static_cast<workspace::RowPainter *>(list->itemDelegate());
     bindPolls(list);
+    if (!m_boundLists.contains(list)) {
+        m_boundLists.removeAll(QPointer<QListWidget>());
+        m_boundLists.append(list);
+    }
     delegate->setMessagePreviewSource([this](const QUrl &url) { return m_chatImagePreviews.photo(url); });
+    delegate->setMessagePreviewSizeSource([this](const QUrl &url) { return m_chatImagePreviews.size(url); });
     delegate->setVideoPreviewSource([this](const MessageFile &file) { return m_chatVideoPreviews.poster(file); });
     delegate->setPreviewPendingSource([this](const MessageFile &file) {
         if (file.isVoice)
             return m_voiceDownload && file.downloadUrl == m_messageDownloadUrl;
         if (file.isVideo)
             return m_chatVideoPreviews.posterPending(file);
-        return m_chatImagePreviews.pending(m_chatImagePreviews.requestUrl(file.previewUrl, file.originalPreviewUrl));
+        const auto url = m_chatImagePreviews.requestUrl(file.previewUrl, file.originalPreviewUrl);
+        // A preview that is known to be broken is asked for again, but the row does not wait
+        // for it: the chat shows the broken file until the answer arrives.
+        return m_chatImagePreviews.pending(url) && !m_chatImagePreviews.failed(url);
     });
     delegate->setMessageVideoHandler([this, list](const QModelIndex &index, const MessageFile &file) {
         auto visible = [list = QPointer<QListWidget>(list), current = QPersistentModelIndex(index),

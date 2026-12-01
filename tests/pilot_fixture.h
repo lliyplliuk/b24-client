@@ -173,6 +173,9 @@ public:
     void requestAvatar(const QUrl &url) override;
     void requestMessageImage(const QUrl &url) override;
     bool holdMessageImages = false;
+    // The raster answers arrive in the same call: the chat has to survive a backend that
+    // answers immediately, without a timer between the request and the answer.
+    bool syncMessageImages = false;
     void downloadMessageVideo(const QUrl &url, const QString &path) override;
     void cancelMessageVideo(const QString &path) override;
     QVector<QPair<QUrl, QString>> videoRequests;

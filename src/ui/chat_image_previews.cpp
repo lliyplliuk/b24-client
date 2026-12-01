@@ -43,44 +43,76 @@ QSize chatPreviewDisplaySize(const QSize &source, int availableWidth)
 
 bool ChatImagePreviews::begin(const QUrl &url)
 {
+    // A failed preview is asked for again: a one-off network failure must not stick to the
+    // chat until the account changes. The answer of a known failure is not a change, so the
+    // retry does not restart the visible pass, and a preview that failed twice is not asked
+    // again until the cache of the failures dropped it.
     if (m_pending.size() >= 2 || !url.isValid() || url.scheme() != QStringLiteral("https") ||
         url.host().isEmpty() || !url.userInfo().isEmpty() || url.hasFragment() ||
-        m_pending.contains(url) || m_failures.contains(url) || m_images.contains(url))
+        m_pending.contains(url) || m_images.contains(url) || failures(url) >= 2)
         return false;
     m_pending.insert(url);
     return true;
 }
 
-bool ChatImagePreviews::complete(const QUrl &url, const QByteArray &bytes)
+ChatImagePreviews::Update ChatImagePreviews::complete(const QUrl &url, const QByteArray &bytes)
 {
     if (!m_pending.remove(url))
-        return false;
+        return Ignored;
     const auto image = bytes.size() <= 512 * 1024 ? decodeChatPreviewRaster(bytes, QSize(640, 400)) : QImage{};
-    if (image.isNull()) {
-        m_failures.insert(url, new bool(true));
-    } else {
-        auto *photo = new QPixmap(QPixmap::fromImage(image));
-        if (photo->isNull()) {
-            delete photo;
-            m_failures.insert(url, new bool(true));
-        } else {
-            const auto bytes = qsizetype(photo->width()) * photo->height() * 4;
-            const auto cost = qMax<qsizetype>(1, (bytes + 1023) / 1024);
-            m_images.insert(url, photo, cost);
-        }
+    if (image.isNull())
+        return fail(url);
+    auto *photo = new QPixmap(QPixmap::fromImage(image));
+    if (photo->isNull()) {
+        delete photo;
+        return fail(url);
     }
-    return true;
+    const auto pixels = qsizetype(photo->width()) * photo->height() * 4;
+    const auto cost = qMax<qsizetype>(1, (pixels + 1023) / 1024);
+    m_images.insert(url, photo, cost);
+    // The raster cache drops the pixels of the previews that left it. The size stays known,
+    // so a repeated decode of an evicted preview does not move the chat rows again.
+    const auto size = photo->size();
+    if (m_sizes.value(url) == size)
+        return Unchanged;
+    m_sizes.insert(url, size);
+    return Changed;
+}
+
+ChatImagePreviews::Update ChatImagePreviews::fail(const QUrl &url)
+{
+    m_failures.insert(url, new int(failures(url) + 1));
+    // The repeated failure of a known preview is not a change: the chat does not move its
+    // rows and does not restart the visible pass.
+    if (m_failedUrls.contains(url))
+        return Unchanged;
+    m_failedUrls.insert(url);
+    return Changed;
+}
+
+int ChatImagePreviews::failures(const QUrl &url) const
+{
+    const auto *count = m_failures.object(url);
+    return count ? *count : 0;
 }
 
 QUrl ChatImagePreviews::requestUrl(const QUrl &preferred, const QUrl &original) const
 {
-    return preferred.isEmpty() || failed(preferred) ? original : preferred;
+    // The broken preview gives way to the original file while the failure is cached. Without
+    // an original the chat asks the preview again: the file may be readable already.
+    if (preferred.isEmpty())
+        return original;
+    if (failed(preferred) && !original.isEmpty())
+        return original;
+    return preferred;
 }
 
 void ChatImagePreviews::clear()
 {
     m_pending.clear();
     m_images.clear();
+    m_sizes.clear();
+    m_failedUrls.clear();
     m_failures.clear();
 }
 

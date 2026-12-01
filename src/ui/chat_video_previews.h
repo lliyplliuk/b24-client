@@ -25,7 +25,8 @@ class ChatVideoPreviews final : public QObject {
 public:
     using Changed = std::function<void(bool posterChanged)>;
     using ShowError = std::function<void(QWidget *, const QString &)>;
-    ChatVideoPreviews(Backend *backend, Changed changed, ShowError showError);
+    using Repaint = std::function<void()>;
+    ChatVideoPreviews(Backend *backend, Changed changed, ShowError showError, Repaint repaint);
     ~ChatVideoPreviews() override;
 
     void request(const MessageFile &file);
@@ -53,6 +54,7 @@ private:
     Backend *m_backend;
     Changed m_changed;
     ShowError m_showError;
+    Repaint m_repaint;
     QString m_ffmpeg;
     QCache<QUrl, Entry> m_entries;
     ChatImagePreviews m_serverPosters;

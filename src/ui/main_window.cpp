@@ -45,9 +45,13 @@ MainWindow::MainWindow(Backend *backend, const ui::SectionRegistry &sections, bo
 {
     // The rail opens on the first section; the backend learns it before the panels make requests.
     m_backend->setVisibleAreas(sectionAreas(0));
-    m_messageFiles = std::make_unique<ui::MessageFiles>(backend, [this](bool posterChanged) {
-        if (posterChanged)
-            m_messagePreviews->refreshChatMediaRows();
+    // The rows and the visible pass are touched only when the media really changed:
+    // a new preview size or a new failure. A repeated decode of a preview that left the
+    // raster cache must not restart the pass, otherwise the chat spins on its own.
+    m_messageFiles = std::make_unique<ui::MessageFiles>(backend, [this](bool mediaChanged) {
+        if (!mediaChanged)
+            return;
+        m_messagePreviews->refreshChatMediaRows();
         scheduleAvatars();
     }, [this](QWidget *parent, const QString &error) {
         if (!m_tasks || !m_tasks->showFileStatus(parent, error))

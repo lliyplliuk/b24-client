@@ -34,6 +34,9 @@ public:
     void setMessageDownloadHandler(std::function<void(const MessageFile &)> handler);
     void setMessageLinkHandler(std::function<void(const QString &)> handler);
     void setMessagePreviewSource(std::function<const QPixmap *(const QUrl &)> source);
+    // The size of a preview that the raster cache dropped: the layout of a row does not
+    // depend on the pixels that the cache happened to keep.
+    void setMessagePreviewSizeSource(std::function<QSize(const QUrl &)> source);
     void setPreviewPendingSource(std::function<bool(const MessageFile &)> source);
     void setPreviewAnimation(bool active);
     bool hasVisibleLoadingPreview(const QModelIndex &index, const QRect &row, const QRect &visible) const;
@@ -111,6 +114,7 @@ private:
     std::function<void(const MessageFile &)> m_messageDownload;
     std::function<void(const QString &)> m_messageLink;
     std::function<const QPixmap *(const QUrl &)> m_messagePreview;
+    std::function<QSize(const QUrl &)> m_messagePreviewSize;
     std::function<bool(const MessageFile &)> m_previewPending;
     std::optional<PreviewAnimation> m_previewAnimation;
     std::function<const QPixmap *(const MessageFile &)> m_videoPreview;
@@ -239,6 +243,7 @@ private:
                      const FileVisitor &visit, int *height) const;
     std::optional<FileTarget> fileAt(const QModelIndex &index, const QRect &row, const QPoint &point) const;
     FileGeometry fileGeometry(const QRect &card, const MessageFile &file) const;
+    QSize knownPreviewSize(const MessageFile &file) const;
     int fileHeight(const QVector<MessageFile> &entries, int width, AttachmentSection section) const;
     static bool matchesOriginal(const QVector<MessageFile> &entries, const MessageFile &file, bool preview = false);
     QRect photoMenuRect(const QRect &thumbnail, const MessageFile &file) const;

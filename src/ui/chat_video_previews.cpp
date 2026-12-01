@@ -42,13 +42,20 @@ struct ChatVideoPreviews::Job {
     bool downloading = true;
 };
 
-ChatVideoPreviews::ChatVideoPreviews(Backend *backend, Changed changed, ShowError showError)
-    : m_backend(backend), m_changed(std::move(changed)), m_showError(std::move(showError)),
+ChatVideoPreviews::ChatVideoPreviews(Backend *backend, Changed changed, ShowError showError, Repaint repaint)
+    : m_backend(backend), m_changed(std::move(changed)), m_showError(std::move(showError)), m_repaint(std::move(repaint)),
       m_ffmpeg(QStandardPaths::findExecutable(QStringLiteral("ffmpeg"))), m_entries(cacheKib)
 {
     connect(backend, &Backend::messageImageLoaded, this, [this](const QUrl &url, const QByteArray &bytes) {
-        if (m_serverPosters.complete(url, bytes))
-            m_changed(m_serverPosters.photo(url) != nullptr);
+        const auto update = m_serverPosters.complete(url, bytes);
+        if (update == ChatImagePreviews::Ignored)
+            return;
+        // The pixels are back in the cache: the rows that show them have to be repainted.
+        // The layout is touched only when the size of the poster really changed.
+        if (m_repaint)
+            m_repaint();
+        if (update == ChatImagePreviews::Changed)
+            m_changed(true);
     });
     connect(backend, &Backend::messageVideoDownloaded, this, [this](const QUrl &url, const QString &path) {
         const auto job = m_active;
@@ -98,7 +105,8 @@ void ChatVideoPreviews::request(const MessageFile &file)
 {
     if (!file.isVideo)
         return;
-    if (m_serverPosters.begin(file.previewUrl))
+    // A broken server poster is not asked for again: the poster of the video file is used.
+    if (!m_serverPosters.failed(file.previewUrl) && m_serverPosters.begin(file.previewUrl))
         m_backend->requestMessageImage(file.previewUrl);
     if ((!file.previewUrl.isEmpty() && !m_serverPosters.failed(file.previewUrl)) ||
         m_active || m_ffmpeg.isEmpty() || file.size <= 0 ||
