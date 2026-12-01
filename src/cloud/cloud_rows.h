@@ -3,13 +3,15 @@
 #include "core/models.h"
 
 #include <QJsonObject>
+#include <QUrl>
 
 namespace bx::cloud_rows {
 
 inline constexpr qsizetype maxAttachmentNames = 100;
 std::optional<MessagePoll> messagePoll(const QJsonObject &attach);
+// The portal of the session resolves the relative links of an attachment.
 QString decodeRichContent(Message &entry, const QJsonObject &message, const QJsonObject &params,
-                          const QJsonArray &stickers);
+                          const QJsonArray &stickers, const QUrl &portal = {});
 QString plainFileName(QString path);
 QHash<QString, QJsonObject> responseFiles(const QJsonValue &value);
 QString taskFileId(const QString &raw);

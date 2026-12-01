@@ -7,6 +7,7 @@ endfunction()
 
 add_executable(tst_single_instance tst_single_instance.cpp)
 target_link_libraries(tst_single_instance PRIVATE bxcore Qt6::Test)
+target_compile_definitions(tst_single_instance PRIVATE BX_BUILD_DIR="${CMAKE_BINARY_DIR}")
 add_test(NAME tst_single_instance COMMAND tst_single_instance)
 
 bx_add_test(tst_operations)
@@ -181,7 +182,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set_source_files_properties(../src/app/main.cpp PROPERTIES COMPILE_DEFINITIONS main=bx_client_main)
     target_link_libraries(tst_app_main PRIVATE pilot_fixture cloud_fixture bxsections bxcloud bxchromesignin
         Qt6::DBus Qt6::Test)
-    target_compile_definitions(tst_app_main PRIVATE FAKE_CHROME_PATH="$<TARGET_FILE:fake_chrome>")
+    target_compile_definitions(tst_app_main PRIVATE FAKE_CHROME_PATH="$<TARGET_FILE:fake_chrome>"
+        BX_BUILD_DIR="${CMAKE_BINARY_DIR}")
     add_dependencies(tst_app_main fake_chrome)
     foreach(scenario IN ITEMS options options-demo-portal stdin-invalid probe readonly demo signin-without-chrome
             signin-blocked browser-workspace duplicate-abort duplicate-enter duplicate-escape duplicate-ignore instance-lock-error)

@@ -738,4 +738,9 @@ QString messageLinkTarget(const QString &address)
     return url.toString(QUrl::FullyEncoded);
 }
 
+QStringList messageWebLinks(const QString &text)
+{
+    return parseMessageMarkup(text).links;
+}
+
 } // namespace bx::markup

@@ -1,6 +1,9 @@
 #include "cloud/cloud_rows.h"
 
+#include "core/message_markup.h"
+
 #include <QJsonArray>
+#include <QUrl>
 #include <algorithm>
 
 namespace bx::cloud_rows {
@@ -34,6 +37,178 @@ bool hasPayload(const QJsonValue &value)
     if (value.isObject())
         return !value.toObject().isEmpty();
     return !string(value).isEmpty();
+}
+
+// --- link preview cards -----------------------------------------------------
+// The portal renders a link from the text of a message as a card: ATTACH → BLOCKS with
+// LINK / RICH_LINK / GRID / IMAGE / MESSAGE / USER blocks (Bitrix24 REST, ATTACH block
+// collection). The card repeats the link of the text, so it must not make the message
+// "unsupported"; a card of an unknown shape still does.
+
+bool previewBlockType(const QString &type)
+{
+    return type == QLatin1String("LINK") || type == QLatin1String("RICH_LINK")
+        || type == QLatin1String("GRID") || type == QLatin1String("DELIMITER")
+        || type == QLatin1String("IMAGE") || type == QLatin1String("MESSAGE")
+        || type == QLatin1String("USER");
+}
+
+bool previewMetadataKey(const QString &key)
+{
+    return key == QLatin1String("ID") || key == QLatin1String("COLOR")
+        || key == QLatin1String("COLOR_TOKEN");
+}
+
+QString blockLink(const QJsonObject &object)
+{
+    for (const char *key : {"LINK", "link", "URL", "url"}) {
+        const auto value = object.value(QLatin1String(key));
+        if (!value.isString())
+            continue;
+        const auto text = value.toString().trimmed();
+        if (!text.isEmpty())
+            return text;
+    }
+    return {};
+}
+
+QStringList textUrls(const QString &text)
+{
+    return markup::messageWebLinks(text);
+}
+
+// The link of a card or of the text, resolved: a relative address belongs to the portal,
+// an absolute one speaks for itself.
+QUrl resolvedLink(const QString &address, const QUrl &portal)
+{
+    const QUrl url(address, QUrl::StrictMode);
+    if (!url.isValid() || !url.userInfo().isEmpty())
+        return {};
+    if (!url.isRelative())
+        return url;
+    // A relative link without a known host of the portal cannot be compared with anything.
+    if (!portal.isValid() || portal.host().isEmpty())
+        return {};
+    const auto resolved = portal.resolved(url);
+    return resolved.isValid() && resolved.userInfo().isEmpty() ? resolved : QUrl();
+}
+
+// Two links are the same when the scheme and the host (both without case), the port (the
+// default one is no port), the path and the query match.
+QString linkFingerprint(const QUrl &url)
+{
+    const auto adjusted = url.adjusted(QUrl::NormalizePathSegments | QUrl::StripTrailingSlash
+                                        | QUrl::RemoveFragment);
+    const auto scheme = adjusted.scheme().toLower();
+    auto fingerprint = scheme + QLatin1String("://") + adjusted.host().toLower();
+    const auto port = adjusted.port();
+    if (port > 0 && !((scheme == QLatin1String("https") && port == 443)
+        || (scheme == QLatin1String("http") && port == 80)))
+        fingerprint += QLatin1Char(':') + QString::number(port);
+    fingerprint += adjusted.path();
+    const auto query = adjusted.query(QUrl::FullyEncoded);
+    if (!query.isEmpty())
+        fingerprint += QLatin1Char('?') + query;
+    return fingerprint;
+}
+
+void collectTypeLinks(const QString &type, const QJsonValue &value, QStringList &links)
+{
+    if (type == QLatin1String("MESSAGE")) {
+        // The card may repeat the link as plain text.
+        if (value.isString()) {
+            links.append(textUrls(value.toString()));
+            return;
+        }
+        for (const auto &item : value.toArray()) {
+            const auto object = item.toObject();
+            for (const char *key : {"MESSAGE", "message", "text"}) {
+                const auto text = object.value(QLatin1String(key));
+                if (text.isString())
+                    links.append(textUrls(text.toString()));
+            }
+        }
+        return;
+    }
+    if (type == QLatin1String("GRID")) {
+        for (const auto &item : value.toArray()) {
+            const auto link = blockLink(item.toObject());
+            if (!link.isEmpty())
+                links.append(link);
+        }
+        return;
+    }
+    if (type == QLatin1String("IMAGE"))
+        return; // The image link points to a picture, not to the page of the message.
+    const auto append = [&](const QJsonValue &item) {
+        const auto link = blockLink(item.toObject());
+        if (!link.isEmpty())
+            links.append(link);
+    };
+    if (value.isArray()) {
+        for (const auto &item : value.toArray())
+            append(item);
+    } else {
+        append(value);
+    }
+}
+
+void collectBlockLinks(const QJsonValue &value, QStringList &links, bool &known)
+{
+    if (value.isArray()) {
+        for (const auto &item : value.toArray())
+            collectBlockLinks(item, links, known);
+        return;
+    }
+    if (!value.isObject()) {
+        known = false;
+        return;
+    }
+    const auto object = value.toObject();
+    const auto blocks = oneOf(object, {"BLOCKS", "blocks"});
+    if (!blocks.isUndefined()) {
+        collectBlockLinks(blocks, links, known);
+        return;
+    }
+    bool handled = false;
+    for (auto it = object.begin(); it != object.end(); ++it) {
+        if (previewMetadataKey(it.key()))
+            continue;
+        if (!previewBlockType(it.key())) {
+            known = false;
+            continue;
+        }
+        handled = true;
+        collectTypeLinks(it.key(), it.value(), links);
+    }
+    if (!handled)
+        known = false;
+}
+
+// The attachment is a preview of links that are already in the text of the message: every
+// block is a known preview block, the card carries links, and every one of them is in the
+// text. A relative link of the card belongs to the portal, so it needs a known portal.
+bool isLinkPreviewOf(const QJsonValue &attach, const QString &text, const QUrl &portal)
+{
+    QStringList addresses;
+    bool known = true;
+    collectBlockLinks(attach, addresses, known);
+    if (!known || addresses.isEmpty())
+        return false;
+    QStringList candidates;
+    for (const auto &candidate : textUrls(text)) {
+        const auto url = resolvedLink(candidate, portal);
+        if (!url.isEmpty())
+            candidates.append(linkFingerprint(url));
+    }
+    if (candidates.isEmpty())
+        return false;
+    for (const auto &address : addresses) {
+        const auto url = resolvedLink(address, portal);
+        if (url.isEmpty() || !candidates.contains(linkFingerprint(url)))
+            return false;
+    }
+    return true;
 }
 
 QString stickerUri(const QJsonObject &ref, const QJsonArray &stickers)
@@ -112,7 +287,7 @@ std::optional<MessagePoll> messagePoll(const QJsonObject &attach)
 }
 
 QString decodeRichContent(Message &entry, const QJsonObject &message, const QJsonObject &params,
-                          const QJsonArray &stickers)
+                          const QJsonArray &stickers, const QUrl &portal)
 {
     const auto fromMessage = [&](std::initializer_list<const char *> keys) {
         const auto value = oneOf(params, keys);
@@ -169,7 +344,8 @@ QString decodeRichContent(Message &entry, const QJsonObject &message, const QJso
         || (component == QLatin1String("filemessage") && !entry.files.isEmpty())
         || ((component == QLatin1String("systemmessage") || component == QLatin1String("smilemessage"))
             && !entry.text.isEmpty());
-    entry.unsupportedContent = !defaultComponent || hasPayload(attach)
+    const bool linkPreview = isLinkPreviewOf(attach, entry.text, portal);
+    entry.unsupportedContent = !defaultComponent || (hasPayload(attach) && !linkPreview)
         || (entry.files.isEmpty() && hasPayload(fromMessage({"FILE_ID", "fileId", "file_id", "fileIds", "files"})));
     return {};
 }

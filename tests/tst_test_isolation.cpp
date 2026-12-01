@@ -1,3 +1,5 @@
+#include "test_isolation.h"
+
 #include <QDir>
 #include <QSettings>
 #include <QStandardPaths>
@@ -13,6 +15,13 @@ class TestIsolation : public QObject {
     Q_OBJECT
 
 private slots:
+    void initTestCase()
+    {
+        // The test only makes sense inside the build tree: outside CTest it would check
+        // the settings of the owner.
+        test_isolation::requireIsolatedHome("tst_test_isolation");
+    }
+
     void settingsStayInBuildTree()
     {
         const QDir home(QStringLiteral(BX_BUILD_DIR "/test-home/tst_test_isolation"));

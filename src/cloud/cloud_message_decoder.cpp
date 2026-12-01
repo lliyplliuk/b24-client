@@ -265,7 +265,8 @@ QVector<Message> CloudBackend::decodeMessages(const QJsonObject &data, bool sort
         entry.files = filesFor(message);
         if (!deletedMessage(message)) {
             const auto sticker = cloud_rows::decodeRichContent(entry, message, messageParams(message),
-                                                              data.value(QStringLiteral("stickers")).toArray());
+                                                              data.value(QStringLiteral("stickers")).toArray(),
+                                                              m_session.origin);
             if (!sticker.isEmpty()) {
                 entry.stickerUrl = messageImageUrlFromPortal(sticker, {}, false);
                 if (!entry.stickerUrl.isEmpty()) {

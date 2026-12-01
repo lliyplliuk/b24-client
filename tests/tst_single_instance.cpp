@@ -1,5 +1,7 @@
 #include "app/single_instance.h"
 
+#include "test_isolation.h"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -122,6 +124,9 @@ int main(int argc, char **argv)
         std::getchar();
         return 0;
     }
+    // The helper modes above run with the temporary home their parent gave them; the test
+    // itself takes the lock in the CTest home, never in the owner's own configuration.
+    test_isolation::requireIsolatedHome("tst_single_instance");
     SingleInstanceTest test;
     return QTest::qExec(&test, argc, argv);
 }

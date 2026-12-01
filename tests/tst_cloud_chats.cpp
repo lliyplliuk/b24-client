@@ -25,6 +25,7 @@ class TestCloudChats : public CloudTestCase {
 
 private slots:
     void decodesRichMessageContent();
+    void decodesLinkPreviewCardsAgainstThePortal();
     void routesComplexBallotsToBrowser();
     void refreshesTaskChatAfterProjectChange_data();
     void refreshesTaskChatAfterProjectChange();
@@ -136,7 +137,7 @@ void TestCloudChats::routesComplexBallotsToBrowser()
 void TestCloudChats::decodesRichMessageContent()
 {
     CloudFixture fixture;
-    fixture.recentHistoryFixture = R"({"chatId":86762,"messages":[
+    const auto historyFixture = QByteArray(R"({"chatId":86762,"messages":[
         {"id":1,"params":{"FILE_ID":[41,42,43]}},
         {"id":2,"params":{"stickerParams":{"id":1,"packId":3,"packType":"vendor"}}},
         {"id":3,"params":{"COMPONENT_ID":"VoteMessage","COMPONENT_PARAMS":{"id":12,"data":{"QUESTIONS":{"7":{
@@ -160,14 +161,45 @@ void TestCloudChats::decodesRichMessageContent()
         {"id":11,"params":{"KEYBOARD":{"BUTTONS":[{}]}}},
         {"id":12,"params":{"COMPONENT_PARAMS":{"unexpected":true}}},
         {"id":13,"isDeleted":true},{"id":14,"replyId":5},{"id":15,"forward":{"id":5}},
-        {"id":16,"authorId":0},{"id":17,"text":"   "}
+        {"id":16,"authorId":0},{"id":17,"text":"   "},
+        {"id":27,"text":"https://portal.example/workgroups/group/119/tasks/task/view/122873/","params":{"ATTACH":[
+            {"ID":"5","BLOCKS":[
+                {"RICH_LINK":[{"NAME":"Задача","LINK":"https://portal.example/workgroups/group/119/tasks/task/view/122873/","DESC":"Карточка задачи"}]},
+                {"DELIMITER":{"SIZE":200,"COLOR":"#c6c6c6"}},
+                {"GRID":[{"NAME":"Статус","VALUE":"В работе"}]}]}]}},
+        {"id":28,"text":"https://portal.example/workgroups/group/119/tasks/task/view/122873/","params":{"ATTACH":[
+            {"BLOCKS":[{"LINK":{"NAME":"Другая задача","LINK":"https://portal.example/workgroups/group/119/tasks/task/view/999/"}}]}]}},
+        {"id":29,"text":"","params":{"ATTACH":[
+            {"BLOCKS":[{"LINK":{"NAME":"Задача","LINK":"https://portal.example/workgroups/group/119/tasks/task/view/122873/"}}]}]}},
+        {"id":30,"text":"Ссылка: [URL=https://portal.example/workgroups/group/119/tasks/task/view/122873]задача[/URL]","params":{"ATTACH":[
+            {"BLOCKS":[{"LINK":{"NAME":"Задача","LINK":"https://PORTAL.example/workgroups/group/119/tasks/task/view/122873/"}}]}]}},
+        {"id":31,"text":"https://portal.example/workgroups/group/119/tasks/task/view/122873/","params":{"ATTACH":[
+            {"BLOCKS":[{"FILE":{"NAME":"Файл","LINK":"https://portal.example/workgroups/group/119/tasks/task/view/122873/"}}]}]}},
+        {"id":32,"text":"https://portal.example/workgroups/group/119/tasks/task/view/122873/","params":{"ATTACH":[
+            {"BLOCKS":[{"RICH_LINK":[{"NAME":"Задача","LINK":"https://portal.example/workgroups/group/119/tasks/task/view/122873/"}]},
+                {"LINK":{"NAME":"Другая","LINK":"https://portal.example/workgroups/group/119/tasks/task/view/999/"}}]}]}},
+        {"id":33,"text":"https://portal.example/workgroups/group/119/tasks/task/view/122873/","params":{"ATTACH":{
+            "LINK":{"NAME":"Задача","LINK":"https://portal.example/workgroups/group/119/tasks/task/view/122873/"}}}},
+        {"id":34,"text":"https://portal.example/workgroups/group/119/tasks/task/view/122873/","params":{"ATTACH":[
+            {"BLOCKS":[{"BLOCKS":[{"LINK":{"NAME":"Задача","LINK":"https://portal.example/workgroups/group/119/tasks/task/view/122873/"}}]}]}]}},
+        {"id":35,"text":"Первая https://portal.example/company/personal/user/11/ и вторая https://portal.example/workgroups/group/119/tasks/task/view/122873/","params":{"ATTACH":[
+            {"BLOCKS":[{"LINK":{"NAME":"Задача","LINK":"https://portal.example/workgroups/group/119/tasks/task/view/122873/"}}]}]}},
+        {"id":36,"text":"@@ORIGIN@@/workgroups/group/119/tasks/task/view/122873/","params":{"ATTACH":[
+            {"BLOCKS":[{"LINK":{"NAME":"Задача","LINK":"/workgroups/group/119/tasks/task/view/122873/"}}]}]}},
+        {"id":37,"text":"https://other.example/workgroups/group/119/tasks/task/view/122873/","params":{"ATTACH":[
+            {"BLOCKS":[{"LINK":{"NAME":"Задача","LINK":"/workgroups/group/119/tasks/task/view/122873/"}}]}]}}
     ],"files":[
         {"id":41,"type":"audio","name":"voice.ogg","isVoiceNote":true,"duration":63,"urlDownload":"/disk/downloadFile/41"},
         {"id":42,"type":"audio","name":"music.ogg"},
         {"id":43,"name":"clip.mov","isVideoNote":true,"urlPreview":"/upload/clips/43.jpg"}
     ],"stickers":[{"id":1,"packId":4,"packType":"vendor","uri":"/upload/wrong.png"},
-        {"id":1,"packId":3,"packType":"vendor","uri":"/bitrix/images/im/stickers/smile/1.png?v1"}]})";
+        {"id":1,"packId":3,"packType":"vendor","uri":"/bitrix/images/im/stickers/smile/1.png?v1"}]})");
     QVERIFY(fixture.start());
+    // The portal of the stub is known only after it starts: a relative link of a card is
+    // resolved against it.
+    auto historyJson = QString::fromUtf8(historyFixture);
+    historyJson.replace(QStringLiteral("@@ORIGIN@@"), fixture.session().origin.toString());
+    fixture.recentHistoryFixture = historyJson.toUtf8();
     CloudBackend backend(fixture.session(), true);
     QSignalSpy history(&backend, &Backend::chatMessagesLoaded);
     backend.start();
@@ -224,6 +256,58 @@ void TestCloudChats::decodesRichMessageContent()
         QVERIFY2(decoded.value(id).unsupportedContent, id);
     for (const auto &id : {"13", "14", "15", "16"})
         QVERIFY2(!decoded.value(id).unsupportedContent, id);
+    // A link preview card repeats the link from the text: the message stays supported.
+    QVERIFY(!decoded.value("27").unsupportedContent);
+    QVERIFY(decoded.value("28").unsupportedContent);
+    QVERIFY(decoded.value("29").unsupportedContent);
+    QVERIFY(!decoded.value("30").unsupportedContent);
+    QVERIFY(decoded.value("31").unsupportedContent);
+    // Every link of the card must be in the text of the message.
+    QVERIFY(decoded.value("32").unsupportedContent);
+    // An attachment object without BLOCKS and nested BLOCKS are cards as well.
+    QVERIFY(!decoded.value("33").unsupportedContent);
+    QVERIFY(!decoded.value("34").unsupportedContent);
+    // One of several links of the text is enough.
+    QVERIFY(!decoded.value("35").unsupportedContent);
+    // A relative link of the card belongs to the portal of the session.
+    QVERIFY(!decoded.value("36").unsupportedContent);
+    QVERIFY(decoded.value("37").unsupportedContent);
+}
+
+void TestCloudChats::decodesLinkPreviewCardsAgainstThePortal()
+{
+    const auto unsupported = [](const QString &text, const QJsonValue &attach, const QUrl &portal) {
+        Message entry;
+        entry.text = text;
+        const QJsonObject message{{"text", text}};
+        const QJsonObject params{{"ATTACH", attach}};
+        cloud_rows::decodeRichContent(entry, message, params, QJsonArray{}, portal);
+        return entry.unsupportedContent;
+    };
+    const auto cardOf = [](const QString &url) {
+        return QJsonObject{{"BLOCKS", QJsonArray{QJsonObject{
+            {"LINK", QJsonObject{{"NAME", QStringLiteral("Ссылка")}, {"LINK", url}}}}}}};
+    };
+    const QUrl portal{QStringLiteral("https://portal.example")};
+    const QString taskUrl = QStringLiteral("https://portal.example/workgroups/group/119/tasks/task/view/122873/");
+    const QString relativeCard = QStringLiteral("/workgroups/group/119/tasks/task/view/122873/");
+    // The host of the portal is unknown: a relative link of the card cannot be resolved.
+    QVERIFY(unsupported(taskUrl, cardOf(relativeCard), QUrl()));
+    // With the portal known, the relative link of the card is the link of the text.
+    QVERIFY(!unsupported(taskUrl, cardOf(relativeCard), portal));
+    // A relative link of the card never matches a link of another host.
+    QVERIFY(unsupported(QStringLiteral("https://other.example/workgroups/group/119/tasks/task/view/122873/"),
+                        cardOf(relativeCard), portal));
+    // Brackets and parentheses belong to the link.
+    QVERIFY(!unsupported(QStringLiteral("https://x/a_(b)"), cardOf(QStringLiteral("https://x/a_(b)")),
+                         QUrl{QStringLiteral("https://x")}));
+    QVERIFY(!unsupported(QStringLiteral("https://x/a[1]"), cardOf(QStringLiteral("https://x/a[1]")),
+                         QUrl{QStringLiteral("https://x")}));
+    // The default port is no port.
+    QVERIFY(!unsupported(QStringLiteral("https://x/a"), cardOf(QStringLiteral("https://x:443/a")),
+                         QUrl{QStringLiteral("https://x")}));
+    QVERIFY(unsupported(QStringLiteral("https://x/a"), cardOf(QStringLiteral("https://x:8443/a")),
+                        QUrl{QStringLiteral("https://x")}));
 }
 
 void TestCloudChats::loadsAuthoritativeUnreadCountsForBothChatSections()

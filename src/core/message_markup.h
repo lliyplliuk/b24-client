@@ -44,5 +44,7 @@ QString decodeHtmlEntities(const QString &source);
 QUrl messageWebLink(const QString &address);
 // Safe link target: absolute http(s) URL or portal-relative path ("/tasks/?task_id=1").
 QString messageLinkTarget(const QString &address);
+// Links of a message text: the plain addresses and the targets of the BB-code links.
+QStringList messageWebLinks(const QString &text);
 
 } // namespace bx::markup

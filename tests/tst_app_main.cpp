@@ -9,6 +9,7 @@
 
 #include "cloud_fixture.h"
 #include "pilot_fixture.h"
+#include "test_isolation.h"
 #include "tls_portal.h"
 
 #include "signin/session_store.h"
@@ -558,6 +559,9 @@ int main(int argc, char **argv)
         std::fprintf(stderr, "unknown scenario %s\n", argv[1]);
         return 2;
     }
+    // Started outside CTest, the scenario would take the owner's own instance lock
+    // (~/.config/bitrix24-client/client-instance.lock) and the owner's settings.
+    test_isolation::requireIsolatedHome("tst_app_main");
     const auto scenario = all.value(name);
 
     World world;
