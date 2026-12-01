@@ -42,7 +42,27 @@ QInputDialog *openPrompt(QInputDialog *prompt, QObject *receiver, std::function<
     return prompt;
 }
 
+QPushButton *addConfirmationButtons(QMessageBox &box, const QString &acceptText, const QString &cancelText)
+{
+    auto *accept = box.addButton(acceptText, QMessageBox::AcceptRole);
+    accept->setAccessibleName(acceptText);
+    auto *cancel = box.addButton(cancelText, QMessageBox::RejectRole);
+    box.setDefaultButton(cancel);
+    box.setEscapeButton(cancel);
+    return accept;
+}
+
 } // namespace
+
+bool confirmSecondInstance()
+{
+    QMessageBox box(QMessageBox::Warning, QStringLiteral("Битрикс24 уже запущен"),
+                    QStringLiteral("Вторая копия может показывать уведомления и счётчики дважды."),
+                    QMessageBox::NoButton);
+    auto *ignore = addConfirmationButtons(box, QStringLiteral("Игнорировать"), QStringLiteral("Прервать"));
+    box.exec();
+    return box.clickedButton() == ignore;
+}
 
 QInputDialog *openTextPrompt(QWidget *parent, const PromptText &text, const QString &initial, Backend *backend,
                              QObject *receiver, std::function<void(const QString &)> accepted)
@@ -70,11 +90,7 @@ QMessageBox *openConfirmation(QWidget *parent, const PromptText &text, Backend *
     if (!text.objectName.isEmpty())
         confirm->setObjectName(text.objectName);
     confirm->setTextFormat(Qt::PlainText);
-    auto *accept = confirm->addButton(text.accept, QMessageBox::AcceptRole);
-    accept->setAccessibleName(text.accept);
-    auto *cancel = confirm->addButton(QStringLiteral("Отмена"), QMessageBox::RejectRole);
-    confirm->setDefaultButton(cancel);
-    confirm->setEscapeButton(cancel);
+    auto *accept = addConfirmationButtons(*confirm, text.accept, QStringLiteral("Отмена"));
     if (backend)
         QObject::connect(backend, &Backend::accountScopeChanged, confirm, &QDialog::reject);
     QObject::connect(confirm, &QMessageBox::buttonClicked, receiver,

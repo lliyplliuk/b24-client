@@ -24,6 +24,9 @@ struct PromptText {
     QString objectName;
 };
 
+// Blocking startup question, before the sign-in or workspace event loop starts.
+bool confirmSecondInstance();
+
 // Prompts and confirmations that never run their own event loop: window-modal open(), deleted on close.
 // Safe from a menu action: menus here delete themselves once hidden, and a nested loop (getText, exec)
 // let that deletion run while QMenu was still on the stack (crash on return).

@@ -18,11 +18,15 @@
 #include <QAbstractButton>
 #include <QApplication>
 #include <QDialog>
+#include <QDir>
+#include <QFileInfo>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QLockFile>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -114,6 +118,7 @@ int renewals()
 class Driver final : public QObject {
 public:
     QList<Step> steps;
+    std::function<void()> whenIdle;
     int timeoutMs = 25000;
 
     void begin()
@@ -131,8 +136,11 @@ public:
 private:
     void advance()
     {
-        if (steps.isEmpty())
+        if (steps.isEmpty()) {
+            if (whenIdle)
+                whenIdle();
             return;
+        }
         if (steps.first().ready()) {
             const auto step = steps.takeFirst();
             m_clock.restart();
@@ -162,12 +170,28 @@ private:
 struct World {
     QTemporaryDir home;
     QString chromeLog;
+    std::unique_ptr<QLockFile> instanceLock;
     std::unique_ptr<cloud_test::CloudFixture> fixture;
     std::unique_ptr<tls_test::TlsPortal> portal;
     Driver *driver = nullptr;
 
     QString https() const { return portal->origin().toString(); }
 };
+
+QString instanceLockPath()
+{
+    const QSettings settings(QSettings::IniFormat, QSettings::UserScope,
+                             QStringLiteral("bitrix24-client"), QStringLiteral("bitrix24-client"));
+    const QDir directory = QFileInfo(settings.fileName()).absoluteDir();
+    expect(directory.mkpath(QStringLiteral(".")), QStringLiteral("create settings directory"));
+    return directory.filePath(QStringLiteral("client-instance.lock"));
+}
+
+void holdInstanceLock(World &world)
+{
+    world.instanceLock = std::make_unique<QLockFile>(instanceLockPath());
+    expect(world.instanceLock->tryLock(0), QStringLiteral("fixture owns the instance lock"));
+}
 
 World *g_world = nullptr;
 std::function<void(World &)> g_prepare; // runs once the application object exists
@@ -278,6 +302,74 @@ QHash<QString, Scenario> scenarios()
 {
     QHash<QString, Scenario> all;
 
+    for (const QString &action : {QStringLiteral("abort"), QStringLiteral("enter"),
+                                  QStringLiteral("escape"), QStringLiteral("ignore")}) {
+        all.insert(QStringLiteral("duplicate-") + action, {{}, 0, [action](World &world) {
+            holdInstanceLock(world);
+            world.driver->then(QStringLiteral("duplicate warning before sign-in"),
+                               [] { return visibleTop<QMessageBox>() || visibleTop<ConnectionDialog>(); },
+                               [action, driver = world.driver] {
+                auto *box = visibleTop<QMessageBox>();
+                expect(box && !visibleTop<ConnectionDialog>(), QStringLiteral("warning comes before sign-in"));
+                if (!box) {
+                    visibleTop<ConnectionDialog>()->reject();
+                    return;
+                }
+                const QStringList messages{box->windowTitle(), box->text(), box->informativeText()};
+                expect(messages.contains(QStringLiteral("Битрикс24 уже запущен")), QStringLiteral("warning title"));
+                expect(messages.contains(QStringLiteral("Вторая копия может показывать уведомления и счётчики дважды.")),
+                       QStringLiteral("warning explains duplicate notifications and counters"));
+                QAbstractButton *abort = nullptr;
+                QAbstractButton *ignore = nullptr;
+                for (auto *button : box->buttons()) {
+                    if (button->text() == QStringLiteral("Прервать"))
+                        abort = button;
+                    if (button->text() == QStringLiteral("Игнорировать"))
+                        ignore = button;
+                }
+                expect(abort && ignore, QStringLiteral("both choices available"));
+                expect(abort && box->defaultButton() == abort, QStringLiteral("abort is the default"));
+                if (action != QStringLiteral("ignore")) {
+                    driver->whenIdle = [] {
+                        if (auto *dialog = visibleTop<ConnectionDialog>()) {
+                            expect(false, QStringLiteral("sign-in appeared on abort"));
+                            dialog->reject();
+                        } else if (auto *box = visibleTop<QMessageBox>()) {
+                            expect(false, QStringLiteral("abort did not close the warning"));
+                            box->reject();
+                        }
+                    };
+                }
+                if (!abort || !ignore)
+                    box->reject();
+                else if (action == QStringLiteral("enter"))
+                    QTest::keyClick(box, Qt::Key_Return);
+                else if (action == QStringLiteral("escape"))
+                    QTest::keyClick(box, Qt::Key_Escape);
+                else
+                    QTest::mouseClick(action == QStringLiteral("ignore") ? ignore : abort, Qt::LeftButton);
+            });
+            if (action == QStringLiteral("ignore")) {
+                world.driver->then(QStringLiteral("sign-in after ignoring the warning"),
+                                   [] { return visibleTop<ConnectionDialog>(); },
+                                   [] { visibleTop<ConnectionDialog>()->reject(); });
+            }
+        }, {}});
+    }
+
+    all.insert(QStringLiteral("instance-lock-error"), {{}, 0, [](World &world) {
+        expect(QDir().mkdir(instanceLockPath()), QStringLiteral("directory obstructs the lock file"));
+        world.driver->then(QStringLiteral("sign-in despite a lock file error"),
+                           [] { return visibleTop<ConnectionDialog>() || visibleTop<QMessageBox>(); }, [] {
+            if (auto *dialog = visibleTop<ConnectionDialog>())
+                dialog->reject();
+            else {
+                expect(false, QStringLiteral("lock file error showed a warning"));
+                visibleTop<QMessageBox>()->reject();
+            }
+        });
+    }, {}});
+
     // Contradicting options are refused before any window.
     all.insert(QStringLiteral("options"), {{QStringLiteral("--probe")}, 1, {}, {}});
     all.insert(QStringLiteral("options-demo-portal"),
@@ -295,6 +387,7 @@ QHash<QString, Scenario> scenarios()
     all.insert(QStringLiteral("probe"),
                {{QStringLiteral("--session-stdin"), QStringLiteral("--allow-loopback"), QStringLiteral("--probe")}, 0,
                 [](World &world) {
+                    holdInstanceLock(world);
                     const auto session = world.fixture->session();
                     feedStdin(world, sessionLine(session.origin, session.cookie, session.csrf));
                 },
@@ -308,6 +401,7 @@ QHash<QString, Scenario> scenarios()
     all.insert(QStringLiteral("readonly"),
                {{QStringLiteral("--session-stdin"), QStringLiteral("--allow-loopback")}, 0,
                 [](World &world) {
+                    holdInstanceLock(world);
                     world.fixture->richRecentFixture = true;
                     const auto session = world.fixture->session();
                     feedStdin(world, sessionLine(session.origin, session.cookie, session.csrf));
@@ -326,6 +420,7 @@ QHash<QString, Scenario> scenarios()
     all.insert(QStringLiteral("demo"),
                {{QStringLiteral("--demo"), QStringLiteral("--minimized")}, 0,
                 [](World &world) {
+                    holdInstanceLock(world);
                     world.driver->then(QStringLiteral("demo window"), [] { return workspace() != nullptr; },
                                        [] { workspace()->close(); });
                 },

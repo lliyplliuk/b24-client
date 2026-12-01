@@ -32,6 +32,7 @@ endif()
 # --- core library: models, backends, transport, push/pull -------------------
 add_library(bxcore STATIC
     src/app/autostart.cpp
+    src/app/single_instance.cpp
     src/core/operations.h
     src/core/operations.cpp
     src/core/operation_catalog.h

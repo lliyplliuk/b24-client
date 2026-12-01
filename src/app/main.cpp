@@ -4,6 +4,7 @@
 #include "app/incoming_call_presenter.h"
 #include "app/sections.h"
 #include "app/silent_session_restore.h"
+#include "app/single_instance.h"
 #include "chromesignin/chrome_signin.h"
 #include "cloud/cloud_backend.h"
 #include "core/demo_backend.h"
@@ -15,6 +16,7 @@
 #include "ui/connection_dialog.h"
 #include "ui/dialog_chrome.h"
 #include "ui/main_window.h"
+#include "ui/prompt_dialogs.h"
 #include "ui/theme.h"
 #include "ui/typography.h"
 
@@ -733,6 +735,10 @@ int main(int argc, char **argv) {
         }
         return runWorkspace(app, icon, backend, &backend, true, minimized).exitCode;
     }
+
+    const SingleInstance instance;
+    if (instance.status() == SingleInstance::AlreadyRunning && !ui::confirmSecondInstance())
+        return 0;
 
     ClientUpdateFeed updates;
 #ifdef BX_CLIENT_UPDATES
