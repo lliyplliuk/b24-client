@@ -123,6 +123,20 @@ QVector<Message> CloudBackend::decodeMessages(const QJsonObject &data, bool sort
     const auto lastViews = chat.value(QStringLiteral("lastMessageViews")).toObject();
     const auto lastViewedMessage = positiveId(field(lastViews, {"messageId"}));
     const auto lastViewerCount = lastViews.value(QStringLiteral("countOfViewers")).toInteger(-1);
+    // The portal names the first viewer of the last message (chat.lastMessageViews.firstViewers).
+    // A personal chat shows the count without a name, so the name is only read for a group.
+    const auto firstViewers = lastViews.value(QStringLiteral("firstViewers")).toArray();
+    QString firstViewerName;
+    for (const auto &row : firstViewers) {
+        const auto name = field(row.toObject(), {"userName"});
+        if (!name.isEmpty()) {
+            firstViewerName = name;
+            break;
+        }
+    }
+    // The portal counts the viewers of the last message: without that number the line has
+    // nothing to say.
+    const auto lastViewers = lastViewerCount > 0 ? int(lastViewerCount) : 0;
     QHash<QString, QJsonObject> replySources;
     QSet<QString> replies;
     // A forwarded message keeps the reply link of the original, whose target lives in the forward source chat.
@@ -251,13 +265,25 @@ QVector<Message> CloudBackend::decodeMessages(const QJsonObject &data, bool sort
         entry.outgoing = outgoing;
         entry.seenByOthers = outgoing && (message.value(QStringLiteral("viewedByOthers")).toBool()
             || (state && state->seenByOthers.contains(numericId)));
-        if (canRequestViewers && outgoing && numericId > 0 && sameChat(message)) {
+        if (numericId == lastViewedMessage && lastViewers > 0) {
+            // The read receipt under the last message of the feed: the count of the portal
+            // and the first viewer (a group chat names it, a personal chat does not).
+            entry.viewers.count = lastViewers;
+            const auto nameKey = dialog + QLatin1Char(':') + QString::number(numericId);
+            entry.viewers.firstName = firstViewerName.isEmpty() ? m_messageViewerNames.value(nameKey)
+                                                                : firstViewerName;
+            entry.viewers.named = group > 0;
+        }
+        if (canRequestViewers && numericId > 0 && sameChat(message)) {
             const auto key = viewerDialog + QLatin1Char(':') + QString::number(numericId);
             if (deletedMessage(message)) {
                 m_messageViewerCounts.remove(key);
-            } else if (lastViewedMessage == numericId || !m_messageViewerCounts.contains(key)) {
-                m_messageViewerCounts.insert(key,
-                    new qint64(lastViewedMessage == numericId ? lastViewerCount : -1));
+            } else if (lastViewedMessage == numericId) {
+                // The last message of the chat keeps the count of the portal, whoever wrote it:
+                // the line under it and the list of the viewers belong to that message.
+                m_messageViewerCounts.insert(key, new qint64(lastViewerCount));
+            } else if (outgoing && !m_messageViewerCounts.contains(key)) {
+                m_messageViewerCounts.insert(key, new qint64(-1));
             }
         }
         entry.system = system;

@@ -27,6 +27,7 @@ private slots:
     void mutedChatLeavesTheDockCount();
     void loadsPersonalChatFolders();
     void messagesLoaded();
+    void showsViewersUnderTheLastMessage();
     void visibleReadsUpdateUnreadDialogs();
     void incomingMessagesUpdateUnreadDialogs();
     void showsAnIncomingPoll();
@@ -122,6 +123,35 @@ void TestDemoBackend::messagesLoaded() {
     QCOMPARE(messages.size(), 3);
     QVERIFY(!messages.first().id.isEmpty());
     QVERIFY(messages.at(1).outgoing);
+}
+
+// The demo shows the line under the last message of the feed: a group chat names the first
+// viewer, a personal chat shows the count without a name.
+void TestDemoBackend::showsViewersUnderTheLastMessage() {
+    DemoBackend backend;
+    QSignalSpy spy(&backend, &Backend::chatMessagesLoaded);
+    backend.requestChatMessages(QStringLiteral("c-1"));
+    QTRY_VERIFY(spy.count() > 0);
+    const auto messages = spy.first().at(1).value<QVector<Message>>();
+    QCOMPARE(messages.size(), 3);
+    const auto &last = messages.last();
+    QCOMPARE(last.viewers.count, 3);
+    QVERIFY(last.viewers.named);
+    QVERIFY(!last.viewers.firstName.isEmpty());
+    // The list of the viewers of the demo: the people of the demo.
+    std::optional<MessageViewers> viewers;
+    backend.requestMessageViewers(QStringLiteral("c-1"), last.id, false,
+                                  [&viewers](std::optional<MessageViewers> value) { viewers = std::move(value); });
+    QVERIFY(viewers.has_value());
+    QCOMPARE(viewers->people.size(), 3);
+    QCOMPARE(viewers->count, 3);
+
+    QSignalSpy personal(&backend, &Backend::chatMessagesLoaded);
+    backend.requestChatMessages(QStringLiteral("2"));
+    QTRY_VERIFY(personal.count() > 0);
+    const auto one = personal.first().at(1).value<QVector<Message>>().last();
+    QCOMPARE(one.viewers.count, 1);
+    QVERIFY(!one.viewers.named);
 }
 
 void TestDemoBackend::visibleReadsUpdateUnreadDialogs()

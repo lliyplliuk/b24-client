@@ -36,6 +36,8 @@ public:
     void requestTaskChatBadges() override { requestTaskChats(); }
     void voteInMessage(const QString &messageId, const QString &questionId, const QString &answerId) override;
     void requestChatMessages(const QString &chatId) override;
+    void requestMessageViewers(const QString &scopeId, const QString &messageId, bool task,
+                               MessageViewersHandler complete) override;
     void readChatMessages(const QString &dialog, const QStringList &incoming, const QStringList &visible = {}) override;
     void readTaskChatMessages(const QString &task, const QStringList &incoming, const QStringList &visible = {}) override;
     void requestProjects() override;

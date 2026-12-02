@@ -318,6 +318,11 @@ signals:
     void peopleFound(const QString &requestId, const QVector<Person> &people);
     void messageSent(const QString &scopeId, const QString &messageId);
     void chatMessagesSeen(const QString &dialogId, const QStringList &messageIds);
+    // The viewers of the last message of the chat grew: the line under it counts them.
+    void lastMessageViewersChanged(const QString &dialogId, const QString &messageId, int count);
+    // The name of the first viewer of the message: the portal did not send it with the chat,
+    // the list of the viewers answered it.
+    void messageViewersResolved(const QString &scopeId, const QString &messageId, const QString &firstName);
     void chatTypingChanged(const QString &dialogId, const QString &userId, int durationMs);
     void chatAssetsLoaded(const QString &dialogId, ChatAssetKind kind, const QString &cursor,
                           const QVector<ChatAsset> &assets, const QString &nextCursor);

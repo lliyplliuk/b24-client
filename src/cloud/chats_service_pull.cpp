@@ -110,8 +110,30 @@ void ChatsService::handleOpponentReadPull(const QString &dialog, const QJsonObje
         seen.insert(number);
         confirmed.append(id);
     }
-    if (!confirmed.isEmpty())
+    if (!confirmed.isEmpty()) {
         emit chatMessagesSeen(dialog, confirmed);
+        // The line under the last message counts the viewers: the pull of a read adds the reader
+        // to the count of the portal. The history of the chat is not read again.
+        countLastMessageViewer(dialog, user, confirmed);
+    }
+}
+
+void ChatsService::countLastMessageViewer(const QString &dialog, const QString &user,
+                                          const QStringList &confirmed)
+{
+    for (const auto &id : confirmed) {
+        const auto count = m_timeline.countLastMessageViewer(dialog, user, id);
+        if (!count)
+            continue;
+        emit lastMessageViewersChanged(dialog, id, *count);
+        // The name of the first viewer: the portal did not send it with the chat, the list of the
+        // viewers answers it. A personal chat names nobody.
+        const bool task = dialog == m_timeline.activeTaskDialog();
+        const bool open = task ? !m_timeline.activeTask().isEmpty() : dialog == m_timeline.activeDialog();
+        if (!open || groupDialogChatId(dialog) <= 0)
+            continue;
+        m_history.resolveMessageViewerName(task ? m_timeline.activeTask() : dialog, id, task);
+    }
 }
 
 void ChatsService::handleTypingPull(const QString &dialog, const QJsonObject &params)

@@ -180,9 +180,20 @@ DemoBackend::DemoBackend(QObject *parent) : Backend(parent)
         sales[2].reactions = {{QStringLiteral("fire"), 3, true, {people.at(0), people.at(2)}}};
     }
     addDemoRichMessages();
+    // The line under the last message of the feed: the viewers of the portal. A group chat names
+    // the first viewer, a personal chat shows the count without a name, as in the web.
+    for (const auto &chat : m_chats) {
+        auto &messages = m_chatMessages[chat.id];
+        if (messages.isEmpty())
+            continue;
+        const bool group = chat.kind != QLatin1String("im");
+        messages.last().viewers = {group ? 3 : 1, group ? demoPeople().first().name : QString(), group};
+    }
     const auto addTaskMessages = [this](const QString &id, const QString &first, const QString &second) {
         m_taskMessages.insert(id, {{id + QStringLiteral("-m1"), QStringLiteral("Ирина Соколова"), first, ago(50), false, {}},
                                    {id + QStringLiteral("-m2"), QStringLiteral("Вы"), second, ago(40), true, {}}});
+        // The task chat is a group chat: the line names the first viewer.
+        m_taskMessages[id].last().viewers = {3, demoPeople().first().name, true};
     };
     addTaskMessages(QStringLiteral("t-1"), QStringLiteral("Схема готова. Проверь, пожалуйста, какие данные нужны отделу продаж."),
                     QStringLiteral("Проверю и напишу здесь, если чего-то не хватает."));
@@ -262,6 +273,8 @@ void DemoBackend::simulateIncomingMessage(const QString &dialog, const QString &
     auto &messages = task ? m_taskMessages[dialog] : m_chatMessages[dialog];
     messages.append({QString::number(++m_nextMessageId), demoPeople().at(1).name, text,
                      QDateTime::currentDateTimeUtc(), false, {}, true});
+    // The synthetic colleagues read the message right away: the demo shows the line under it.
+    messages.last().viewers = {3, demoPeople().first().name, true};
     publishChatHistory(dialog, task, true);
 }
 
@@ -390,6 +403,25 @@ void DemoBackend::requestChatMessages(const QString &chatId)
         const auto &history = m_taskMessages.contains(chatId) ? m_taskMessages : m_chatMessages;
         emit chatMessagesLoaded(chatId, latest(history.value(chatId), tunables::kPageSizeMessages));
     });
+}
+
+// The list of the viewers of the message: the demo people, as many as the portal counted.
+void DemoBackend::requestMessageViewers(const QString &scopeId, const QString &messageId, bool task,
+                                        MessageViewersHandler complete)
+{
+    const auto &history = task ? m_taskMessages : m_chatMessages;
+    const auto messages = history.value(scopeId);
+    const auto message = std::find_if(messages.cbegin(), messages.cend(),
+                                      [&messageId](const Message &entry) { return entry.id == messageId; });
+    if (message == messages.cend()) {
+        complete(std::nullopt);
+        return;
+    }
+    MessageViewers viewers;
+    for (const auto &person : demoPeople())
+        viewers.people.append({person.id, person.name, {}, {}});
+    viewers.count = message->viewers.count > 0 ? message->viewers.count : qint64(viewers.people.size());
+    complete(viewers);
 }
 
 void DemoBackend::requestProjects()
@@ -529,6 +561,8 @@ void DemoBackend::sendMessage(const QString &scopeId, const QString &text, bool 
         const auto now = QDateTime::currentDateTimeUtc();
         auto &messages = history[scopeId];
         messages.append({id, QStringLiteral("Вы"), text, now, true, {}});
+        // The synthetic colleagues read the message right away: the demo shows the line under it.
+        messages.last().viewers = {3, demoPeople().first().name, true};
         emit messageSent(scope, id);
         publishChatHistory(scopeId, taskChat, true);
     });

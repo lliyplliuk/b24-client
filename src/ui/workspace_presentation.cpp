@@ -1,6 +1,7 @@
 #include "ui/special_message_painter.h"
 #include "ui/workspace_presentation.h"
 #include "ui/chat_widgets.h"
+#include "ui/workspace_viewed_by_line.h"
 
 #include <QFileInfo>
 #include <QMenu>
@@ -295,6 +296,11 @@ void presentMessages(QListWidget *list, QLabel *state, const QVector<Message> &m
         }
         item->setData(workspace::Outgoing, message.outgoing);
         item->setData(workspace::MessageSeen, message.seenByOthers);
+        // The read receipt belongs to the last message of the feed: it answers who saw it.
+        const auto viewedBy = workspace::ViewedByLine(message.viewers);
+        const auto lastWithLine = view == MessageView::History && i == messages.size() - 1 && viewedBy.visible();
+        if (lastWithLine)
+            item->setData(workspace::MessageViewersLine, QVariant::fromValue(message.viewers));
         item->setData(workspace::MessageUnread, view == MessageView::History && message.unread && !message.outgoing);
         item->setData(workspace::MessageAuthor, author);
         item->setData(workspace::ReceiptMessageId, portalTaskIdentifier(message.id));
@@ -320,8 +326,10 @@ void presentMessages(QListWidget *list, QLabel *state, const QVector<Message> &m
         if (unreadBoundary)
             context.prepend(workspace::UnreadMessages);
         context.append(clockLabel(message.createdAt, true));
-        if (message.outgoing && message.seenByOthers)
+        if (message.outgoing && message.seenByOthers && !lastWithLine)
             context.append(QStringLiteral("Просмотрено"));
+        if (lastWithLine)
+            context.append(viewedBy.caption());
         context.removeAll(QString());
         if (message.poll) {
             item->setData(Special::BaseAccessibleText, context.join(QStringLiteral(". ")));

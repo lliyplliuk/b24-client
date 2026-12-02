@@ -3,6 +3,7 @@
 #include "ui/avatar_badge.h"
 #include "ui/forward_dialog.h"
 #include "ui/history_list.h"
+#include "ui/workspace_row_style.h"
 #include "pilot_fixture.h"
 
 #include <QComboBox>
@@ -2123,6 +2124,177 @@ private slots:
         QVERIFY(task);
         check(findAccessible<QListWidget>(task, QStringLiteral("Чат карточки")), true, QStringLiteral("501"));
         QCOMPARE(backend->viewedReceipts.size(), 2);
+    }
+
+    // The line under the last message of the feed: «✓✓ Просмотрено: Алексей Соколов и ещё 5».
+    // It belongs to the last message of the feed, whoever wrote it.
+    void showsViewersLineUnderTheLastMessage_data()
+    {
+        QTest::addColumn<bool>("outgoing");
+        QTest::addColumn<int>("count");
+        QTest::addColumn<QString>("caption");
+        QTest::addColumn<QString>("more");
+        QTest::addColumn<bool>("capture");
+        QTest::newRow("my message, six viewers")
+            << true << 6 << QStringLiteral("Просмотрено: Алексей Соколов и ещё 5") << QStringLiteral("ещё 5") << true;
+        QTest::newRow("other message, three viewers")
+            << false << 3 << QStringLiteral("Просмотрено: Алексей Соколов и ещё 2") << QStringLiteral("ещё 2") << false;
+        QTest::newRow("one viewer")
+            << true << 1 << QStringLiteral("Просмотрено: Алексей Соколов") << QString() << false;
+    }
+
+    void showsViewersLineUnderTheLastMessage()
+    {
+        QFETCH(bool, outgoing);
+        QFETCH(int, count);
+        QFETCH(QString, caption);
+        QFETCH(QString, more);
+        QFETCH(bool, capture);
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        Message earlier;
+        earlier.id = QStringLiteral("700");
+        earlier.author = QStringLiteral("Иван");
+        earlier.text = QStringLiteral("Первое сообщение");
+        Message last;
+        last.id = QStringLiteral("701");
+        last.author = outgoing ? QStringLiteral("Я") : QStringLiteral("Иван");
+        last.text = QStringLiteral("Последнее сообщение");
+        last.outgoing = outgoing;
+        last.viewers = {count, QStringLiteral("Алексей Соколов"), true};
+        backend->messages = {earlier, last};
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(880, 600);
+        window.show();
+        auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
+        QVERIFY(history);
+        QTRY_COMPARE(history->count(), 2);
+        // The line belongs to the last message of the feed, not to the earlier one.
+        QVERIFY(!history->item(0)->data(workspace::MessageViewersLine).isValid());
+        QVERIFY(history->item(1)->data(workspace::MessageViewersLine).isValid());
+        const auto *delegate = static_cast<const workspace::RowPainter *>(history->itemDelegate());
+        const auto index = history->model()->index(1, 0);
+        const auto row = history->visualItemRect(history->item(1));
+        const auto line = delegate->viewedByLine(index, row);
+        QCOMPARE(line.plain + line.more, QStringLiteral("✓✓ ") + caption);
+        QCOMPARE(line.more, more);
+        QVERIFY(!line.nameRect.isEmpty());
+        QVERIFY(line.plainRect.contains(line.nameRect));
+        const auto shot = qEnvironmentVariable("B24_VIEWED_LINE_SCREENSHOT");
+        if (!shot.isEmpty() && capture)
+            QVERIFY(history->viewport()->grab().save(shot));
+        // The caption of the line is read by the screen reader too.
+        QVERIFY(history->item(1)->data(Qt::AccessibleTextRole).toString().contains(caption));
+        // A click on the name opens the list of the viewers.
+        QTest::mouseClick(history->viewport(), Qt::LeftButton, Qt::NoModifier, line.nameRect.center());
+        QTRY_VERIFY(history->findChild<QFrame *>(QStringLiteral("messageViewersMenu")));
+        QPointer<QFrame> menu = history->findChild<QFrame *>(QStringLiteral("messageViewersMenu"));
+        QVERIFY(menu && menu->isVisible());
+        QCOMPARE(backend->viewedReceipts.size(), 1);
+        QCOMPARE(backend->viewedReceipts.last().id, QStringLiteral("701"));
+        menu->close();
+        QTRY_VERIFY(menu.isNull());
+        if (!line.moreRect.isEmpty()) {
+            QTest::mouseClick(history->viewport(), Qt::LeftButton, Qt::NoModifier, line.moreRect.center());
+            QTRY_VERIFY(history->findChild<QFrame *>(QStringLiteral("messageViewersMenu")));
+            menu = history->findChild<QFrame *>(QStringLiteral("messageViewersMenu"));
+            QVERIFY(menu && menu->isVisible());
+            QCOMPARE(backend->viewedReceipts.size(), 2);
+            QCOMPARE(backend->viewedReceipts.last().id, QStringLiteral("701"));
+            menu->close();
+        }
+    }
+
+    // The line of the feed is the same in the chat of a task card.
+    void showsViewersLineInTheTaskCardChat()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        Message message;
+        message.id = QStringLiteral("701");
+        message.author = QStringLiteral("Я");
+        message.text = QStringLiteral("Отправленное сообщение");
+        message.outgoing = true;
+        message.viewers = {6, QStringLiteral("Алексей Соколов"), true};
+        backend->taskMessages = {message};
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(960, 790);
+        window.show();
+        window.openTaskCard(QStringLiteral("501"));
+        auto *task = window.findChild<QDialog *>(QStringLiteral("taskCardDialog"));
+        QVERIFY(task);
+        auto *history = findAccessible<QListWidget>(task, QStringLiteral("Чат карточки"));
+        QVERIFY(history);
+        QTRY_COMPARE(history->count(), 1);
+        const auto *delegate = static_cast<const workspace::RowPainter *>(history->itemDelegate());
+        const auto index = history->model()->index(0, 0);
+        const auto row = history->visualItemRect(history->item(0));
+        const auto line = delegate->viewedByLine(index, row);
+        QCOMPARE(line.plain + line.more, QStringLiteral("✓✓ Просмотрено: Алексей Соколов и ещё 5"));
+    }
+
+    // The portal counted the viewers but named nobody: the count alone opens the list.
+    void opensTheViewersWithoutTheNameOfTheFirstViewer()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        Message message;
+        message.id = QStringLiteral("701");
+        message.author = QStringLiteral("Я");
+        message.text = QStringLiteral("Отправленное сообщение");
+        message.outgoing = true;
+        message.viewers = {6, QString(), true};
+        backend->messages = {message};
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(880, 600);
+        window.show();
+        auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
+        QVERIFY(history);
+        QTRY_COMPARE(history->count(), 1);
+        const auto *delegate = static_cast<const workspace::RowPainter *>(history->itemDelegate());
+        const auto index = history->model()->index(0, 0);
+        const auto row = history->visualItemRect(history->item(0));
+        const auto line = delegate->viewedByLine(index, row);
+        // The count is enough for the link: the name is not needed to open the list.
+        QCOMPARE(line.more, QStringLiteral("ещё 5"));
+        QVERIFY(!line.moreRect.isEmpty());
+        QTest::mouseClick(history->viewport(), Qt::LeftButton, Qt::NoModifier, line.moreRect.center());
+        QTRY_VERIFY(history->findChild<QFrame *>(QStringLiteral("messageViewersMenu")));
+        QVERIFY(history->findChild<QFrame *>(QStringLiteral("messageViewersMenu"))->isVisible());
+        QCOMPARE(backend->viewedReceipts.size(), 1);
+        QCOMPARE(backend->viewedReceipts.last().id, QStringLiteral("701"));
+    }
+
+    // A narrow message has a narrow bubble: the line of the feed is as wide as the feed, the name
+    // gives way and the «ещё N» stays visible.
+    void keepsTheViewersLineWideOnANarrowMessage()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        Message message;
+        message.id = QStringLiteral("701");
+        message.author = QStringLiteral("Я");
+        message.text = QStringLiteral("Ок");
+        message.outgoing = true;
+        message.viewers = {6, QStringLiteral("Алексей Соколов Петрович Виноградов-Александровский-"
+                                             "Оболенский-Сафонов-Шереметьев"), true};
+        backend->messages = {message};
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(880, 600);
+        window.show();
+        auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
+        QVERIFY(history);
+        QTRY_COMPARE(history->count(), 1);
+        const auto *delegate = static_cast<const workspace::RowPainter *>(history->itemDelegate());
+        const auto index = history->model()->index(0, 0);
+        const auto row = history->visualItemRect(history->item(0));
+        const auto line = delegate->viewedByLine(index, row);
+        // The «ещё 5» is inside the line and inside the feed.
+        QCOMPARE(line.more, QStringLiteral("ещё 5"));
+        QVERIFY(!line.moreRect.isEmpty());
+        QVERIFY(line.moreRect.right() <= row.right());
+        QVERIFY(line.plainRect.right() <= line.moreRect.left());
+        // The name is elided: it does not push the «ещё 5» out of the line.
+        QVERIFY(line.plain.contains(QChar(0x2026)));
+        QVERIFY(line.plain.length() < QStringLiteral("✓✓ Просмотрено: "
+                                                      "Алексей Соколов Петрович Виноградов-Александровский-"
+                                                      "Оболенский-Сафонов-Шереметьев и ").length());
     }
 
     void ownAndIncomingMessagesShareLeftAlignmentAndKeepDifferentColors()

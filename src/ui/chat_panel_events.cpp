@@ -9,6 +9,7 @@
 #include "ui/workspace_directory.h"
 #include "ui/workspace_presentation.h"
 #include "ui/workspace_message_previews.h"
+#include "ui/workspace_viewed_by_line.h"
 #include <QApplication>
 #include <QLineEdit>
 #include <QMenu>
@@ -262,6 +263,16 @@ void ChatPanel::connectBackend()
             mark(card->messageList());
         if (m_currentChatId == dialog)
             mark(m_chatMessages);
+    });
+    connect(m_backend, &Backend::messageViewersResolved, this,
+            [this](const QString &scope, const QString &messageId, const QString &name) {
+        if (m_currentChatId == scope)
+            workspace::applyViewedByName(m_chatMessages, messageId, name);
+    });
+    connect(m_backend, &Backend::lastMessageViewersChanged, this,
+            [this](const QString &dialog, const QString &messageId, int count) {
+        if (m_currentChatId == dialog)
+            workspace::applyViewedByCount(m_chatMessages, messageId, count);
     });
     connect(m_backend, &Backend::chatTypingChanged, this, &ChatPanel::handleChatTyping);
     connect(m_backend, &Backend::chatActionSucceeded, this, [this](const QString &dialog, const QString &message) {

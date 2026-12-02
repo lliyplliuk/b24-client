@@ -1,5 +1,8 @@
 #include "cloud_fixture.h"
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSignalSpy>
 #include <QTest>
 #include <QTimer>
@@ -24,6 +27,8 @@ private slots:
     void catchesUpWhenAnActiveChatStopsReceivingPush();
     void refreshesVisibleInactiveHistory_data();
     void refreshesVisibleInactiveHistory();
+    void refreshesTheViewersOfTheLastMessageOnOpponentRead();
+    void keepsTheHistoryWhenTheReadIsNotTheLastMessage();
     void dispatchesPullByModuleAndDeduplicatesAcrossModules();
     void routesANewModuleAndKeepsWatchesWithTheAccount();
 };
@@ -426,6 +431,89 @@ void TestCloudPull::refreshesVisibleInactiveHistory()
     QCOMPARE(history.size(), 4);
     QVERIFY(fixture.requestsFor(QStringLiteral("im.v2.Chat.Message.read")).isEmpty());
     QVERIFY(fixture.requestsFor(QStringLiteral("applyFilter")).isEmpty());
+}
+
+// The read receipt of the last message: the pull of the read of the opponent counts the reader
+// in the line under the last message. The history of the chat is not read again.
+void TestCloudPull::refreshesTheViewersOfTheLastMessageOnOpponentRead()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    fixture.route(QStringLiteral("im.v2.Chat.load"), [](const Request &) {
+        return cloud_test::ajaxResult(QJsonDocument(QJsonObject{
+            {"chatId", 91},
+            {"chat", QJsonObject{{"id", 91}, {"dialogId", "chat91"}, {"role", "member"}}},
+            {"messages", QJsonArray{QJsonObject{{"id", 730}, {"chatId", 91}, {"authorId", 11},
+                                                {"text", "Моё сообщение"}}}},
+            {"users", QJsonArray{QJsonObject{{"id", 11}, {"name", "Анна"}}}}})
+                                          .toJson(QJsonDocument::Compact));
+    });
+    CloudBackend backend(fixture.session(), true);
+    backend.setVisibleAreas({QString(area::chats)});
+    backend.setWorkspaceVisible(true);
+    backend.setForeground(true);
+    QSignalSpy history(&backend, &Backend::chatMessagesLoaded);
+    QSignalSpy viewers(&backend, &Backend::lastMessageViewersChanged);
+    backend.start();
+    backend.requestChatMessages(QStringLiteral("chat91"));
+    QTRY_COMPARE(history.size(), 1);
+    const auto loads = fixture.requestsFor(QStringLiteral("im.v2.Chat.load")).size();
+    const auto messages = history.first().at(1).value<QVector<Message>>();
+    QCOMPARE(messages.size(), 1);
+    // Nobody read the message yet: the line has nothing to say.
+    QCOMPARE(messages.first().viewers.count, 0);
+
+    // The colleague read the message: the line counts the reader.
+    fixture.pushIm(QStringLiteral("opponent-read"), QStringLiteral("readMessageOpponent"),
+                   {{"chatId", 91}, {"dialogId", "chat91"}, {"userId", 22},
+                    {"viewedMessages", QJsonArray{730}}});
+    QVERIFY(fixture.waitForPullDelivery());
+    QTRY_COMPARE(viewers.size(), 1);
+    QCOMPARE(viewers.first().at(0).toString(), QStringLiteral("chat91"));
+    QCOMPARE(viewers.first().at(1).toString(), QStringLiteral("730"));
+    QCOMPARE(viewers.first().at(2).toInt(), 1);
+    // The history of the open chat is not read again for the line.
+    QTest::qWait(800);
+    QCOMPARE(fixture.requestsFor(QStringLiteral("im.v2.Chat.load")).size(), loads);
+    QCOMPARE(history.size(), 1);
+}
+
+// The pull of a read of an earlier message says nothing about the line under the last message:
+// the history of the open chat is not read again.
+void TestCloudPull::keepsTheHistoryWhenTheReadIsNotTheLastMessage()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    fixture.route(QStringLiteral("im.v2.Chat.load"), [](const Request &) {
+        return cloud_test::ajaxResult(QJsonDocument(QJsonObject{
+            {"chatId", 91},
+            {"chat", QJsonObject{{"id", 91}, {"dialogId", "chat91"}, {"role", "member"}}},
+            {"messages", QJsonArray{QJsonObject{{"id", 730}, {"chatId", 91}, {"authorId", 11},
+                                                {"text", "Первое сообщение"}},
+                                     QJsonObject{{"id", 731}, {"chatId", 91}, {"authorId", 11},
+                                                 {"text", "Последнее сообщение"}}}},
+            {"users", QJsonArray{QJsonObject{{"id", 11}, {"name", "Анна"}}}}})
+                                          .toJson(QJsonDocument::Compact));
+    });
+    CloudBackend backend(fixture.session(), true);
+    backend.setVisibleAreas({QString(area::chats)});
+    backend.setWorkspaceVisible(true);
+    backend.setForeground(true);
+    QSignalSpy history(&backend, &Backend::chatMessagesLoaded);
+    backend.start();
+    backend.requestChatMessages(QStringLiteral("chat91"));
+    QTRY_COMPARE(history.size(), 1);
+    const auto loads = fixture.requestsFor(QStringLiteral("im.v2.Chat.load")).size();
+    QCOMPARE(loads, 1);
+    // The colleague read the first message, not the last one: the line does not change and the
+    // history of the open chat is not read again.
+    fixture.pushIm(QStringLiteral("opponent-read"), QStringLiteral("readMessageOpponent"),
+                   {{"chatId", 91}, {"dialogId", "chat91"}, {"userId", 22},
+                    {"viewedMessages", QJsonArray{730}}});
+    QVERIFY(fixture.waitForPullDelivery());
+    QTest::qWait(800);
+    QCOMPARE(fixture.requestsFor(QStringLiteral("im.v2.Chat.load")).size(), loads);
+    QCOMPARE(history.size(), 1);
 }
 
 // Minimized or closed to the tray, the chat list must still learn about a new message from the pull socket:

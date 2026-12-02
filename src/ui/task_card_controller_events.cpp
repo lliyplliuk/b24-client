@@ -6,6 +6,7 @@
 #include "ui/chat_widgets.h"
 #include "ui/workspace_message_previews.h"
 #include "ui/workspace_presentation.h"
+#include "ui/workspace_viewed_by_line.h"
 
 namespace bx {
 
@@ -156,6 +157,18 @@ void TaskCardController::connectBackend()
             emit avatarRowsChanged();
             emit avatarsRequested();
         }
+    });
+
+    connect(m_backend, &Backend::messageViewersResolved, this,
+            [this](const QString &scope, const QString &messageId, const QString &name) {
+        if (m_card && scope == m_card->taskId())
+            workspace::applyViewedByName(m_card->messageList(), messageId, name);
+    });
+
+    connect(m_backend, &Backend::lastMessageViewersChanged, this,
+            [this](const QString &dialog, const QString &messageId, int count) {
+        if (m_card && m_card->taskChatDialogId() == dialog)
+            workspace::applyViewedByCount(m_card->messageList(), messageId, count);
     });
 
     connect(m_backend, &Backend::messageSent, this, [this](const QString &scope, const QString &) {

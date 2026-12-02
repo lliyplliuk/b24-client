@@ -196,6 +196,9 @@ private slots:
     void labelsOnlyVerifiedTaskCreationNotices();
     void enrichesTaskLinkPreviewWithCurrentStage();
     void loadsOnlyViewersOfTheExactOutgoingMessage();
+    void decodesViewersOfTheLastMessage();
+    void namesTheFirstViewerFromTheViewersList();
+    void retriesTheViewerNameAfterAFailedRequest();
     void streamsOriginalPhotoAndCancelsIndependently();
 };
 
@@ -1614,7 +1617,11 @@ void TestCloudChannels::loadsOnlyViewersOfTheExactOutgoingMessage()
     backend.requestChatMessages(dialog);
     QTRY_COMPARE(loaded.size(), 1);
     QVERIFY(!call(dialog, QStringLiteral("72"), false)->value());
-    QVERIFY(fixture.matching(path).isEmpty());
+    // The client names the first viewer of the last message of the chat: it asks the portal for
+    // the list of the viewers. No other message of the chat is ever asked for.
+    QTRY_VERIFY(!fixture.matching(path).isEmpty());
+    for (const auto &request : fixture.matching(path))
+        QCOMPARE(request.field(QStringLiteral("id")), message);
     const auto viewers = call(dialog, message, false);
     QTRY_VERIFY(viewers->has_value());
     QVERIFY(viewers->value());
@@ -1631,20 +1638,168 @@ void TestCloudChannels::loadsOnlyViewersOfTheExactOutgoingMessage()
     const auto rejected = call(taskId, message, true);
     QTRY_VERIFY(rejected->has_value());
     QVERIFY(!rejected->value());
-    QCOMPARE(fixture.matching(path).size(), 2);
+    // The name of the viewer, the chat and the chat of the task.
+    QCOMPARE(fixture.matching(path).size(), 3);
     wrongHistory = true;
     backend.requestChatMessages(dialog);
     QTRY_COMPARE(loaded.size(), 2);
     const auto mismatchedHistory = call(dialog, QStringLiteral("81"), false);
     QTRY_VERIFY(mismatchedHistory->has_value());
     QVERIFY(!mismatchedHistory->value());
-    QCOMPARE(fixture.matching(path).size(), 2);
+    QCOMPARE(fixture.matching(path).size(), 3);
     wrongHistory = false;
     member = false;
     backend.requestChatMessages(dialog);
     QTRY_COMPARE(loaded.size(), 3);
     QVERIFY(!call(dialog, message, false)->value());
-    QCOMPARE(fixture.matching(path).size(), 2);
+    QCOMPARE(fixture.matching(path).size(), 3);
+}
+
+// The portal describes the viewers of the last message of the chat: chat.lastMessageViews carries
+// the number of the viewers and the first of them. The line under the last message of the feed
+// is built from these numbers, whoever wrote the message.
+void TestCloudChannels::decodesViewersOfTheLastMessage()
+{
+    Fixture fixture;
+    QVERIFY(fixture.listen());
+    fixture.responder = [&](const Request &request) {
+        if (request.action() == QStringLiteral("main.bitrix.main.controller.loadext.resolveextensions"))
+            return ajax(R"([{"extension":"socialnetwork.v2.current-user","settings":{"id":9}}])");
+        if (request.action() == loadAction) {
+            const auto dialog = request.field(QStringLiteral("dialogId"));
+            if (dialog == QLatin1String("chat73")) {
+                // A group chat: the portal names the first viewer of the last message.
+                return ajax(R"({"chatId":73,"chat":{"id":73,"dialogId":"chat73","role":"member",
+                    "lastMessageViews":{"messageId":71,"countOfViewers":6,
+                        "firstViewers":[{"userId":18,"userName":"Алексей Соколов",
+                                         "date":"2026-11-30T10:00:00+03:00"}]}},
+                    "messages":[{"id":71,"chatId":73,"authorId":9,"text":"My message"},
+                                {"id":70,"chatId":73,"authorId":18,"text":"Earlier message"}]})");
+            }
+            // A personal chat: the count without a name, as in the web.
+            return ajax(R"({"chat":{"id":22,"dialogId":"22","role":"member",
+                "lastMessageViews":{"messageId":81,"countOfViewers":2,
+                    "firstViewers":[{"userId":18,"userName":"Мария"}]}},
+                "messages":[{"id":81,"authorId":9,"text":"My message"}]})");
+        }
+        return ajax("{}");
+    };
+    CloudBackend backend(fixture.session(), true);
+    backend.start();
+    const auto byId = [](const QVector<Message> &messages, const QString &id) {
+        for (const auto &message : messages)
+            if (message.id == id)
+                return message;
+        return Message{};
+    };
+    QSignalSpy history(&backend, &Backend::chatMessagesLoaded);
+    backend.requestChatMessages(QStringLiteral("chat73"));
+    QTRY_COMPARE(history.size(), 1);
+    const auto group = history.first().at(1).value<QVector<Message>>();
+    QCOMPARE(group.size(), 2);
+    // The last message of the feed carries the viewers of the portal.
+    const auto last = byId(group, QStringLiteral("71"));
+    QCOMPARE(last.viewers.count, 6);
+    QCOMPARE(last.viewers.firstName, QStringLiteral("Алексей Соколов"));
+    QVERIFY(last.viewers.named);
+    // An earlier message of the same chat carries nothing.
+    QCOMPARE(byId(group, QStringLiteral("70")).viewers.count, 0);
+
+    QSignalSpy personal(&backend, &Backend::chatMessagesLoaded);
+    backend.requestChatMessages(QStringLiteral("22"));
+    QTRY_COMPARE(personal.size(), 1);
+    const auto one = byId(personal.first().at(1).value<QVector<Message>>(), QStringLiteral("81"));
+    QCOMPARE(one.viewers.count, 2);
+    QVERIFY(!one.viewers.named);
+}
+
+// The portal does not always name the first viewer of the last message. Then the client asks
+// for the list of the viewers with the same operation and takes the name from the answer.
+void TestCloudChannels::namesTheFirstViewerFromTheViewersList()
+{
+    Fixture fixture;
+    QVERIFY(fixture.listen());
+    fixture.responder = [&](const Request &request) {
+        if (request.action() == QStringLiteral("main.bitrix.main.controller.loadext.resolveextensions"))
+            return ajax(R"([{"extension":"socialnetwork.v2.current-user","settings":{"id":9}}])");
+        if (request.action() == loadAction) {
+            return ajax(R"({"chatId":73,"chat":{"id":73,"dialogId":"chat73","role":"member",
+                "lastMessageViews":{"messageId":71,"countOfViewers":6}},
+                "messages":[{"id":71,"chatId":73,"authorId":9,"text":"My message"}]})");
+        }
+        if (request.url.path() == QStringLiteral("/rest/im.v2.Chat.Message.tailViewers.json")) {
+            return result(R"({"views":[{"id":1,"messageId":71,"userId":18},
+                {"id":2,"messageId":71,"userId":9}],
+                "users":[{"id":18,"name":"Алексей Соколов"}]})");
+        }
+        return ajax("{}");
+    };
+    CloudBackend backend(fixture.session(), true);
+    backend.start();
+    QSignalSpy history(&backend, &Backend::chatMessagesLoaded);
+    QSignalSpy resolved(&backend, &Backend::messageViewersResolved);
+    backend.requestChatMessages(QStringLiteral("chat73"));
+    QTRY_COMPARE(history.size(), 1);
+    const auto messages = history.first().at(1).value<QVector<Message>>();
+    QCOMPARE(messages.size(), 1);
+    // The portal counted the viewers, but named nobody.
+    QCOMPARE(messages.first().viewers.count, 6);
+    QVERIFY(messages.first().viewers.firstName.isEmpty());
+    // The list of the viewers answers with the name of the first one.
+    QTRY_COMPARE(resolved.size(), 1);
+    QCOMPARE(resolved.first().at(0).toString(), QStringLiteral("chat73"));
+    QCOMPARE(resolved.first().at(1).toString(), QStringLiteral("71"));
+    QCOMPARE(resolved.first().at(2).toString(), QStringLiteral("Алексей Соколов"));
+}
+
+// The portal does not always answer with the name. A failed answer must not block the next
+// question: the line keeps the count of the viewers and asks again the next time.
+void TestCloudChannels::retriesTheViewerNameAfterAFailedRequest()
+{
+    Fixture fixture;
+    QVERIFY(fixture.listen());
+    bool answer = false;
+    fixture.responder = [&](const Request &request) {
+        if (request.action() == QStringLiteral("main.bitrix.main.controller.loadext.resolveextensions"))
+            return ajax(R"([{"extension":"socialnetwork.v2.current-user","settings":{"id":9}}])");
+        if (request.action() == loadAction) {
+            return ajax(R"({"chatId":73,"chat":{"id":73,"dialogId":"chat73","role":"member",
+                "lastMessageViews":{"messageId":71,"countOfViewers":6}},
+                "messages":[{"id":71,"chatId":73,"authorId":9,"text":"My message"}]})");
+        }
+        if (request.url.path() == QStringLiteral("/rest/im.v2.Chat.Message.tailViewers.json")) {
+            if (!answer)
+                return result("{}");
+            return result(R"({"views":[{"id":1,"messageId":71,"userId":18}],
+                "users":[{"id":18,"name":"Алексей Соколов"}]})");
+        }
+        return ajax("{}");
+    };
+    CloudBackend backend(fixture.session(), true);
+    backend.start();
+    const auto path = QStringLiteral("/rest/im.v2.Chat.Message.tailViewers.json");
+    QSignalSpy history(&backend, &Backend::chatMessagesLoaded);
+    QSignalSpy resolved(&backend, &Backend::messageViewersResolved);
+    backend.requestChatMessages(QStringLiteral("chat73"));
+    QTRY_COMPARE(history.size(), 1);
+    // The portal counted the viewers, but named nobody.
+    const auto messages = history.first().at(1).value<QVector<Message>>();
+    QCOMPARE(messages.size(), 1);
+    QCOMPARE(messages.first().viewers.count, 6);
+    QVERIFY(messages.first().viewers.firstName.isEmpty());
+    // The question was asked and the portal did not answer it.
+    QTRY_COMPARE(fixture.matching(path).size(), 1);
+    QVERIFY(resolved.isEmpty());
+    // The next showing of the chat asks again: the failed answer does not block the question.
+    backend.requestChatMessages(QStringLiteral("chat73"));
+    QTRY_COMPARE(history.size(), 2);
+    QTRY_COMPARE(fixture.matching(path).size(), 2);
+    // The portal answers with the name: the line gets it.
+    answer = true;
+    backend.requestChatMessages(QStringLiteral("chat73"));
+    QTRY_COMPARE(history.size(), 3);
+    QTRY_COMPARE(resolved.size(), 1);
+    QCOMPARE(resolved.first().at(2).toString(), QStringLiteral("Алексей Соколов"));
 }
 
 void TestCloudChannels::streamsOriginalPhotoAndCancelsIndependently()

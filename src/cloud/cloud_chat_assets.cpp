@@ -221,4 +221,27 @@ void CloudBackend::requestMessageViewers(const QString &scopeId, const QString &
     });
 }
 
+void CloudBackend::resolveMessageViewerName(const QString &scopeId, const QString &messageId, bool task)
+{
+    const auto dialog = task ? m_timeline.taskDialog(scopeId) : validDialog(scopeId);
+    const auto id = positiveId(messageId);
+    if (dialog.isEmpty() || id <= 0)
+        return;
+    const auto key = dialog + QLatin1Char(':') + QString::number(id);
+    if (m_messageViewerNames.contains(key))
+        return;
+    requestMessageViewers(scopeId, messageId, task,
+        [this, scopeId, messageId, key](std::optional<MessageViewers> result) {
+            const auto name = result && !result->people.isEmpty() ? result->people.first().name : QString();
+            if (name.isEmpty()) {
+                // The portal named nobody or the request failed: the question is asked again the
+                // next time the chat is shown.
+                m_messageViewerNames.remove(key);
+                return;
+            }
+            m_messageViewerNames.insert(key, name);
+            emit messageViewersResolved(scopeId, messageId, name);
+        });
+}
+
 } // namespace bx

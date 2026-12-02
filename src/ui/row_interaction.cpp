@@ -239,6 +239,16 @@ std::function<void()> RowPainter::rowActionAt(const QModelIndex &index, const QR
         return [this, id = index.data(ReceiptMessageId).toString(), receipt] {
             m_messageViewers(id, m_view->viewport()->mapToGlobal(receipt.bottomLeft()));
         };
+    if (m_messageViewers) {
+        // The name of the first viewer and the «ещё N» open the list of the viewers.
+        const auto viewed = viewedByLine(index, row);
+        const auto clicked = viewed.nameRect.contains(point) ? viewed.nameRect
+            : viewed.moreRect.contains(point) ? viewed.moreRect : QRect();
+        if (!clicked.isEmpty())
+            return [this, id = index.data(ReceiptMessageId).toString(), clicked] {
+                m_messageViewers(id, m_view->viewport()->mapToGlobal(clicked.bottomLeft()));
+            };
+    }
     if (canReact(index)) {
         for (const auto &target : reactionTargets(index, messageBubble(row, index))) {
             if (target.rect.contains(point))

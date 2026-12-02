@@ -4,6 +4,7 @@
 #include "ui/preview_animation.h"
 #include "ui/typography.h"
 #include "ui/workspace_row_style.h"
+#include "ui/workspace_viewed_by_line.h"
 
 #include <QCache>
 #include <QPersistentModelIndex>
@@ -58,6 +59,9 @@ public:
     static bool hasPhotoPreview(const QModelIndex &index, const MessageFile &file);
     static bool downloadable(const MessageFile &file);
     void setMessageViewersHandler(std::function<void(const QString &, const QPoint &)> handler);
+    // The read receipt under the last message of the feed: its parts, so a click can open
+    // the list of the viewers.
+    ViewedByLineLayout viewedByLine(const QModelIndex &index, const QRect &row) const;
     // Hit test of the drawn message body: returns the href under the viewport point.
     QString anchorAt(const QModelIndex &index, const QRect &row, const QPoint &viewportPos) const;
     QString linkAt(const QModelIndex &index, const QRect &row, const QPoint &point) const;
@@ -150,6 +154,7 @@ private:
     static constexpr int galleryWidthLimit = 432;
     static constexpr int galleryGap = 5;
     static constexpr int messageTimeHeight = 19;
+    static constexpr int messageViewedLineHeight = 20;
     static int messageWidth(int width);
     static int bubbleWidth(int available, const QString &text, int headingWidth, bool block);
     QRect messageBubble(const QRect &row, const QModelIndex &index) const;
@@ -165,6 +170,8 @@ private:
     static QString deliveryText(const QModelIndex &index);
     static QRect deliveryRect(const QRect &bubble);
     QRect viewersReceipt(const QModelIndex &index, const QRect &row) const;
+    int viewedByLineHeight(const QModelIndex &index) const;
+    QRect viewedByLineRect(const QRect &row, const QModelIndex &index) const;
 
     struct ReactionTarget {
         QRect rect;

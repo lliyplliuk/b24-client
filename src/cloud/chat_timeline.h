@@ -55,9 +55,19 @@ public:
         QSet<qint64> seenByOthers;
         QStringList pendingReadIds;
         QString pendingReadTask;
+        // The read receipt of the last message of the chat: the line under it counts the viewers.
+        QString lastMessageId;
+        int lastMessageViewers = 0;
+        // The users that read the last message after the count of the portal.
+        QSet<QString> lastMessageReaders;
     };
     DialogMessageState &dialogMessageState(const QString &dialog);
     const DialogMessageState *findMessageState(const QString &dialog) const;
+    // The line under the last message of the chat: the portal counted its viewers, the pull of a
+    // read adds the reader to that count.
+    void rememberLastMessageViewers(const QString &dialog, const QString &messageId, int viewers);
+    std::optional<int> countLastMessageViewer(const QString &dialog, const QString &user,
+                                              const QString &messageId);
     quint64 historyGeneration(const QString &dialog) const;
     qint64 lastReadId(const QString &dialog) const;
     const QHash<QString, RecentOverlay> &overlays() const { return recentOverlays; }

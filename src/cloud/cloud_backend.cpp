@@ -93,6 +93,7 @@ CloudBackend::CloudBackend(Session session, bool allowLoopback, QObject *parent)
     connect(&m_chats, &ChatsService::notificationStateEvent, &m_notices, &NotificationsService::handleNotificationStatePull);
     connect(&m_chats, &ChatsService::incomingNoticeEvent, &m_notices, &NotificationsService::handleIncomingNoticePull);
     connect(&m_chats, &ChatsService::chatMessagesSeen, this, &Backend::chatMessagesSeen);
+    connect(&m_chats, &ChatsService::lastMessageViewersChanged, this, &Backend::lastMessageViewersChanged);
     connect(&m_chats, &ChatsService::chatTypingChanged, this, &Backend::chatTypingChanged);
     connect(&m_chats, &ChatsService::messagePollUnavailable, this, &Backend::messagePollUnavailable);
     connect(&m_chats, &ChatsService::messagePollUpdated, this, &Backend::messagePollUpdated);
@@ -295,6 +296,7 @@ void CloudBackend::resetAccountScopedState()
     m_registeredMessageFileUrls.clear();
     m_messageViewerMembership.clear();
     m_messageViewerCounts.clear();
+    m_messageViewerNames.clear();
 
     m_pull.reset();
     m_watches.reset();
@@ -415,6 +417,7 @@ void CloudBackend::rejectSession()
     m_portalHttp.invalidateHistory(true);
     m_messageViewerMembership.clear();
     m_messageViewerCounts.clear();
+    m_messageViewerNames.clear();
     ++m_sessionRevision;
     auto completion = std::exchange(m_sessionConfirmationCallback, {});
     cancelSessionConfirmation();

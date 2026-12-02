@@ -290,6 +290,7 @@ add_library(bxwidgets STATIC
     src/ui/workspace_row_style.cpp
     src/ui/workspace_rows.cpp
     src/ui/workspace_theme.cpp
+    src/ui/workspace_viewed_by_line.cpp
     src/ui/theme.cpp
     src/ui/widget_role.cpp
     src/ui/avatar_badge.cpp

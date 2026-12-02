@@ -72,6 +72,9 @@ public:
     void requestAvatar(const QUrl &url) override;
     void requestMessageViewers(const QString &scopeId, const QString &messageId, bool task,
                                MessageViewersHandler complete) override;
+    // The name of the first viewer, when the chat did not carry it: the same operation as the
+    // list of the viewers answers it.
+    void resolveMessageViewerName(const QString &scopeId, const QString &messageId, bool task) override;
     void requestMessageImage(const QUrl &url) override;
     void requestMessageLinkPreview(const QUrl &url, LinkPreviewHandler complete) override;
     void requestChatMessages(const QString &dialogId) override;
@@ -329,6 +332,9 @@ private:
     QVector<Message> decodeMessages(const QJsonObject &data, bool sortChronologically, const QString &dialog = {}) const override;
     mutable QCache<QString, bool> m_messageViewerMembership{tunables::kPageSizeChats};
     mutable QCache<QString, qint64> m_messageViewerCounts{4 * tunables::kPageSizeMessages};
+    // The name of the first viewer of a message, once the portal answered it. It lives next to
+    // the counts of the viewers and is cleared with them.
+    mutable QHash<QString, QString> m_messageViewerNames;
     struct MessageFileSource {
         qint64 size;
         bool photo;

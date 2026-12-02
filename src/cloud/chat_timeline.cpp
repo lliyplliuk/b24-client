@@ -52,6 +52,29 @@ const ChatTimeline::DialogMessageState *ChatTimeline::findMessageState(const QSt
     return it == dialogMessageStates.cend() ? nullptr : &it.value();
 }
 
+// The portal counted the viewers of the last message of the chat. The count stands until the
+// history is read again: the readers that come after it are counted apart.
+void ChatTimeline::rememberLastMessageViewers(const QString &dialog, const QString &messageId, int viewers)
+{
+    auto &state = dialogMessageState(dialog);
+    state.lastMessageId = messageId;
+    state.lastMessageViewers = viewers;
+    state.lastMessageReaders.clear();
+}
+
+// The pull of a read: the line under the last message counts the reader. The count of the portal
+// stands, the readers that came after it are added to it.
+std::optional<int> ChatTimeline::countLastMessageViewer(const QString &dialog, const QString &user,
+                                                        const QString &messageId)
+{
+    auto &state = dialogMessageState(dialog);
+    if (state.lastMessageId.isEmpty() || state.lastMessageId != messageId)
+        return std::nullopt;
+    if (!state.lastMessageReaders.contains(user))
+        state.lastMessageReaders.insert(user);
+    return state.lastMessageViewers + state.lastMessageReaders.size();
+}
+
 quint64 ChatTimeline::historyGeneration(const QString &dialog) const
 {
     const auto *state = findMessageState(dialog);

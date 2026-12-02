@@ -12,10 +12,12 @@
 #include "cloud/cloud_backend.h"
 #include "ui/chat_panel.h"
 #include "ui/chat_view_bar.h"
+#include "ui/row_painter.h"
 #include "ui/section_rail_painter.h"
 #include "ui/workspace_row_style.h"
 
 #include <QInputDialog>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMap>
@@ -43,6 +45,7 @@ struct WorldChat {
     QVector<WorldMessage> messages;
     qint64 readThrough = 0; // the current user's read cursor
     bool muted = false;     // the notifications of the chat are off
+    int viewers = 0;        // the portal counts the viewers of the last message of the chat
 };
 
 // The portal side of the scenarios. Me = user 11, colleague = user 22.
@@ -87,6 +90,18 @@ public:
         for (const auto &message : chats.value(chat).messages)
             count += message.author != me && message.id > chats.value(chat).readThrough;
         return count;
+    }
+
+    // The colleagues read the last message of the chat: the portal counts the viewers of it and
+    // names the first one, and the pull tells the client about the read.
+    void readByColleague(int chat, int count = 1)
+    {
+        auto &state = chats[chat];
+        state.viewers = count;
+        const auto id = state.messages.last().id;
+        fixture.pushIm(QStringLiteral("read%1").arg(id), QStringLiteral("readMessageOpponent"),
+                       {{QStringLiteral("chatId"), chat}, {QStringLiteral("dialogId"), QStringLiteral("chat%1").arg(chat)},
+                        {QStringLiteral("userId"), colleague}, {QStringLiteral("viewedMessages"), QJsonArray{id}}});
     }
 
     // A colleague writes: the message exists on the portal and arrives over pull.
@@ -214,10 +229,21 @@ public:
             QJsonArray fileRows;
             for (const auto &file : files)
                 fileRows.append(file);
+            QJsonObject chatRow{{QStringLiteral("id"), id}, {QStringLiteral("dialogId"), dialog},
+                                {QStringLiteral("name"), chat.name}, {QStringLiteral("type"), QStringLiteral("chat")},
+                                {QStringLiteral("role"), QStringLiteral("member")},
+                                {QStringLiteral("lastId"), chat.readThrough}, {QStringLiteral("counter"), unread(id)}};
+            if (chat.viewers > 0) {
+                // The portal describes the viewers of the last message of the chat.
+                chatRow.insert(QStringLiteral("lastMessageViews"),
+                               QJsonObject{{QStringLiteral("messageId"), chat.messages.last().id},
+                                           {QStringLiteral("countOfViewers"), chat.viewers},
+                                           {QStringLiteral("firstViewers"),
+                                            QJsonArray{QJsonObject{{QStringLiteral("userId"), colleague},
+                                                                  {QStringLiteral("userName"), QStringLiteral("Мария")}}}}});
+            }
             return json({{QStringLiteral("chatId"), id},
-                         {QStringLiteral("chat"), QJsonObject{{QStringLiteral("id"), id}, {QStringLiteral("dialogId"), dialog},
-                             {QStringLiteral("name"), chat.name}, {QStringLiteral("type"), QStringLiteral("chat")},
-                             {QStringLiteral("lastId"), chat.readThrough}, {QStringLiteral("counter"), unread(id)}}},
+                         {QStringLiteral("chat"), chatRow},
                          {QStringLiteral("messages"), messages}, {QStringLiteral("additionalMessages"), additional},
                          {QStringLiteral("files"), fileRows}, {QStringLiteral("users"), users()},
                          {QStringLiteral("hasPrevPage"), first > 0}});
@@ -251,6 +277,16 @@ public:
                          {QStringLiteral("counter"), unread(id)}});
         });
         fixture.route(QStringLiteral("im.v2.Anchor.read"), cloud_test::ajaxResult("true"));
+        // The list of the viewers of a message: the colleague who read it.
+        fixture.route(QStringLiteral("/rest/im.v2.Chat.Message.tailViewers.json"),
+                      [this](const Request &request) {
+            const auto id = request.field(QStringLiteral("id"));
+            const QJsonObject result{
+                {"views", QJsonArray{QJsonObject{{"id", 1}, {"messageId", id.toLongLong()},
+                                                 {"userId", colleague}}}},
+                {"users", QJsonArray{QJsonObject{{"id", colleague}, {"name", "Мария"}}}}};
+            return QByteArray("{\"result\":") + QJsonDocument(result).toJson(QJsonDocument::Compact) + "}";
+        });
         fixture.route(QStringLiteral("/rest/im.chat.mute.json"), [this](const Request &request) {
             const int id = chatOf(request.field(QStringLiteral("DIALOG_ID")));
             if (!chats.contains(id))
@@ -465,6 +501,19 @@ public:
                 return true;
         }
         return false;
+    }
+
+    // The line under the last message of the feed, as it is drawn: «✓✓ Просмотрено: …».
+    QString viewersLine() const
+    {
+        auto *list = history();
+        if (!list || list->count() == 0)
+            return {};
+        const auto *delegate = static_cast<const workspace::RowPainter *>(list->itemDelegate());
+        const auto index = list->model()->index(list->count() - 1, 0);
+        const auto row = list->visualItemRect(list->item(list->count() - 1));
+        const auto line = delegate->viewedByLine(index, row);
+        return line.plain + line.more;
     }
 
     // Scrolls the feed up: the newest messages leave the screen.

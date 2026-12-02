@@ -72,6 +72,8 @@ constexpr int MessageReactionPeople = Qt::UserRole + 60;
 constexpr int MessageReactionAvatars = Qt::UserRole + 61;
 // The notifications of the chat are off for the current user.
 constexpr int ChatMuted = Qt::UserRole + 62;
+// The read receipt under the last message of the feed: MessageViewersInfo of the message.
+constexpr int MessageViewersLine = Qt::UserRole + 63;
 
 struct NoticeRow {
     QString day;

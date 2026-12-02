@@ -52,6 +52,20 @@ void ChatsService::loadMessages(const QString &key, const QString &dialogId, boo
     const auto snapshotOperation = operationKey(snapshot ? OperationKind::ChatHistorySnapshot : OperationKind::ChatHistoryRead, operation);
     const auto deliver = [this, key, dialogId, popupChatId, task](const QJsonObject &history, bool trustedMetadata) {
         const auto messages = m_history.decodeMessages(history, true, dialogId);
+        // The name of the first viewer of the last message: the chat carries it, and the list
+        // of the viewers answers when it does not.
+        for (const auto &message : messages) {
+            if (message.viewers.count > 0 && message.viewers.named && message.viewers.firstName.isEmpty()) {
+                m_history.resolveMessageViewerName(key, message.id, task);
+                break;
+            }
+        }
+        // The line under the last message of the feed counts the viewers: the portal counted them,
+        // the pull of a read adds the reader to that count.
+        if (!messages.isEmpty()) {
+            m_timeline.rememberLastMessageViewers(dialogId, messages.last().id,
+                                                   messages.last().viewers.count);
+        }
         if (trustedMetadata && (task ? m_timeline.activeTask() == key : m_timeline.activeDialog() == dialogId)) {
             rememberRecentHistoryPreview(dialogId, history);
             m_history.reconcileHistoryPopups(dialogId, popupChatId, task, history, messages);

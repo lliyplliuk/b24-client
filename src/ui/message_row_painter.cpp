@@ -21,7 +21,7 @@ QSize MessageRowPainter::sizeHint(int width, const QModelIndex &index) const
                      rows.messageContext(index) + rows.fileHeight(entries, bubbleWidth - 20, RowPainter::AttachmentSection::Media)
                      + rows.fileHeight(entries, bubbleWidth - 20, RowPainter::AttachmentSection::Documents) +
                      rows.linkPreviewHeight(index) +
-                     rows.messageTime(index) + rows.messageDividers(index));
+                     rows.messageTime(index) + rows.messageDividers(index) + rows.viewedByLineHeight(index));
 }
 
 void MessageRowPainter::paintMessage(QPainter &p, const QStyleOptionViewItem &option, const QModelIndex &index,
@@ -125,6 +125,20 @@ void MessageRowPainter::paintMessage(QPainter &p, const QStyleOptionViewItem &op
     }
     if (!delivery.isEmpty())
         paintRowTime(p, rows.deliveryRect(bubble), delivery, ConversationMetaInk);
+    const auto viewed = rows.viewedByLine(index, r);
+    if (!viewed.plainRect.isEmpty()) {
+        // The read receipt of the last message: the same double check as in the delivery line,
+        // the name and the «ещё N» open the list of the viewers.
+        p.setFont(rowFont(ui::secondaryTextPixels));
+        p.setPen(Muted);
+        p.drawText(viewed.plainRect, Qt::AlignLeft | Qt::AlignVCenter, viewed.plain);
+        if (!viewed.moreRect.isEmpty()) {
+            p.setPen(Accent);
+            p.drawText(viewed.moreRect, Qt::AlignLeft | Qt::AlignVCenter, viewed.more);
+            p.drawLine(viewed.moreRect.left(), viewed.moreRect.bottom() - 1,
+                       viewed.moreRect.right(), viewed.moreRect.bottom() - 1);
+        }
+    }
 }
 
 } // namespace bx::workspace

@@ -28,8 +28,36 @@ QRect RowPainter::messageBubble(const QRect &row, const QModelIndex &index) cons
     const int width = messageBubbleWidth(row.width(), index);
     const int x = row.left() + 4 + (m_style == Row::TaskContent ? 0 : messageAvatarSpace(row.width()));
     const int dividers = messageDividers(index);
+    // The read receipt stands under the bubble: the bubble keeps its size, the row grows.
+    const int viewed = viewedByLineHeight(index);
     return QRect(x, row.top() + dividers + messageRowTop, width,
-                 row.height() - dividers - messageRowTop - messageRowBottom);
+                 row.height() - dividers - messageRowTop - messageRowBottom - viewed);
+}
+
+int RowPainter::viewedByLineHeight(const QModelIndex &index) const
+{
+    if (m_style != Row::Message)
+        return 0;
+    return ViewedByLine::fromVariant(index.data(MessageViewersLine)).visible() ? messageViewedLineHeight : 0;
+}
+
+QRect RowPainter::viewedByLineRect(const QRect &row, const QModelIndex &index) const
+{
+    const int height = viewedByLineHeight(index);
+    if (height <= 0)
+        return {};
+    const auto bubble = messageBubble(row, index);
+    // The line of the feed is as wide as the feed: a narrow message does not cut it.
+    const int width = qMax(1, row.right() - bubble.left() + 1);
+    return QRect(bubble.left(), bubble.bottom() + 2, width, height - 2);
+}
+
+ViewedByLineLayout RowPainter::viewedByLine(const QModelIndex &index, const QRect &row) const
+{
+    const auto line = ViewedByLine::fromVariant(index.data(MessageViewersLine));
+    if (!line.visible())
+        return {};
+    return layoutViewedByLine(line, viewedByLineRect(row, index), rowFont(ui::secondaryTextPixels));
 }
 
 int RowPainter::emptyNoteInset() const

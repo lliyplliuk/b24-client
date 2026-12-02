@@ -109,6 +109,15 @@ struct MessagePoll {
     bool voted = false;
 };
 
+// Who viewed the message: the portal's number of viewers (chat.lastMessageViews.countOfViewers)
+// and the first of them (chat.lastMessageViews.firstViewers). A group chat names the first viewer,
+// a personal chat shows the count without a name.
+struct MessageViewersInfo {
+    int count = 0;
+    QString firstName{};
+    bool named = false;
+};
+
 struct Message {
     QString id;
     QString author;
@@ -132,6 +141,8 @@ struct Message {
     std::optional<MessagePoll> poll{};
     bool unsupportedContent = false;
     QUrl browserUrl{};
+    // The read receipt of the message: the line under the last message of the feed.
+    MessageViewersInfo viewers{};
 };
 
 struct Project {
@@ -340,6 +351,7 @@ Q_DECLARE_METATYPE(bx::ChatFolder)
 Q_DECLARE_METATYPE(QVector<bx::ChatFolder>)
 Q_DECLARE_METATYPE(bx::Chat)
 Q_DECLARE_METATYPE(bx::Message)
+Q_DECLARE_METATYPE(bx::MessageViewersInfo)
 Q_DECLARE_METATYPE(bx::Project)
 Q_DECLARE_METATYPE(bx::ChatAssetKind)
 Q_DECLARE_METATYPE(QVector<bx::ChatAsset>)

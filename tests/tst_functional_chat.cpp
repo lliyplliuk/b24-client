@@ -257,6 +257,34 @@ private slots:
         QCOMPARE(ws.attention->unread(), badge->text().toInt());
     }
 
+    // 2. My message is read by the colleagues: the line under it names the first viewer and
+    // counts the rest, as the portal sees them.
+    void s2_viewersLineUnderMyMessage()
+    {
+        ChatWorld world;
+        QVERIFY(world.fixture.start());
+        Workspace ws(world);
+        QVERIFY(ws.start());
+        QTRY_VERIFY(ws.chatRow(QStringLiteral("chat91")));
+        ws.openChat(QStringLiteral("chat91"));
+        QTRY_VERIFY(ws.shownIds().contains(QStringLiteral("730")));
+        // Nobody read the message yet: the line has nothing to say.
+        QVERIFY(ws.viewersLine().isEmpty());
+
+        ws.input()->setFocus();
+        typeText(ws.input(), QStringLiteral("Отчёт готов"));
+        QTest::keyClick(ws.input(), Qt::Key_Return);
+        QTRY_COMPARE(world.chats[91].messages.last().text, QStringLiteral("Отчёт готов"));
+        const auto own = world.chats[91].messages.last().id;
+        QTRY_VERIFY(ws.messageRow(own));
+        QVERIFY(ws.viewersLine().isEmpty());
+
+        // The colleagues read the message: the line counts the reader and names it.
+        world.readByColleague(91);
+        QTRY_VERIFY(world.fixture.waitForPullDelivery());
+        QTRY_COMPARE(ws.viewersLine(), QStringLiteral("✓✓ Просмотрено: Мария"));
+    }
+
     // 3. The feed stays at the bottom for an incoming and an own message.
     void s3_feedStaysAtBottom()
     {

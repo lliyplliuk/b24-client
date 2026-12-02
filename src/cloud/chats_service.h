@@ -40,6 +40,13 @@ public:
     virtual QVector<Message> decodeMessages(const QJsonObject &data, bool sortChronologically, const QString &dialog = {}) const = 0;
     virtual void reconcileHistoryPopups(const QString &dialog, qint64 chatId, bool task, const QJsonObject &history,
                                 const QVector<Message> &messages) = 0;
+    // The name of the first viewer of the message, when the chat did not carry it.
+    virtual void resolveMessageViewerName(const QString &scopeId, const QString &messageId, bool task)
+    {
+        Q_UNUSED(scopeId);
+        Q_UNUSED(messageId);
+        Q_UNUSED(task);
+    }
 };
 
 class ChatDirectoryHost {
@@ -129,6 +136,8 @@ signals:
     void notificationStateEvent(const QString &command, const QJsonObject &params);
     void incomingNoticeEvent(const QString &command, const QString &dialog, const QString &chatId, const QJsonObject &params, const QJsonObject &extra, const QString &mid);
     void chatMessagesSeen(const QString &dialogId, const QStringList &messageIds);
+    // The viewers of the last message of the chat grew: the line under it counts them.
+    void lastMessageViewersChanged(const QString &dialogId, const QString &messageId, int count);
     void chatTypingChanged(const QString &dialogId, const QString &userId, int durationMs);
     void messagePollUnavailable(const QString &messageId);
     void messagePollUpdated(const QString &messageId, const MessagePoll &poll);
@@ -182,6 +191,7 @@ private:
     PortalHttp &m_portalHttp;
     QString pullDialog(const QJsonObject &params, const QString &chatId) const;
     void handleOpponentReadPull(const QString &dialog, const QJsonObject &params);
+    void countLastMessageViewer(const QString &dialog, const QString &user, const QStringList &confirmed);
     void handleTypingPull(const QString &dialog, const QJsonObject &params);
     void handleReactionPull(const QString &dialog, const QJsonObject &params);
     void dropStaleRecentPreview(const QString &dialog, const QStringList &messages, bool historyCleared);
