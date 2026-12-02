@@ -50,6 +50,7 @@ constexpr OperationSpec operations[] = {
     builtin(K::ChatHistorySnapshot, "chat-history-snapshot:", 1, P::HistorySnapshot, Read, Shared, Chats, NoHint),
     builtin(K::ChatImageUpload, "chat-image-upload:", 2, P::Required, Change, Own, None, NoHint),
     builtin(K::ChatMember, "chat-member:", 1, P::Required, Change, Own, Chats, NoHint),
+    builtin(K::ChatMute, "chat-mute:", 1, P::NotifyAccountChange, Change, Own, Chats, NoHint),
     builtin(K::ChatPin, "chat-pin:", 1, P::NotifyAccountChange, Change, Own, Chats, NoHint),
     builtin(K::ChatSoundSettings, "chat-sound-settings", 0, P::Required, Read, Shared, None, NoHint),
     builtin(K::ChatTyping, "chat-typing:", 1, P::Optional, Change, Own, Chats, NoHint),

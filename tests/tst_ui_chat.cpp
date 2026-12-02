@@ -1,7 +1,9 @@
+#include <QContextMenuEvent>
 #include <QInputDialog>
 #include <QPointer>
 #include <QTimer>
 #include <QToolButton>
+#include "core/operations.h"
 #include "ui/chat_view_bar.h"
 #include "pilot_fixture.h"
 #include "ui/chat_panel.h"
@@ -16,6 +18,114 @@ class UiChatTest : public PilotFixture {
     Q_OBJECT
 
 private slots:
+    // The menu of a row of the chat list turns the notifications of the chat off and on again.
+    void chatRowMenuMutesTheChat()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->demoMode = false;
+        backend->chats.first().id = QStringLiteral("chat91");
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(960, 650);
+        window.show();
+        QApplication::setActiveWindow(&window);
+        emit backend->connectionChanged(true);
+        auto *rows = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
+        QTRY_VERIFY(rows && rows->count() > 0);
+        const auto menuAction = [&rows](const QString &text) -> QAction * {
+            emit rows->customContextMenuRequested(rows->visualItemRect(rows->item(0)).center());
+            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            if (!menu)
+                return nullptr;
+            for (auto *action : menu->actions())
+                if (action->text() == text)
+                    return action;
+            return nullptr;
+        };
+        auto *mute = menuAction(QStringLiteral("Выключить уведомления"));
+        QVERIFY(mute);
+        mute->trigger();
+        QCOMPARE(backend->muteTarget, QStringLiteral("chat91"));
+        QVERIFY(backend->muteValue);
+        // The row answers at once: the chat is muted in the list.
+        QTRY_VERIFY(rows->item(0)->data(workspace::ChatMuted).toBool());
+        // The portal confirms the change: the next action is free again.
+        emit backend->chatMuteChanged(QStringLiteral("chat91"), true);
+        // The menu names the other action now.
+        auto *unmute = menuAction(QStringLiteral("Включить уведомления"));
+        QVERIFY(unmute);
+        QVERIFY(unmute->isEnabled());
+        unmute->trigger();
+        QCOMPARE(backend->muteTarget, QStringLiteral("chat91"));
+        QVERIFY(!backend->muteValue);
+        QTRY_VERIFY(!rows->item(0)->data(workspace::ChatMuted).toBool());
+    }
+
+    // A refused change puts the old state of the row back and shows the reason.
+    void refusedChatMutePutsTheRowBack()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->demoMode = false;
+        backend->chats.first().id = QStringLiteral("chat91");
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(960, 650);
+        window.show();
+        QApplication::setActiveWindow(&window);
+        emit backend->connectionChanged(true);
+        auto *rows = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
+        QTRY_VERIFY(rows && rows->count() > 0);
+        emit rows->customContextMenuRequested(rows->visualItemRect(rows->item(0)).center());
+        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        QVERIFY(menu);
+        QAction *mute = nullptr;
+        for (auto *action : menu->actions())
+            if (action->text() == QStringLiteral("Выключить уведомления"))
+                mute = action;
+        QVERIFY(mute);
+        mute->trigger();
+        QTRY_VERIFY(rows->item(0)->data(workspace::ChatMuted).toBool());
+        emit backend->failed(operationKey(OperationKind::ChatMute, QStringLiteral("chat91")),
+                             QStringLiteral("Портал не отключил уведомления чата"));
+        QTRY_VERIFY(!rows->item(0)->data(workspace::ChatMuted).toBool());
+    }
+
+    // The context menu of a message of the open chat has the same item: one action, two surfaces.
+    // The header of the open chat has no own button of the chat actions.
+    void openChatMessageMenuMutesTheChat()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->demoMode = false;
+        backend->chats.first().id = QStringLiteral("chat91");
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(960, 650);
+        window.show();
+        QApplication::setActiveWindow(&window);
+        emit backend->connectionChanged(true);
+        auto *rows = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
+        QTRY_VERIFY(rows && rows->count() > 0);
+        QVERIFY(!findAccessible<QPushButton>(&window, QStringLiteral("Действия чата")));
+        QTest::mouseClick(rows->viewport(), Qt::LeftButton, Qt::NoModifier,
+                          rows->visualItemRect(rows->item(0)).center());
+        auto *messages = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
+        QVERIFY(messages);
+        QTRY_VERIFY(messages->count() > 0);
+        const auto point = messages->visualItemRect(messages->item(0)).center();
+        const auto global = messages->viewport()->mapToGlobal(point);
+        QContextMenuEvent event(QContextMenuEvent::Mouse, point, global);
+        QApplication::sendEvent(messages->viewport(), &event);
+        auto *menu = window.findChild<QMenu *>(QStringLiteral("messageContextMenu"));
+        QVERIFY(menu);
+        QAction *mute = nullptr;
+        for (auto *action : menu->actions())
+            if (action->text() == QStringLiteral("Выключить уведомления"))
+                mute = action;
+        QVERIFY(mute);
+        QVERIFY(mute->isEnabled());
+        mute->trigger();
+        QCOMPARE(backend->muteTarget, QStringLiteral("chat91"));
+        QVERIFY(backend->muteValue);
+        QTRY_VERIFY(rows->item(0)->data(workspace::ChatMuted).toBool());
+    }
+
     void chatMemberPromptOpensAfterTheDirectoryMenuIsGone()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());

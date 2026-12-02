@@ -131,6 +131,10 @@ private:
     void clearMessageSearch();
     void showChatResults(const QVector<Chat> &chats, bool useSearchMode = true, bool backgroundRefresh = false);
     void showChatPinMenu(QListWidget *list, const QPoint &point);
+    // The mute state of a chat and the change of it: the row answers at once, the portal decides.
+    bool chatMuteState(const QString &id) const;
+    void toggleChatMute(const QString &id, bool muted);
+    void applyChatMute(const QString &id, bool muted);
     void openChatMessageContext(const QString &dialogId, const QString &messageId);
     bool focusChatMessage(const QString &id);
     void showMessageResults(const QVector<Message> &messages);
@@ -228,9 +232,13 @@ private:
     QTimer *m_messageSearchTimer = nullptr;
     QTimer *m_visibleChatReadTimer = nullptr;
     QSet<QString> m_pendingPins;
+    // The mute change in flight: the operation and the state before it.
+    QHash<QString, bool> m_pendingMutes;
     QHash<QString, ui::ChatDraft> m_chatDrafts;
     QSet<QString> m_pendingReactionAdds;
     QString m_currentChatId;
+    // The mute state of the open chat: the chat may be outside the list of the chats.
+    bool m_currentChatMuted = false;
     ui::ComposerSendController m_chatSendController;
 };
 

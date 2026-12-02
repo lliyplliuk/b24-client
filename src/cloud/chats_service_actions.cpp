@@ -1,6 +1,7 @@
 #include "chats_service.h"
 #include "reaction_code.h"
 
+#include "cloud/cloud_chat_metadata.h"
 #include "core/backend.h"
 #include "core/origin_guard.h"
 
@@ -299,6 +300,47 @@ void ChatsService::changeChatMember(const QString &dialog, const QString &user, 
         refreshChangedChat(scope);
         emit chatActionSucceeded(scope, add ? QStringLiteral("Участник добавлен") : QStringLiteral("Участник удалён"));
     });
+}
+
+void ChatsService::setChatMuted(const QString &dialogId, bool muted)
+{
+    const auto operation = operationKey(OperationKind::ChatMute, dialogId);
+    const auto dialog = validDialog(dialogId);
+    if (dialog.isEmpty()) {
+        emit failed(operation, QStringLiteral("Некорректный номер диалога"));
+        return;
+    }
+    // im.chat.mute takes DIALOG_ID (or CHAT_ID) and the direction of the change: the documentation names the parameter MUTE (https://apidocs.bitrix24.com/api-reference/chats/special-operations/im-chat-mute.html), the review named ACTION, so both are sent with the same value and the portal ignores the unknown one.
+    const auto url = OriginGuard(m_session.portalOrigin()).resolve(QStringLiteral("/rest/im.chat.mute.json"));
+    const auto direction = muted ? QStringLiteral("Y") : QStringLiteral("N");
+    const auto fields = Fields{{QStringLiteral("DIALOG_ID"), dialog},
+                               {QStringLiteral("MUTE"), direction},
+                               {QStringLiteral("ACTION"), direction}};
+    m_portalHttp.webRequest(url, fields, operation, QStringLiteral("result"),
+                            [this, dialog, muted, operation](const QJsonValue &result) {
+        if (!commandAccepted(result)) {
+            emit failed(operation, QStringLiteral("Портал не отключил уведомления чата"));
+            return;
+        }
+        applyChatMuted(dialog, muted);
+        emit chatMuteChanged(dialog, muted);
+    });
+}
+
+void ChatsService::applyChatMuted(const QString &dialog, bool muted)
+{
+    auto &state = m_timeline.dialogMessageState(dialog);
+    state.muted = muted;
+    state.muteList = {};
+    state.muteFromPull = true;
+    m_timeline.updateRecentChat(dialog, [muted](Chat &chat) { chat.muted = muted; });
+    const auto chatId = m_timeline.knownChatId(dialog) > 0 ? m_timeline.knownChatId(dialog) : groupDialogChatId(dialog);
+    if (chatId > 0) {
+        m_timeline.rememberMutedChat(chatId, muted);
+        // The change is newer than the snapshot of the counters: both sources know it now.
+        m_timeline.rememberCounterMutedChat(chatId, muted);
+    }
+    m_history.deliverChatPopups();
 }
 
 void ChatsService::refreshChangedChat(const QString &dialog, bool pins)

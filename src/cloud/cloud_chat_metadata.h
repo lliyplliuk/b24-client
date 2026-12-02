@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/chat_mute.h"
+
 #include <QJsonArray>
 #include <QJsonObject>
 #include <optional>
@@ -18,7 +20,6 @@ bool isTaskChatMetadata(const QString &kind, const QJsonObject &entity);
 QJsonObject pullChatMetadata(const QJsonObject &params, const QString &dialog, const QString &chatId);
 bool isTaskChatMetadata(const QJsonObject &chat);
 bool isRecentTaskChat(bool metadataTaskChat, bool listedTask, const QJsonArray &sections);
-bool mutedListContains(const QJsonValue &list, const QString &user);
 std::optional<bool> dismissedPersonalUser(const QString &dialog, const QJsonObject &row, const QJsonObject &user);
 bool isPersonalMetadata(const QString &dialog, const QString &type);
 QString userName(const QJsonObject &user);

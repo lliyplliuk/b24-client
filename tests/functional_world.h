@@ -42,6 +42,7 @@ struct WorldChat {
     QString name;
     QVector<WorldMessage> messages;
     qint64 readThrough = 0; // the current user's read cursor
+    bool muted = false;     // the notifications of the chat are off
 };
 
 // The portal side of the scenarios. Me = user 11, colleague = user 22.
@@ -61,8 +62,8 @@ public:
 
     ChatWorld()
     {
-        chats.insert(91, {91, QStringLiteral("Команда"), {}, 0});
-        chats.insert(92, {92, QStringLiteral("Поддержка"), {}, 0});
+        chats.insert(91, {91, QStringLiteral("Команда"), {}, 0, false});
+        chats.insert(92, {92, QStringLiteral("Поддержка"), {}, 0, false});
         for (int i = 0; i < 30; ++i)
             chats[91].messages.append({701 + i, i % 3 ? colleague : me, QStringLiteral("Сообщение %1").arg(i)});
         chats[91].readThrough = chats[91].messages.last().id;
@@ -177,7 +178,8 @@ public:
                                          {QStringLiteral("messageId"), last.id}, {QStringLiteral("counter"), unread(chat->id)}});
                 rows.append(QJsonObject{{QStringLiteral("id"), chat->id}, {QStringLiteral("dialogId"), dialog},
                                         {QStringLiteral("type"), QStringLiteral("chat")}, {QStringLiteral("name"), chat->name},
-                                        {QStringLiteral("lastId"), chat->readThrough}});
+                                        {QStringLiteral("lastId"), chat->readThrough},
+                                        {QStringLiteral("isMuted"), chat->muted}});
                 messages.append(messageRow(chat->id, last));
             }
             return json({{QStringLiteral("userId"), me}, {QStringLiteral("recentItems"), items},
@@ -249,6 +251,17 @@ public:
                          {QStringLiteral("counter"), unread(id)}});
         });
         fixture.route(QStringLiteral("im.v2.Anchor.read"), cloud_test::ajaxResult("true"));
+        fixture.route(QStringLiteral("/rest/im.chat.mute.json"), [this](const Request &request) {
+            const int id = chatOf(request.field(QStringLiteral("DIALOG_ID")));
+            if (!chats.contains(id))
+                return QByteArray(R"({"result":false})");
+            // The documented parameter of im.chat.mute is MUTE: Y mutes, N unmutes. ACTION comes from
+            // the review and is accepted as a fallback with the same value.
+            const auto direction = request.field(QStringLiteral("MUTE"));
+            const auto fallback = request.field(QStringLiteral("ACTION"));
+            chats[id].muted = (direction.isEmpty() ? fallback : direction) == QLatin1String("Y");
+            return QByteArray(R"({"result":true})");
+        });
         fixture.route(QStringLiteral("im.v2.Chat.Message.send"), [this](const Request &request) {
             const auto body = QJsonDocument::fromJson(request.body).object();
             if (body.contains(QStringLiteral("fields"))) { // forward: JSON body

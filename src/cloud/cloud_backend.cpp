@@ -102,6 +102,12 @@ CloudBackend::CloudBackend(Session session, bool allowLoopback, QObject *parent)
     connect(&m_chats, &ChatsService::chatOwnReactionChanged, this, &Backend::chatOwnReactionChanged);
     connect(&m_chats, &ChatsService::chatDismissalChanged, this, &Backend::chatDismissalChanged);
     connect(&m_chats, &ChatsService::chatPinChanged, this, &Backend::chatPinChanged);
+    connect(&m_chats, &ChatsService::chatMuteChanged, this, [this](const QString &dialog, bool muted) {
+        emit chatMuteChanged(dialog, muted);
+        // A muted chat leaves the common counters of the portal.
+        recountChatCounterTotals();
+        publishUnreadChatCount();
+    });
     connect(&m_chats, &ChatsService::chatsFound, this, &Backend::chatsFound);
     connect(&m_chats, &ChatsService::failed, this, &Backend::failed);
     connect(&m_chats, &ChatsService::groupChatCreated, this, &Backend::groupChatCreated);

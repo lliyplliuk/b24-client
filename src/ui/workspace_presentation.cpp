@@ -368,12 +368,15 @@ void setChatRowBadges(QListWidgetItem *item, const Chat &chat)
 {
     item->setData(workspace::Count, chat.unread);
     item->setData(workspace::Pinned, chat.pinned);
+    item->setData(workspace::ChatMuted, chat.muted);
     item->setData(workspace::MarkedUnread, chat.markedUnread);
     item->setData(workspace::HasMention, chat.hasMention);
     item->setData(workspace::HasReaction, chat.hasReaction);
     QStringList status;
     if (chat.pinned)
         status.append(QStringLiteral("Закреплён"));
+    if (chat.muted)
+        status.append(QStringLiteral("Уведомления выключены"));
     if (chat.unread > 0)
         status.append(QStringLiteral("Непрочитанных: %1").arg(chat.unread));
     else if (chat.markedUnread)

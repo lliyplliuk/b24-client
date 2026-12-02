@@ -94,17 +94,6 @@ bool isRecentTaskChat(bool metadataTaskChat, bool listedTask, const QJsonArray &
     return metadataTaskChat || listedTask || sections.contains(QStringLiteral("tasksTask"));
 }
 
-bool mutedListContains(const QJsonValue &list, const QString &user)
-{
-    if (user.isEmpty())
-        return false;
-    if (list.isArray()) {
-        const auto entries = list.toArray();
-        return std::any_of(entries.cbegin(), entries.cend(), [&user](const QJsonValue &entry) { return string(entry) == user; });
-    }
-    return list.toObject().value(user).toBool();
-}
-
 std::optional<bool> dismissedPersonalUser(const QString &dialog, const QJsonObject &row, const QJsonObject &user)
 {
     if (numericId(dialog).isEmpty())

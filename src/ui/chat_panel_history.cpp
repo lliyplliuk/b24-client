@@ -117,6 +117,7 @@ void ChatPanel::openChatRow(const QListWidgetItem &item)
     m_messageSearchActive = false;
     m_messageSearchQuery.clear();
     m_messageSearchScope.clear();
+    m_currentChatMuted = chatMuteState(chatId);
     m_currentChatId = chatId;
     if (m_chatContactIsPerson)
         m_colleagueWorkday->request({chatId}); // one read as the chat opens

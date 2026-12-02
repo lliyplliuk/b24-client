@@ -78,6 +78,16 @@ public:
     void forgetTaskDialog(const QString &task);
     void rememberChatId(const QString &dialog, qint64 id);
     void updateRecentChat(const QString &dialog, const std::function<void(Chat &)> &update);
+    // The muted chats by the portal chat id: the counters of the portal skip them.
+    // Two sources of the same fact: the state of the chat (the list of the chats, a change of
+    // the user, a pull of another client) and the snapshot of the counters (the portal names
+    // the chats it has muted there). A chat muted by any of them is muted.
+    void rememberMutedChat(qint64 chatId, bool muted);
+    void rememberCounterMutedChat(qint64 chatId, bool muted);
+    bool chatMuted(qint64 chatId) const
+    {
+        return mutedChatIds.value(chatId, false) || counterMutedChatIds.value(chatId, false);
+    }
     QString taskDialog(const QString &task) const { return taskDialogs.value(task); }
     bool hasTaskForDialog(const QString &dialog) const;
     QStringList tasksForDialog(const QString &dialog) const { return taskDialogs.keys(dialog); }
@@ -110,6 +120,8 @@ private:
     mutable QCache<QString, ReplyPreview> replyPreviews{128};
     static QString replyPreviewKey(const QString &dialog, const QString &message);
     QHash<QString, RecentOverlay> recentOverlays;
+    QHash<qint64, bool> mutedChatIds;
+    QHash<qint64, bool> counterMutedChatIds;
     bool recentDirty = false;
     QString openDialog;
     QString openTask;

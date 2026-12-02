@@ -267,6 +267,7 @@ add_library(bxwidgets STATIC
     src/ui/main_window_files.cpp
     src/ui/main_window_sections.cpp
     src/ui/avatar_painter.cpp
+    src/ui/chat_mute_action.cpp
     src/ui/colleague_workday_badge.h
     src/ui/colleague_workday_badge.cpp
     src/ui/colleague_workday_watch.h

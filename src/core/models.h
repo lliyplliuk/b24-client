@@ -28,6 +28,7 @@ struct Chat {
     QString taskId{};
     QUrl avatarUrl{};
     bool pinned = false;
+    bool muted = false; // the notifications of the chat are off for the current user
     bool markedUnread = false;
     bool dismissed = false;
     QDateTime onlineUntil{};

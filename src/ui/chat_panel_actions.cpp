@@ -5,6 +5,7 @@
 #include "ui/workspace_message_previews.h"
 #include "core/operations.h"
 #include "core/chat_unread.h"
+#include "ui/chat_mute_action.h"
 #include "ui/task_dialogs.h"
 #include "ui/reaction_palette.h"
 #include "ui/message_menu_window.h"
@@ -203,28 +204,38 @@ void ChatPanel::addMessageActions(QMenu &menu, const QPersistentModelIndex &mess
         }
     }
     const auto portal = m_backend->portalOrigin();
-    if (id.isEmpty() || dialog.isEmpty() || portal.host().isEmpty() || message.data(workspace::SystemMessage).toBool())
-        return;
-
-    connect(menu.addAction(QStringLiteral("Скопировать ссылку на сообщение")), &QAction::triggered, this,
-            [portal, dialog, id, taskChat, resolve] {
-        if (!resolve().isValid())
-            return;
-        auto link = portal;
-        link.setPath(QStringLiteral("/online/"));
-        QUrlQuery query;
-        query.addQueryItem(taskChat ? QStringLiteral("IM_TASK") : QStringLiteral("IM_DIALOG"), dialog);
-        query.addQueryItem(QStringLiteral("IM_MESSAGE"), id);
-        link.setQuery(query);
-        QGuiApplication::clipboard()->setText(link.toString(QUrl::FullyEncoded));
-    });
-    if (!m_backend->isDemo()) {
-        connect(menu.addAction(QStringLiteral("Медиа, файлы и ссылки чата")), &QAction::triggered, this,
-                [this, dialog, resolve] {
-            if (auto *parent = messageActionOwner(resolve().model(), dialog))
-                showChatAssets(dialog, parent);
+    const bool portalActions = !id.isEmpty() && !dialog.isEmpty() && !portal.host().isEmpty()
+        && !message.data(workspace::SystemMessage).toBool();
+    if (portalActions) {
+        connect(menu.addAction(QStringLiteral("Скопировать ссылку на сообщение")), &QAction::triggered, this,
+                [portal, dialog, id, taskChat, resolve] {
+            if (!resolve().isValid())
+                return;
+            auto link = portal;
+            link.setPath(QStringLiteral("/online/"));
+            QUrlQuery query;
+            query.addQueryItem(taskChat ? QStringLiteral("IM_TASK") : QStringLiteral("IM_DIALOG"), dialog);
+            query.addQueryItem(QStringLiteral("IM_MESSAGE"), id);
+            link.setQuery(query);
+            QGuiApplication::clipboard()->setText(link.toString(QUrl::FullyEncoded));
         });
+        if (!m_backend->isDemo()) {
+            connect(menu.addAction(QStringLiteral("Медиа, файлы и ссылки чата")), &QAction::triggered, this,
+                    [this, dialog, resolve] {
+                if (auto *parent = messageActionOwner(resolve().model(), dialog))
+                    showChatAssets(dialog, parent);
+            });
+        }
     }
+    // The same item as in the menu of the row of the chat list: one action, two surfaces.
+    if (!dialog.isEmpty() && !message.data(workspace::SystemMessage).toBool()) {
+        const auto muteOp = operationKey(OperationKind::ChatMute, dialog);
+        ui::addChatMuteAction(&menu, this, chatMuteState(dialog), [this, muteOp] {
+            return writable() && !m_pendingMutes.contains(muteOp);
+        }, [this, dialog](bool muted) { toggleChatMute(dialog, muted); });
+    }
+    if (!portalActions)
+        return;
     m_workspace.previews->addPublicLinkPreviewActions(menu, message, resolve);
     if (!writable() || m_backend->isDemo())
         return;

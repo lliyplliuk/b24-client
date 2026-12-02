@@ -248,9 +248,12 @@ bool NotificationsService::chatMuted(const ChatPopup &popup) const
 {
     const auto *state = m_timeline.findMessageState(popup.dialog);
     const auto user = m_host.currentUserId();
-    return mutedListContains(popup.muteList, user)
-        || (state
-            && (state->muted.value_or(false) || mutedListContains(state->muteList, user)));
+    if (mutedListContains(popup.muteList, user))
+        return true;
+    if (!state)
+        return false;
+    // The one rule of a muted chat: the notifications of the chat are off for me.
+    return chatMutedForUser(state->muted.value_or(false), state->muteList, user);
 }
 
 bool NotificationsService::rememberChatPopup(const QString &dialog, const QString &noticeId)

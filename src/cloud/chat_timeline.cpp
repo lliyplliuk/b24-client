@@ -132,6 +132,20 @@ void ChatTimeline::updateRecentChat(const QString &dialog, const std::function<v
     }
 }
 
+void ChatTimeline::rememberMutedChat(qint64 chatId, bool muted)
+{
+    if (chatId <= 0)
+        return;
+    mutedChatIds.insert(chatId, muted);
+}
+
+void ChatTimeline::rememberCounterMutedChat(qint64 chatId, bool muted)
+{
+    if (chatId <= 0)
+        return;
+    counterMutedChatIds.insert(chatId, muted);
+}
+
 void ChatTimeline::replaceRecentChats(QVector<Chat> chats, bool task)
 {
     (task ? recentTaskChatItems : recentChatItems) = std::move(chats);
@@ -202,6 +216,8 @@ void ChatTimeline::resetAccount()
     chatBadgeRevision = 0;
     chatCounterSnapshotRevision = 0;
     recentOverlays.clear();
+    mutedChatIds.clear();
+    counterMutedChatIds.clear();
     recentChatItems.clear();
     recentTaskChatItems.clear();
     legacyTaskChats.clear();

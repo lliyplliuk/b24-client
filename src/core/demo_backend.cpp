@@ -248,7 +248,8 @@ qint64 DemoBackend::countUnreadChatDialogs(bool showDismissed) const
 {
     const auto unread = [showDismissed](const Chat &chat) {
         return !isTaskChat(chat)
-            && countsAsUnreadDialog(visibleUnreadCount(chat.unread, chat.markedUnread), chat.dismissed, showDismissed);
+            && countsAsUnreadDialog(visibleUnreadCount(chat.unread, chat.markedUnread), chat.dismissed,
+                                    showDismissed, chat.muted);
     };
     return std::count_if(m_chats.cbegin(), m_chats.cend(), unread);
 }
@@ -871,6 +872,26 @@ void DemoBackend::setChatPinned(const QString &dialogId, bool pinned)
             }
         }
         emit failed(operationKey(OperationKind::ChatPin, dialogId), QStringLiteral("Чат не найден"));
+    });
+}
+
+void DemoBackend::setChatMuted(const QString &dialogId, bool muted)
+{
+    emitLater([this, dialogId, muted] {
+        for (auto *chats : {&m_chats, &m_taskChats}) {
+            for (auto &chat : *chats) {
+                if (chat.id == dialogId) {
+                    const auto before = unreadChatDialogCount();
+                    chat.muted = muted;
+                    const auto after = unreadChatDialogCount();
+                    emit chatMuteChanged(dialogId, muted);
+                    if (after && before != after)
+                        emit unreadChatDialogCountChanged(*after);
+                    return;
+                }
+            }
+        }
+        emit failed(operationKey(OperationKind::ChatMute, dialogId), QStringLiteral("Чат не найден"));
     });
 }
 

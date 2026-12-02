@@ -2,6 +2,7 @@
 #include "ui/row_paint_primitives.h"
 #include "ui/avatar_painter.h"
 #include "ui/colleague_workday_badge.h"
+#include "ui/glyphs.h"
 #include "ui/typography.h"
 #include <QDateTime>
 
@@ -72,8 +73,19 @@ void paintDirectory(QPainter &p, const QStyleOptionViewItem &option, const QMode
         p.restore();
     }
     const int pinTitleWidth = projectPin ? 20 : 0;
-    line(p, QRect(textLeft, r.top() + 5, qMax(1, right - textLeft - metaWidth - pinTitleWidth), 21),
-         title, ui::bodyTextPixels, Ink, true);
+    const bool muted = index.data(ChatMuted).toBool();
+    const int muteTitleWidth = muted ? 17 : 0;
+    const QRect titleRect(textLeft, r.top() + 5,
+                          qMax(1, right - textLeft - metaWidth - pinTitleWidth - muteTitleWidth), 21);
+    line(p, titleRect, title, ui::bodyTextPixels, Ink, true);
+    if (muted) {
+        // The bell crossed out: the notifications of the chat are off.
+        const QFontMetrics metrics(rowFont(ui::bodyTextPixels, true));
+        const auto elided = metrics.elidedText(title, Qt::ElideRight, titleRect.width());
+        const int used = qMin(metrics.horizontalAdvance(elided), titleRect.width());
+        const QRect bell(titleRect.left() + used + 3, r.top() + 7, 13, 13);
+        ui::paintGlyph(p, ui::Glyph::BellMuted, bell, Muted);
+    }
     paintRowTime(p, QRect(right - metaWidth, r.top() + 5, metaWidth, 21), meta, Muted);
     const int badgesWidth = unreadWidth + anchorWidth + (pinned && !projectPin ? 15 : 0);
     const QRect preview(textLeft, r.top() + 26, qMax(1, right - textLeft - badgesWidth), 20);
@@ -93,10 +105,10 @@ void paintDirectory(QPainter &p, const QStyleOptionViewItem &option, const QMode
         paintAnchor(QStringLiteral("♥"), QColor("#a64b62"));
     if (pillWidth > 0) {
         const QRect badge(right - pillWidth, r.top() + 26, pillWidth, 20);
-        paintBadge(p, badge, unreadCaption, ui::secondaryTextPixels, Accent, Qt::white, 8);
+        paintBadge(p, badge, unreadCaption, ui::secondaryTextPixels, muted ? Muted : Accent, Qt::white, 8);
     } else if (markedUnread) {
         p.setPen(Qt::NoPen);
-        p.setBrush(Accent);
+        p.setBrush(muted ? Muted : Accent);
         p.drawEllipse(QRect(right - 9, r.top() + 32, 7, 7));
     }
 }

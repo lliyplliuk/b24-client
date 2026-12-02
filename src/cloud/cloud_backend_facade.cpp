@@ -160,6 +160,11 @@ void CloudBackend::setChatPinned(const QString &dialogId, bool pinned)
     m_chats.setChatPinned(dialogId, pinned);
 }
 
+void CloudBackend::setChatMuted(const QString &dialogId, bool muted)
+{
+    m_chats.setChatMuted(dialogId, muted);
+}
+
 void CloudBackend::setProjectPinned(const QString &projectId, bool pinned)
 {
     m_projects.setProjectPinned(projectId, pinned);

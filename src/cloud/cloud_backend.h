@@ -140,6 +140,7 @@ public:
     void searchChats(const QString &query) override;
     void searchTaskChats(const QString &query) override;
     void setChatPinned(const QString &dialogId, bool pinned) override;
+    void setChatMuted(const QString &dialogId, bool muted) override;
     void setProjectPinned(const QString &projectId, bool pinned) override;
     void searchProjectTasks(const QString &projectId, const QString &query) override;
     void searchMessages(const QString &scopeId, const QString &query, bool task) override;
@@ -403,6 +404,7 @@ private:
     void reloadChatBadgesAfterGap();
     void finishChatBadgeLoad();
     void applyChatCounterSnapshot(const QJsonArray &rows, quint64 revision);
+    void recountChatCounterTotals();
     void publishUnreadChatCount() override;
     void resetChatCounters();
     void decorateProjectTaskChat(Chat &chat) const override;

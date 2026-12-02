@@ -70,6 +70,8 @@ constexpr int ContactWorkday = Qt::UserRole + 58;
 constexpr int MessageReactionPeople = Qt::UserRole + 60;
 // Loaded photos of those people: avatar URL text -> QPixmap.
 constexpr int MessageReactionAvatars = Qt::UserRole + 61;
+// The notifications of the chat are off for the current user.
+constexpr int ChatMuted = Qt::UserRole + 62;
 
 struct NoticeRow {
     QString day;

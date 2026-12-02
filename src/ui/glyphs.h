@@ -9,6 +9,8 @@ enum class Glyph {
     Chat, Projects, Notices, Clock, Search, Refresh, Close, Attach, Emoji, Send, Check, Unread, Plus, Copy, Link, More,
     Task, Person, File, Archive, Android, Pdf, Document, Spreadsheet, Presentation, Image, Audio, Video, Code, Executable, Calendar,
     ChevronLeft, ChevronRight, ChevronDown, Minimize, Maximize, Restore,
+    // The notifications of a chat: the bell and the same bell crossed out (the chat is muted).
+    Bell, BellMuted,
     // Solid marks for small badges (a colleague's workday): started, on a break, finished.
     Play, Pause, Stop
 };
@@ -253,6 +255,17 @@ inline void paintGlyph(QPainter &p, Glyph glyph, const QRectF &box, const QColor
     case Glyph::Stop:
         p.setBrush(color);
         p.drawRoundedRect(QRectF(6.5, 6.5, 11, 11), 1.5, 1.5);
+        break;
+    case Glyph::Bell:
+    case Glyph::BellMuted:
+        path.moveTo(6, 16); path.quadTo(8, 15, 8, 11); path.quadTo(8, 6, 12, 6);
+        path.quadTo(16, 6, 16, 11); path.quadTo(16, 15, 18, 16);
+        path.lineTo(18, 17); path.lineTo(6, 17); path.closeSubpath();
+        p.drawPath(path);
+        p.drawLine(QPointF(12, 4), QPointF(12, 6));
+        p.drawArc(QRectF(9, 14, 6, 6), 200 * 16, 140 * 16);
+        if (glyph == Glyph::BellMuted)
+            p.drawLine(QPointF(4.5, 19.5), QPointF(19.5, 4.5));
         break;
     case Glyph::More: {
         p.setPen(QPen(color, 3.1, Qt::SolidLine, Qt::RoundCap));

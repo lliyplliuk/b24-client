@@ -24,6 +24,7 @@ class TestDemoBackend : public QObject {
 private slots:
     void chatsLoaded();
     void togglingDismissedChatsUpdatesDock();
+    void mutedChatLeavesTheDockCount();
     void loadsPersonalChatFolders();
     void messagesLoaded();
     void visibleReadsUpdateUnreadDialogs();
@@ -78,8 +79,29 @@ void TestDemoBackend::togglingDismissedChatsUpdatesDock()
     QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 0);
 }
 
-void TestDemoBackend::loadsPersonalChatFolders()
+// A muted chat keeps its badge, but the dock does not count it.
+void TestDemoBackend::mutedChatLeavesTheDockCount()
 {
+    DemoBackend backend;
+    Chat chat;
+    chat.id = QStringLiteral("103");
+    chat.kind = QStringLiteral("im");
+    chat.unread = 3;
+    DemoBackendTestAccess::setRecentChats(backend, {chat});
+    QSignalSpy mute(&backend, &Backend::chatMuteChanged);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 1);
+    backend.setChatMuted(QStringLiteral("103"), true);
+    QTRY_COMPARE(mute.size(), 1);
+    QCOMPARE(mute.last().at(0).toString(), QStringLiteral("103"));
+    QVERIFY(mute.last().at(1).toBool());
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 0);
+    backend.setChatMuted(QStringLiteral("103"), false);
+    QTRY_COMPARE(mute.size(), 2);
+    QVERIFY(!mute.last().at(1).toBool());
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 1);
+}
+
+void TestDemoBackend::loadsPersonalChatFolders(){
     DemoBackend backend;
     QSignalSpy loaded(&backend, &Backend::chatFoldersLoaded);
     backend.requestChatFolders();

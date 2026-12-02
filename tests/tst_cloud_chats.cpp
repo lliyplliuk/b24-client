@@ -56,6 +56,10 @@ private slots:
     void marksOnlyDismissedPersonalChatsAndUsesOneHydration();
     void unchangedDismissalHydrationDoesNotRequestIdentityAgain();
     void excludesKnownDismissedDialogsFromDock();
+    void mutesTheChatThroughThePortal();
+    void refusesToMuteAndKeepsTheOldState();
+    void mutePullFromAnotherClientUpdatesTheChat();
+    void mutedChatOfTheCounterSnapshotLeavesTheDock();
     void togglingDismissedChatsUpdatesDock();
     void dismissedRecentFallbackTracksReactivation();
     void excludesDismissedDialogWithUnknownServerChatId_data();
@@ -347,25 +351,26 @@ void TestCloudChats::totalsUnreadChatsOutsideRecentAndTracksPush()
     QSignalSpy counts(&backend, &Backend::unreadChatCountChanged);
     backend.start();
     QTRY_COMPARE(online.size(), 1);
-    QTRY_COMPARE_WITH_TIMEOUT(backend.unreadChatCount().value_or(-1), 137, 1200);
-    QCOMPARE(counts.last().at(0).toLongLong(), 137);
-    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 4);
+    // The chat 73 is muted in the snapshot of the counters: the totals of the portal skip it.
+    QTRY_COMPARE_WITH_TIMEOUT(backend.unreadChatCount().value_or(-1), 130, 1200);
+    QCOMPARE(counts.last().at(0).toLongLong(), 130);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 3);
 
     fixture.pushIm(QStringLiteral("read-off-page"), QStringLiteral("readMessageChat"),
                    {{"chatId", 88}, {"lastId", 800}, {"counter", 0}});
-    QTRY_COMPARE(backend.unreadChatCount().value_or(-1), 135);
+    QTRY_COMPARE(backend.unreadChatCount().value_or(-1), 128);
     fixture.pushIm(QStringLiteral("unmark-off-page"), QStringLiteral("chatUnread"),
                    {{"chatId", 777}, {"active", false}});
-    QTRY_COMPARE(backend.unreadChatCount().value_or(-1), 134);
-    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 2);
+    QTRY_COMPARE(backend.unreadChatCount().value_or(-1), 127);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 1);
     fixture.pushIm(QStringLiteral("incoming-off-page"), QStringLiteral("messageChat"),
                    {{"chatId", 91}, {"counter", 130},
                     {"message", QJsonObject{{"id", 900}, {"senderId", 22}, {"text", "New message"}}}});
-    QTRY_COMPARE(backend.unreadChatCount().value_or(-1), 137);
+    QTRY_COMPARE(backend.unreadChatCount().value_or(-1), 130);
     fixture.pushIm(QStringLiteral("mark-zero"), QStringLiteral("chatUnread"),
                    {{"chatId", 999}, {"active", true}});
-    QTRY_COMPARE(backend.unreadChatCount().value_or(-1), 138);
-    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 3);
+    QTRY_COMPARE(backend.unreadChatCount().value_or(-1), 131);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 2);
 
     QCOMPARE(fixture.requestsFor(QStringLiteral("im.v2.Recent.load")).size(), 0);
     QCOMPARE(fixture.requestsFor(QStringLiteral("im.v2.Counter.get")).size(), 0);
@@ -2177,6 +2182,99 @@ void TestCloudChats::excludesKnownDismissedDialogsFromDock()
                    {{"chatId", 202}, {"lastId", 800}, {"counter", 0}});
     QTRY_COMPARE(backend.unreadChatCount().value_or(-1), 9);
     QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 2);
+}
+
+void TestCloudChats::mutesTheChatThroughThePortal()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy online(&backend, &Backend::connectionChanged);
+    QSignalSpy muted(&backend, &Backend::chatMuteChanged);
+    backend.start();
+    QTRY_COMPARE(online.size(), 1);
+    backend.setChatMuted(QStringLiteral("chat91"), true);
+    QTRY_COMPARE(muted.size(), 1);
+    QCOMPARE(muted.last().at(0).toString(), QStringLiteral("chat91"));
+    QVERIFY(muted.last().at(1).toBool());
+    const auto requests = fixture.requestsFor(QStringLiteral("/rest/im.chat.mute.json"));
+    QCOMPARE(requests.size(), 1);
+    QCOMPARE(requests.first().field(QStringLiteral("DIALOG_ID")), QStringLiteral("chat91"));
+    // The documented parameter of im.chat.mute is MUTE: Y turns the notifications off, N turns them
+    // back on. ACTION comes from the review and is sent next to MUTE with the same value.
+    QCOMPARE(requests.first().field(QStringLiteral("MUTE")), QStringLiteral("Y"));
+    QCOMPARE(requests.first().field(QStringLiteral("ACTION")), QStringLiteral("Y"));
+    backend.setChatMuted(QStringLiteral("chat91"), false);
+    QTRY_COMPARE(muted.size(), 2);
+    QVERIFY(!muted.last().at(1).toBool());
+    QCOMPARE(fixture.requestsFor(QStringLiteral("/rest/im.chat.mute.json")).size(), 2);
+    QCOMPARE(fixture.requestsFor(QStringLiteral("/rest/im.chat.mute.json")).last().field(QStringLiteral("MUTE")),
+             QStringLiteral("N"));
+    QCOMPARE(fixture.requestsFor(QStringLiteral("/rest/im.chat.mute.json")).last().field(QStringLiteral("ACTION")),
+             QStringLiteral("N"));
+}
+
+void TestCloudChats::refusesToMuteAndKeepsTheOldState()
+{
+    CloudFixture fixture;
+    fixture.refuseChatMute = true;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy online(&backend, &Backend::connectionChanged);
+    QSignalSpy muted(&backend, &Backend::chatMuteChanged);
+    QSignalSpy failed(&backend, &Backend::failed);
+    backend.start();
+    QTRY_COMPARE(online.size(), 1);
+    backend.setChatMuted(QStringLiteral("chat91"), true);
+    QTRY_COMPARE(failed.size(), 1);
+    QCOMPARE(failed.last().at(0).toString(), operationKey(OperationKind::ChatMute, QStringLiteral("chat91")));
+    QVERIFY(muted.isEmpty());
+}
+
+void TestCloudChats::mutePullFromAnotherClientUpdatesTheChat()
+{
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy online(&backend, &Backend::connectionChanged);
+    QSignalSpy muted(&backend, &Backend::chatMuteChanged);
+    backend.start();
+    QTRY_COMPARE(online.size(), 1);
+    fixture.pushIm(QStringLiteral("mute-from-another-client"), QStringLiteral("chatMuteNotify"),
+                   {{"dialogId", QStringLiteral("chat91")}, {"muted", true}});
+    QTRY_COMPARE(muted.size(), 1);
+    QCOMPARE(muted.last().at(0).toString(), QStringLiteral("chat91"));
+    QVERIFY(muted.last().at(1).toBool());
+    fixture.pushIm(QStringLiteral("unmute-from-another-client"), QStringLiteral("chatMuteNotify"),
+                   {{"dialogId", QStringLiteral("chat91")}, {"muted", false}});
+    QTRY_COMPARE(muted.size(), 2);
+    QVERIFY(!muted.last().at(1).toBool());
+}
+
+// A chat that the portal has muted in the snapshot of the counters, but that is not on the
+// loaded page of the recent chats: the counters of the portal skip it.
+void TestCloudChats::mutedChatOfTheCounterSnapshotLeavesTheDock()
+{
+    CloudFixture fixture;
+    fixture.liveRecentFixture = true;
+    fixture.messengerPage = R"HTML(<script>
+        BX.Messenger.v2.Application.Launch('messenger', {"currentUser":{"id":11},"counters":[
+            {"chatId":91,"counter":5},{"chatId":73,"counter":7,"isMuted":true}]});
+        </script>)HTML";
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy online(&backend, &Backend::connectionChanged);
+    backend.start();
+    QTRY_COMPARE(online.size(), 1);
+    // The snapshot of the counters names the muted chat: it is out of the totals right away.
+    QTRY_COMPARE_WITH_TIMEOUT(backend.unreadChatCount().value_or(-1), 5, 1200);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 1);
+    // The page of the recent chats comes later and does not mention the muted chat: the totals
+    // stay the same.
+    backend.requestRecentChats();
+    QTRY_COMPARE(fixture.requestsFor(QStringLiteral("im.v2.Recent.load")).size(), 1);
+    QCOMPARE(backend.unreadChatCount().value_or(-1), 5);
+    QCOMPARE(backend.unreadChatDialogCount().value_or(-1), 1);
 }
 
 void TestCloudChats::dismissedRecentFallbackTracksReactivation()

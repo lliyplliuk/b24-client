@@ -2,6 +2,7 @@
 #include "core/chat_unread.h"
 #include "core/calendar/calendar_api.h"
 #include "ui/task_dialog_controls.h"
+#include "ui/chat_mute_action.h"
 #include "ui/chat_widgets.h"
 #include "ui/workspace_presentation.h"
 #include "ui/workspace_directory.h"
@@ -177,6 +178,7 @@ void ChatPanel::updateChatUnreadBadges()
         int unread = 0;
         int source = -1;
         bool dismissed = false;
+        bool muted = false;
     };
     QHash<QString, Counter> counters;
     for (int scope = 0; scope < 2; ++scope) {
@@ -192,18 +194,22 @@ void ChatPanel::updateChatUnreadBadges()
             const auto unread = visibleUnreadCount(chat.unread, chat.markedUnread);
             auto &counter = counters[key];
             if (source > counter.source)
-                counter = {unread, source, chat.dismissed};
-            else if (source == counter.source)
+                counter = {unread, source, chat.dismissed, chat.muted};
+            else if (source == counter.source) {
                 counter.unread = qMax(counter.unread, unread);
+                counter.muted = counter.muted || chat.muted;
+            }
         }
     }
     qint64 ordinaryUnread = 0, taskUnread = 0, total = 0;
     for (const auto &counter : counters) {
-        total += counter.unread;
-        if (counter.source > 0)
-            taskUnread += counter.unread;
-        else if (countsAsUnreadDialog(counter.unread, counter.dismissed, m_showDismissedChats))
-            ordinaryUnread += counter.unread;
+        // A muted chat keeps its badge in the list, but the counters of the portal skip it.
+        total += railMessageCount(counter.unread, counter.muted);
+        if (counter.source > 0) {
+            taskUnread += railMessageCount(counter.unread, counter.muted);
+        } else if (countsAsUnreadDialog(counter.unread, counter.dismissed, m_showDismissedChats, counter.muted)) {
+            ordinaryUnread += railMessageCount(counter.unread, counter.muted);
+        }
     }
     m_chatTabs->setUnreadCount(ordinaryUnread);
     m_chatTabs->setTaskUnreadCount(taskUnread);
@@ -511,6 +517,11 @@ void ChatPanel::showChatPinMenu(QListWidget *list, const QPoint &point)
         m_pendingPins.insert(op);
         m_backend->setChatPinned(id, !pinned);
     });
+    // The same item as in the menu of the open chat: one action, two surfaces.
+    const auto muteOp = operationKey(OperationKind::ChatMute, id);
+    ui::addChatMuteAction(menu, window(), chatMuteState(id), [this, muteOp] {
+        return writable() && !m_pendingMutes.contains(muteOp);
+    }, [this, id](bool muted) { toggleChatMute(id, muted); });
     if (m_newChatButton->isVisible())
         menu->insertAction(menu->actions().first(), m_newChatAction);
     if (!m_backend->isDemo()) {
@@ -531,6 +542,56 @@ void ChatPanel::showChatPinMenu(QListWidget *list, const QPoint &point)
                 this, [this, id] { promptChatMember(id, false); });
     }
     menu->popup(list->viewport()->mapToGlobal(point));
+}
+
+bool ChatPanel::chatMuteState(const QString &id) const
+{
+    for (const auto &directory : m_chatDirectories) {
+        for (const auto *chats : {&directory.recent, &directory.found})
+            for (const auto &chat : *chats)
+                if (chat.id == id)
+                    return chat.muted;
+        if (directory.linked.id == id)
+            return directory.linked.muted;
+    }
+    // The open chat may be outside the list (a link in a notification): its own state is known.
+    if (id == m_currentChatId)
+        return m_currentChatMuted;
+    return false;
+}
+
+void ChatPanel::toggleChatMute(const QString &id, bool muted)
+{
+    const auto operation = operationKey(OperationKind::ChatMute, id);
+    if (m_pendingMutes.contains(operation))
+        return;
+    // The row answers at once; the portal decides, and a failure puts the old state back.
+    m_pendingMutes.insert(operation, chatMuteState(id));
+    applyChatMute(id, muted);
+    emit statusChanged(QString());
+    m_backend->setChatMuted(id, muted);
+}
+
+void ChatPanel::applyChatMute(const QString &id, bool muted)
+{
+    for (auto &directory : m_chatDirectories) {
+        for (auto *chats : {&directory.recent, &directory.found})
+            for (auto &chat : *chats)
+                if (chat.id == id)
+                    chat.muted = muted;
+        if (directory.linked.id == id)
+            directory.linked.muted = muted;
+    }
+    if (id == m_currentChatId)
+        m_currentChatMuted = muted;
+    for (int row = 0; row < m_chats->count(); ++row) {
+        auto *item = m_chats->item(row);
+        if (item->data(workspace::Id).toString() == id)
+            item->setData(workspace::ChatMuted, muted);
+    }
+    const auto &directory = m_chatDirectories[m_chatScope];
+    if (m_active)
+        showChatResults(directory.query.isEmpty() ? directory.recent : directory.found, true, true);
 }
 
 void ChatPanel::setShowDismissedChats(bool show)

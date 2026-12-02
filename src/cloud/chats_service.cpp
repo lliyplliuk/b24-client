@@ -198,6 +198,13 @@ Chat ChatsService::chatFromMetadata(const QString &dialog, const QJsonObject &ro
         avatar = field(row, {"avatar", "avatarUrl"});
     result.avatarUrl = m_session.avatarUrlFromPortal(avatar);
     result.pinned = notificationFlag(row.value(QStringLiteral("pinned"))).value_or(false);
+    // The mute state of the chat: the portal keeps the mute list and, for chats muted for everybody, a flag.
+    const auto muteList = chat.contains(QStringLiteral("muteList")) ? chat.value(QStringLiteral("muteList"))
+                                                                    : row.value(QStringLiteral("muteList"));
+    const auto muted = notificationFlag(chat.contains(QStringLiteral("isMuted"))
+                                            ? chat.value(QStringLiteral("isMuted"))
+                                            : row.value(QStringLiteral("isMuted")));
+    result.muted = chatMutedForUser(muted.value_or(false), muteList, m_directory.currentUserId());
     if (!result.taskChat && isPersonalMetadata(dialog, type)) {
         result.kind = QStringLiteral("im");
         const auto dismissed = dismissedPersonalUser(dialog, row, user);
@@ -477,6 +484,9 @@ void ChatsService::publishRecentChats(QVector<Chat> chats, bool task)
         listed.insert(chat.id);
         m_badges.decorateChatBadges(chat);
         m_directory.applyChatContact(chat);
+        const auto chatId = chat.serverChatId > 0 ? chat.serverChatId : m_timeline.knownChatId(chat.id);
+        if (chatId > 0)
+            m_timeline.rememberMutedChat(chatId, chat.muted);
         const auto live = m_timeline.overlays().constFind(chat.id);
         if (live == m_timeline.overlays().cend())
             continue;

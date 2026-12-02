@@ -61,6 +61,7 @@ public:
     void requestCurrentPerson(PersonHandler complete) override;
     void searchPeople(const QString &requestId, const QString &query, const QString &dialogId = {}) override;
     void setChatPinned(const QString &dialogId, bool pinned) override;
+    void setChatMuted(const QString &dialogId, bool muted) override;
     void setProjectPinned(const QString &projectId, bool pinned) override;
     void searchProjectTasks(const QString &projectId, const QString &query) override;
     void searchMessages(const QString &scopeId, const QString &query, bool task) override;

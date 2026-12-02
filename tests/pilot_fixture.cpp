@@ -111,6 +111,12 @@ void FixtureBackend::setChatPinned(const QString &id, bool pinned)
     pinValue = pinned;
 }
 
+void FixtureBackend::setChatMuted(const QString &id, bool muted)
+{
+    muteTarget = id;
+    muteValue = muted;
+}
+
 void FixtureBackend::setProjectPinned(const QString &id, bool pinned)
 {
     pinTarget = id;

@@ -2,6 +2,7 @@
 #include "cloud_backend.h"
 
 #include "cloud_badge_data.h"
+#include "cloud_rows.h"
 
 #include "core/chat_unread.h"
 #include "core/origin_guard.h"
@@ -18,6 +19,8 @@
 
 namespace bx {
 namespace {
+
+using cloud_rows::notificationFlag;
 
 constexpr qint64 badgeRefreshIntervalMs = 15 * 1000;
 using badge_data::maxBadgeEntries;
@@ -202,6 +205,11 @@ void CloudBackend::applyChatCounterSnapshot(const QJsonArray &rows, quint64 revi
         if (id > 0 && count >= 0 && count <= std::numeric_limits<int>::max()) {
             const auto displayCount = count == 0 && row.value(QStringLiteral("isNonAnswered")).toBool() ? 1 : int(count);
             counters.insert(id, {displayCount, row.value(QStringLiteral("isMarkedAsUnread")).toBool(), int(count)});
+            // The snapshot names the chats the portal has muted for me: the counters of the
+            // portal skip them, even when the chat is not on the loaded page of the chats.
+            const auto muted = notificationFlag(row.value(QStringLiteral("isMuted")));
+            if (muted.has_value())
+                m_timeline.rememberCounterMutedChat(id, *muted);
             const auto type = row.value(QStringLiteral("type")).toString();
             const auto sections = row.value(QStringLiteral("recentSections")).toArray();
             if (isRecentTaskChat(isTaskChatType(type), false, sections))
@@ -212,18 +220,28 @@ void CloudBackend::applyChatCounterSnapshot(const QJsonArray &rows, quint64 revi
     }
     m_haveCounterSnapshot = true;
     m_dismissedChatIdAttempts.clear();
-    m_chatCounterSnapshotTotal = {};
-    for (auto it = counters.cbegin(); it != counters.cend(); ++it) {
-        const int unread = visibleUnreadCount(it->unread, it->marked);
-        m_chatCounterSnapshotTotal.messages += unread;
-        if (!taskParents.contains(it.key()))
-            m_chatCounterSnapshotTotal.dialogs += countsAsUnreadDialog(unread);
-    }
     m_chatCounterBadges = std::move(counters);
     m_projects.setChatClassification(std::move(taskParents), std::move(nonTaskChats));
+    recountChatCounterTotals();
     m_timeline.applyCounterSnapshotRevision(revision);
     publishUnreadCounts();
     republishChatBadges();
+}
+
+void CloudBackend::recountChatCounterTotals()
+{
+    // The muted chats keep their badge in the list, but the counters of the portal skip them.
+    UnreadTotals totals;
+    if (!m_haveCounterSnapshot)
+        return;
+    for (auto it = m_chatCounterBadges.cbegin(); it != m_chatCounterBadges.cend(); ++it) {
+        const bool muted = m_timeline.chatMuted(it.key());
+        const int unread = visibleUnreadCount(it->unread, it->marked);
+        totals.messages += railMessageCount(unread, muted);
+        if (!m_projects.hasTaskParent(it.key()))
+            totals.dialogs += countsAsUnreadDialog(unread, false, false, muted);
+    }
+    m_chatCounterSnapshotTotal = totals;
 }
 
 void CloudBackend::publishUnreadChatCount()
@@ -292,14 +310,16 @@ void CloudBackend::publishUnreadChatCount()
     }
     auto totals = m_chatCounterSnapshotTotal;
     for (auto it = changes.cbegin(); it != changes.cend(); ++it) {
+        // A muted chat does not add to the counters of the portal.
+        const bool muted = m_timeline.chatMuted(it.key());
         const auto base = m_haveCounterSnapshot ? m_chatCounterBadges.value(it.key()) : it->baseline;
         const int previous = m_haveCounterSnapshot ? visibleUnreadCount(base.unread, base.marked) : 0;
         const int current = visibleUnreadCount(it->counter.value_or(base.unread), it->marked.value_or(base.marked));
-        totals.messages += current - previous;
+        totals.messages += railMessageCount(current, muted) - railMessageCount(previous, muted);
         if (!m_projects.hasTaskParent(it.key())) {
-            totals.dialogs -= countsAsUnreadDialog(previous);
+            totals.dialogs -= countsAsUnreadDialog(previous, false, false, muted);
             if (!it->taskChat)
-                totals.dialogs += countsAsUnreadDialog(current, it->dismissed, showDismissed);
+                totals.dialogs += countsAsUnreadDialog(current, it->dismissed, showDismissed, muted);
         }
     }
     m_dismissedChatLookupDeferred = false;

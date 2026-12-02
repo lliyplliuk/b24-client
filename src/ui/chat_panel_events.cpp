@@ -47,6 +47,7 @@ void ChatPanel::resetAccount()
     m_chatSource.clear();
     m_folderLookup = FolderLookup::Pending;
     m_pendingPins.clear();
+    m_pendingMutes.clear();
     m_taskChatPressEnd->stop();
     m_taskChatPressActive = false;
     m_taskChatRefreshDeferred = false;
@@ -173,6 +174,10 @@ void ChatPanel::connectBackend()
         const auto &directory = m_chatDirectories[m_chatScope];
         if (m_active)
             showChatResults(directory.query.isEmpty() ? directory.recent : directory.found, true, true);
+    });
+    connect(m_backend, &Backend::chatMuteChanged, this, [this](const QString &id, bool muted) {
+        m_pendingMutes.remove(operationKey(OperationKind::ChatMute, id));
+        applyChatMute(id, muted);
     });
     connect(m_backend, &Backend::chatContactChanged, this,
             [this](const QString &id, const QDateTime &onlineUntil, const QString &position) {
@@ -363,6 +368,15 @@ bool ChatPanel::handleFailure(const QString &operation, OperationKind kind, cons
         if (m_pendingPins.remove(operation))
             emit statusChanged(reason);
         return true;
+    case OperationKind::ChatMute: {
+        // The portal refused the change: the row returns to the state before it.
+        const auto previous = m_pendingMutes.value(operation);
+        if (m_pendingMutes.remove(operation)) {
+            applyChatMute(ids.value(0), previous);
+            emit statusChanged(reason);
+        }
+        return true;
+    }
     case OperationKind::SearchChat: {
         const auto query = m_historySearch.takeFailed(ids.value(0));
         if (!query.isEmpty())

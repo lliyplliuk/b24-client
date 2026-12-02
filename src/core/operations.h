@@ -19,6 +19,7 @@ enum class OperationKind {
     ChatHistorySnapshot,
     ChatImageUpload,
     ChatMember,
+    ChatMute,
     ChatPin,
     ChatSoundSettings,
     ChatTyping,

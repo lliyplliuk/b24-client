@@ -120,6 +120,7 @@ public:
     void sendTaskMessage(const QString &taskId, const QString &text);
     void sendTaskReply(const QString &task, const QString &text, const QString &replyId);
     void setChatPinned(const QString &dialogId, bool pinned);
+    void setChatMuted(const QString &dialogId, bool muted);
 
 signals:
     void chatFoldersUnavailable();
@@ -137,6 +138,7 @@ signals:
     void chatOwnReactionChanged(const QString &dialogId, const QString &messageId, const QString &code, bool present);
     void chatDismissalChanged(const QString &dialog, bool dismissed);
     void chatPinChanged(const QString &dialogId, bool pinned);
+    void chatMuteChanged(const QString &dialogId, bool muted);
     void chatsFound(const QString &query, const QVector<Chat> &chats);
     void failed(const QString &operation, const QString &reason);
     void groupChatCreated(const QString &dialogId);
@@ -185,6 +187,8 @@ private:
     void dropStaleRecentPreview(const QString &dialog, const QStringList &messages, bool historyCleared);
     void handleHistoryRemovalPull(const QString &command, const QString &dialog, const QString &chatId, const QJsonObject &params);
     void handleMutePull(const QString &dialog, const QJsonObject &params);
+    // The mute state of the chat, for the list row, the popups and the counters.
+    void applyChatMuted(const QString &dialog, bool muted);
     void acceptPinnedSnapshot(const QString &dialog, const QJsonObject &payload);
     struct PersonalChatStatus {
         std::optional<bool> dismissed;

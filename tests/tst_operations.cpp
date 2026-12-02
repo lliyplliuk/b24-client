@@ -32,6 +32,7 @@ private slots:
             {K::ChatHistorySnapshot, "chat-history-snapshot:", 1, P::HistorySnapshot},
             {K::ChatImageUpload, "chat-image-upload:", 2, P::Required},
             {K::ChatMember, "chat-member:", 1, P::Required},
+            {K::ChatMute, "chat-mute:", 1, P::NotifyAccountChange},
             {K::ChatPin, "chat-pin:", 1, P::NotifyAccountChange},
             {K::ChatSoundSettings, "chat-sound-settings", 0, P::Required},
             {K::ChatTyping, "chat-typing:", 1, P::Optional},

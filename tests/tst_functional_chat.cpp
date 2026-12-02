@@ -123,6 +123,78 @@ private slots:
         QTRY_COMPARE(ws.chatCount(QStringLiteral("chat91")), 0);
     }
 
+    // 1. A muted chat: its notifications are off. An incoming message shows in the list, but it
+    // does not ring and the counters of the portal do not count it. Unmuting brings both back.
+    void s1_mutedChatDoesNotRing()
+    {
+        ChatWorld world;
+        QVERIFY(world.fixture.start());
+        Workspace ws(world);
+        QVERIFY(ws.start());
+        QTRY_VERIFY(ws.chatRow(QStringLiteral("chat91")));
+        ws.openChat(QStringLiteral("chat91"));
+        const auto openMenu = [&ws]() -> QMenu * {
+            auto *list = ws.chatList();
+            auto *row = ws.chatRow(QStringLiteral("chat91"));
+            if (!list || !row)
+                return nullptr;
+            emit list->customContextMenuRequested(list->visualItemRect(row).center());
+            return qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        };
+        const auto menuAction = [&openMenu](const QString &text) -> QAction * {
+            auto *menu = openMenu();
+            if (!menu)
+                return nullptr;
+            for (auto *action : menu->actions())
+                if (action->text() == text)
+                    return action;
+            return nullptr;
+        };
+        const auto muteFromMenu = [&menuAction](const QString &text) -> bool {
+            auto *action = menuAction(text);
+            if (!action)
+                return false;
+            action->trigger();
+            return true;
+        };
+        QVERIFY(muteFromMenu(QStringLiteral("Выключить уведомления")));
+        QTRY_VERIFY(ws.chatRow(QStringLiteral("chat91"))->data(workspace::ChatMuted).toBool());
+        QTRY_VERIFY(world.chats[91].muted);
+
+        QSignalSpy popups(ws.backend.get(), &CloudBackend::notificationReceived);
+        ws.window->hide();
+        ws.activity(false);
+        world.receive(91, QStringLiteral("Сообщение в заглушённый чат"));
+        QVERIFY(world.fixture.waitForPullDelivery());
+        // The badge of the row grows, but the chat does not ring and the counters skip it.
+        QTRY_COMPARE(ws.chatCount(QStringLiteral("chat91")), 1);
+        QCOMPARE(popups.size(), 0);
+        QTRY_COMPARE(ws.attention->unread(), 0);
+        QTRY_COMPARE(ws.railCount(), 0);
+        ws.window->showNormal();
+        QApplication::setActiveWindow(ws.window.get());
+        ws.activity(true);
+
+        // The client has answered the portal: the change of the chat is free again.
+        QTRY_VERIFY_WITH_TIMEOUT([&] {
+            auto *action = menuAction(QStringLiteral("Включить уведомления"));
+            return action && action->isEnabled();
+        }(), 5000);
+        QVERIFY(muteFromMenu(QStringLiteral("Включить уведомления")));
+        QTRY_VERIFY(!ws.chatRow(QStringLiteral("chat91"))->data(workspace::ChatMuted).toBool());
+        QTRY_VERIFY(!world.chats[91].muted);
+        ws.window->hide();
+        ws.activity(false);
+        world.receive(91, QStringLiteral("Сообщение в чат с уведомлениями"));
+        QVERIFY(world.fixture.waitForPullDelivery());
+        // The chat rings again and the counters count it.
+        QTRY_COMPARE(ws.chatCount(QStringLiteral("chat91")), 2);
+        QTRY_COMPARE(popups.size(), 1);
+        QVERIFY(popups.first().first().value<Notification>().text.contains(QStringLiteral("уведомлениями")));
+        QTRY_COMPARE(ws.attention->unread(), 1);
+        QTRY_COMPARE(ws.railCount(), 2);
+    }
+
     // 2. Opening a chat with unread messages reads them on the portal and clears its counter.
     void s2_openingUnreadChatReadsIt()
     {

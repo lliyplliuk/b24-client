@@ -221,6 +221,12 @@ public:
         Q_UNUSED(pinned);
         emit failed(operationKey(OperationKind::ChatPin, dialogId), QStringLiteral("Закрепление чатов недоступно"));
     }
+    // The notifications of the chat: off for me (muted) or back on.
+    virtual void setChatMuted(const QString &dialogId, bool muted)
+    {
+        Q_UNUSED(muted);
+        emit failed(operationKey(OperationKind::ChatMute, dialogId), QStringLiteral("Отключение уведомлений недоступно"));
+    }
     virtual void setProjectPinned(const QString &projectId, bool pinned)
     {
         Q_UNUSED(pinned);
@@ -331,6 +337,7 @@ signals:
     void taskChatsFound(const QString &query, const QVector<Chat> &chats);
     void chatDismissalChanged(const QString &dialog, bool dismissed);
     void chatPinChanged(const QString &dialogId, bool pinned);
+    void chatMuteChanged(const QString &dialogId, bool muted);
     void projectPinChanged(const QString &projectId, bool pinned);
     void projectTasksFound(const QString &projectId, const QString &query, const QVector<Task> &tasks);
     void messagesFound(const QString &scopeId, const QString &query, bool task,

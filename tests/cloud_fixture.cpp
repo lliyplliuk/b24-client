@@ -562,6 +562,8 @@ QByteArray CloudFixture::reply(const Request &request) const
         || request.url.path() == QStringLiteral("/rest/im.chat.user.add.json")
         || request.url.path() == QStringLiteral("/rest/im.v2.Chat.deleteUser.json")))
         return R"({"result":true})";
+    if (request.url.path() == QLatin1String("/rest/im.chat.mute.json"))
+        return refuseChatMute ? R"({"result":false})" : R"({"result":true})";
     if (portalStatusFixture && request.url.path() == QStringLiteral("/rest/im.user.status.get.json")) {
         return QJsonDocument(QJsonObject{{"result", portalStatus}}).toJson(QJsonDocument::Compact);
     }

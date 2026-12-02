@@ -143,6 +143,7 @@ public:
     QByteArray taskShareResult;
     mutable bool taskSharedInSource = false;
     bool refuseChatAction = false;
+    bool refuseChatMute = false;
     bool completeReactionCatalog = false;
     mutable QString addedReaction;
     // When set, the chat actions page lists these reactors per code (reactionUsers) with users, and the

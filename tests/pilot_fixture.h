@@ -198,6 +198,7 @@ public:
     bool holdExternalLinkPreviews = false;
     QVector<QPair<QPair<QString, bool>, ChatLinkPreviewHandler>> externalLinkPreviewRequests;
     void setChatPinned(const QString &id, bool pinned) override;
+    void setChatMuted(const QString &id, bool muted) override;
     void setProjectPinned(const QString &id, bool pinned) override;
     void searchTaskChats(const QString &query) override { searchedTaskChats = query; }
     void requestChatMessages(const QString &chatId) override;
@@ -322,6 +323,8 @@ public:
     QStringList photoCancels;
     int photoDownloads = 0;
     bool pinValue = false;
+    QString muteTarget;
+    bool muteValue = false;
     QVector<Message> messages;
     QVector<ReadCall> reads;
     QStringList pinnedRequests;

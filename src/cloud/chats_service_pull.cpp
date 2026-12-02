@@ -211,12 +211,9 @@ void ChatsService::handleHistoryRemovalPull(const QString &command, const QStrin
 void ChatsService::handleMutePull(const QString &dialog, const QJsonObject &params)
 {
     const auto muted = notificationFlag(params.value(QStringLiteral("muted")));
-    if (!dialog.isEmpty() && muted) {
-        auto &state = m_timeline.dialogMessageState(dialog);
-        state.muted = muted;
-        state.muteList = {};
-        state.muteFromPull = true;
-        m_history.deliverChatPopups();
+    if (!dialog.isEmpty() && muted.has_value()) {
+        applyChatMuted(dialog, *muted);
+        emit chatMuteChanged(dialog, *muted);
     }
 }
 
