@@ -146,6 +146,8 @@ private:
                                                               const QString &dialog);
     void recordConfirmedReaction(const QString &dialog, const QString &id, const QString &code);
     void showChatAssets(const QString &dialog, QWidget *parent);
+    // The chats the message can be forwarded to.
+    QVector<Chat> forwardChats() const;
     void promptNewChat();
     void openChosenChat(const Chat &chat);
     void openLinkedChat(const NotificationTarget &target, Chat fallback);

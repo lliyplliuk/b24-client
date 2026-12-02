@@ -9,7 +9,7 @@
 #include "ui/task_dialogs.h"
 #include "ui/reaction_palette.h"
 #include "ui/message_menu_window.h"
-#include "ui/prompt_dialogs.h"
+#include "ui/forward_dialog.h"
 
 #include "ui/workspace_presentation.h"
 
@@ -281,25 +281,17 @@ void ChatPanel::addMessageActions(QMenu &menu, const QPersistentModelIndex &mess
     connect(menu.addAction(QStringLiteral("Переслать…")), &QAction::triggered, this, [this, resolve, dialog, id] {
         if (!writable() || !resolve().isValid())
             return;
-        QStringList recipients;
-        QHash<QString, QString> recipientIds;
-        QSet<QString> seen;
-        for (const auto &directory : m_chatDirectories) {
-            for (const auto &chat : directory.recent + directory.found) {
-                if (chat.id.isEmpty() || seen.contains(chat.id) || !isChatVisible(chat.dismissed, m_showDismissedChats))
-                    continue;
-                seen.insert(chat.id);
-                const auto name = QStringLiteral("%1 · %2").arg(chat.title, chat.id);
-                recipients.append(name);
-                recipientIds.insert(name, chat.id);
-            }
-        }
-        ui::openItemPrompt(window(), {QStringLiteral("Переслать сообщение"), QStringLiteral("Получатель или ID диалога"),
-                                      QStringLiteral("Переслать"), QStringLiteral("forwardMessageDialog")},
-                           recipients, m_backend, this, [this, resolve, dialog, id, recipientIds](const QString &choice) {
+        // The choice of the recipient: the same list as the assignee of a task.
+        auto *forward = new ui::ForwardDialog(m_backend, forwardChats(),
+                                               {m_workspace.avatar, m_workspace.requestAvatar}, window());
+        if (m_backend)
+            connect(m_backend, &Backend::accountScopeChanged, forward, &QDialog::reject);
+        connect(forward, &ui::ForwardDialog::forwarded, this,
+                [this, resolve, dialog, id](const QString &target) {
             if (writable() && resolve().isValid())
-                m_backend->forwardMessage(dialog, id, recipientIds.value(choice, choice));
+                m_backend->forwardMessage(dialog, id, target);
         });
+        forward->open();
     });
 
     if (!message.data(workspace::SystemMessage).toBool()) {
@@ -392,6 +384,24 @@ void ChatPanel::addMessageActions(QMenu &menu, const QPersistentModelIndex &mess
             confirm->open();
         });
     });
+}
+
+QVector<Chat> ChatPanel::forwardChats() const
+{
+    // The chats of both directories: the recent ones and the found ones, without a duplicate and
+    // without the dismissed ones (unless the user asks for them).
+    QVector<Chat> chats;
+    QSet<QString> seen;
+    for (const auto &directory : m_chatDirectories) {
+        for (const auto &chat : directory.recent + directory.found) {
+            if (chat.id.isEmpty() || seen.contains(chat.id)
+                || !isChatVisible(chat.dismissed, m_showDismissedChats))
+                continue;
+            seen.insert(chat.id);
+            chats.append(chat);
+        }
+    }
+    return chats;
 }
 
 void ChatPanel::showChatAssets(const QString &scope, QWidget *parent)

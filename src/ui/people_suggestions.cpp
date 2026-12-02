@@ -42,7 +42,12 @@ PeopleSuggestions::PeopleSuggestions(QWidget *anchor, QWidget *embeddedParent)
     m_state->setTextFormat(Qt::PlainText);
     m_state->setContentsMargins(8, 5, 8, 5);
     layout->addWidget(m_state);
-    connect(m_list, &QListWidget::itemClicked, this, [this] { choose(); });
+    connect(m_list, &QListWidget::itemClicked, this, [this] { pick(); });
+    connect(m_list, &QListWidget::itemDoubleClicked, this, [this] { choose(); });
+    connect(m_list, &QListWidget::currentRowChanged, this, [this](int row) {
+        if (onRowChanged)
+            onRowChanged(row);
+    });
     m_timer.setSingleShot(true);
     connect(&m_timer, &QTimer::timeout, this, [this] {
         if (m_search && !m_request.isEmpty()) {
@@ -67,6 +72,16 @@ void PeopleSuggestions::setOnChosen(std::function<void(const Person &)> handler)
     m_chosen = std::move(handler);
 }
 
+void PeopleSuggestions::setOnPicked(std::function<void(const Person &)> handler)
+{
+    m_picked = std::move(handler);
+}
+
+void PeopleSuggestions::setOnActivated(std::function<void(const Person &)> handler)
+{
+    m_activated = std::move(handler);
+}
+
 void PeopleSuggestions::setIsChosen(std::function<bool(const Person &)> isChosen)
 {
     m_isChosen = std::move(isChosen);
@@ -82,6 +97,39 @@ void PeopleSuggestions::setAvatarIcon(std::function<QIcon(const Person &)> icon)
     m_icon = std::move(icon);
     m_list->setIconSize(QSize(22, 22));
     refreshAvatars();
+}
+
+void PeopleSuggestions::setMentionRows(bool mention)
+{
+    m_mentionRows = mention;
+    if (!mention)
+        return;
+    m_list->setItemDelegate(new MentionSuggestionDelegate(m_list));
+    m_list->setMouseTracking(true);
+}
+
+void PeopleSuggestions::setListAccessibleName(const QString &name)
+{
+    m_list->setAccessibleName(name);
+}
+
+void PeopleSuggestions::setInitialPeople(const QVector<Person> &people)
+{
+    m_initialPeople = people;
+    if (m_embedded && m_query.isEmpty())
+        showPeople(people);
+}
+
+void PeopleSuggestions::setOnRowChanged(std::function<void(int)> handler)
+{
+    onRowChanged = std::move(handler);
+}
+
+Person PeopleSuggestions::personAt(int row) const
+{
+    if (row < 0 || row >= m_people.size())
+        return {};
+    return m_people.at(row);
 }
 
 void PeopleSuggestions::refreshAvatars()
@@ -199,9 +247,9 @@ void PeopleSuggestions::showPeople(const QVector<Person> &people)
         m_people.append(person);
         const auto caption = person.position.isEmpty() ? person.name
             : tr("%1 · %2").arg(person.name, person.position);
-        auto *item = new QListWidgetItem(m_embedded ? caption : person.name, m_list);
+        auto *item = new QListWidgetItem(m_embedded && !m_mentionRows ? caption : person.name, m_list);
         item->setData(Qt::AccessibleTextRole, caption);
-        if (!m_embedded) {
+        if (!m_embedded || m_mentionRows) {
             auto nameFont = m_list->font();
             nameFont.setWeight(QFont::DemiBold);
             item->setFont(nameFont);
@@ -265,6 +313,18 @@ bool PeopleSuggestions::eventFilter(QObject *object, QEvent *event)
     return QFrame::eventFilter(object, event);
 }
 
+void PeopleSuggestions::pick()
+{
+    const auto row = m_list->currentRow();
+    if (row < 0 || row >= m_people.size())
+        return;
+    if (m_picked) {
+        m_picked(m_people[row]);
+        return;
+    }
+    choose();
+}
+
 void PeopleSuggestions::choose()
 {
     const auto row = m_list->currentRow();
@@ -272,7 +332,9 @@ void PeopleSuggestions::choose()
         return;
     const auto person = m_people[row];
     dismiss();
-    if (m_chosen)
+    if (m_activated)
+        m_activated(person);
+    else if (m_chosen)
         m_chosen(person);
 }
 

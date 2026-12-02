@@ -1,6 +1,7 @@
 #include "app/desktop_notification.h"
 #include "ui/chat_photo_viewer.h"
 #include "ui/dialog_chrome.h"
+#include "ui/forward_dialog.h"
 #include "ui/message_menu_window.h"
 
 #include <QApplication>
@@ -92,6 +93,23 @@ private slots:
         auto *heading = qobject_cast<QLabel *>(framelessLayout->menuBar());
         QVERIFY(heading);
         QCOMPARE(heading->accessibleName(), frameless.windowTitle());
+    }
+
+    void framesTheForwardDialogLikeEveryOtherDialog()
+    {
+        QWidget workspace;
+        workspace.show();
+        // The window of the forwarded message is a plain dialog: it takes the shared chrome of
+        // the shell the same way the prompts do, without a call of its own.
+        bx::ui::ForwardDialog dialog(nullptr, {}, {}, &workspace);
+        dialog.show();
+        auto *frame = dialog.findChild<QWidget *>(QStringLiteral("dialogContrastFrame"));
+        QVERIFY(frame && frame->testAttribute(Qt::WA_TransparentForMouseEvents));
+        QCOMPARE(frame->geometry(), dialog.rect());
+        QCOMPARE(dialog.findChildren<QWidget *>(QStringLiteral("dialogContrastFrame")).size(), 1);
+        // The platform title bar already names a framed window: no second, dark title strip.
+        QVERIFY(!dialog.layout()->menuBar());
+        QVERIFY(!dialog.findChild<QLabel *>(QStringLiteral("dialogContrastHeading")));
     }
 
     void strengthensAnExistingContentTitleOnce()

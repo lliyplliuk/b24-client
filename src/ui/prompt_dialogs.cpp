@@ -72,16 +72,6 @@ QInputDialog *openTextPrompt(QWidget *parent, const PromptText &text, const QStr
     return openPrompt(prompt, receiver, std::move(accepted));
 }
 
-QInputDialog *openItemPrompt(QWidget *parent, const PromptText &text, const QStringList &items, Backend *backend,
-                             QObject *receiver, std::function<void(const QString &)> accepted)
-{
-    auto *prompt = createPrompt(parent, text, backend);
-    prompt->setComboBoxEditable(true);
-    prompt->setComboBoxItems(items);
-    prompt->setTextValue(items.value(0));
-    return openPrompt(prompt, receiver, std::move(accepted));
-}
-
 QMessageBox *openConfirmation(QWidget *parent, const PromptText &text, Backend *backend, QObject *receiver,
                               std::function<void()> accepted)
 {

@@ -1,7 +1,6 @@
 #pragma once
 
 #include <QString>
-#include <QStringList>
 
 #include <functional>
 
@@ -34,9 +33,6 @@ bool confirmSecondInstance();
 // in `receiver`'s context, so it is dropped when the receiver is gone; it gets the trimmed, non-empty text.
 // The suggested text is shown unselected: a value to confirm, not to overwrite by the first key.
 QInputDialog *openTextPrompt(QWidget *parent, const PromptText &text, const QString &initial, Backend *backend,
-                             QObject *receiver, std::function<void(const QString &)> accepted);
-// The same with an editable list of suggestions; the first one is filled in.
-QInputDialog *openItemPrompt(QWidget *parent, const PromptText &text, const QStringList &items, Backend *backend,
                              QObject *receiver, std::function<void(const QString &)> accepted);
 // A warning with the accept button and «Отмена» (the default and the Escape answer).
 QMessageBox *openConfirmation(QWidget *parent, const PromptText &text, Backend *backend, QObject *receiver,

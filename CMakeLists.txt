@@ -310,6 +310,8 @@ add_library(bxwidgets STATIC
     src/ui/mention_suggestion_delegate.cpp
     src/ui/name_dialog.cpp
     src/ui/people_suggestions.cpp
+    src/ui/forward_dialog.h
+    src/ui/forward_dialog.cpp
     src/ui/photo_viewer_input.cpp
     src/ui/pinned_message_bar.cpp
     src/ui/portal_dnd_control.cpp

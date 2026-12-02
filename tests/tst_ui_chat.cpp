@@ -7,6 +7,7 @@
 #include "ui/chat_view_bar.h"
 #include "pilot_fixture.h"
 #include "ui/chat_panel.h"
+#include "ui/forward_dialog.h"
 #include "ui/row_painter.h"
 #include "ui/workspace_directory.h"
 #include "ui/workspace_row_style.h"
@@ -2973,6 +2974,174 @@ private slots:
         QTRY_VERIFY(!rowPhoto(failed.id).isNull());
         QVERIFY(!rowPhoto(person.id).isNull());   // a loaded photo stays loaded
         QCOMPARE(backend->avatarRequests.count(photo), 2);
+    }
+
+    // The recipient of a forwarded message is chosen in the same list as the assignee of a task:
+    // the recent chats with their avatars, the filter by the name and the keyboard. The field
+    // searches by the name only: a number typed by hand is not a chat.
+    void forwardPickerShowsRecentChatsAndForwardsToTheChosenOne()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->demoMode = false;
+        backend->accountScope = QStringLiteral("fixture/account");
+        Chat team;
+        team.id = QStringLiteral("chat91");
+        team.title = QStringLiteral("Team");
+        team.kind = QStringLiteral("im");
+        team.position = QStringLiteral("Разработчик");
+        team.avatarUrl = QUrl(QStringLiteral("https://example.bitrix24.ru/upload/team.png"));
+        Chat support;
+        support.id = QStringLiteral("chat92");
+        support.title = QStringLiteral("Support");
+        support.kind = QStringLiteral("chat");
+        backend->chats = {team, support};
+        Message message;
+        message.id = QStringLiteral("729");
+        message.author = QStringLiteral("Анна");
+        message.text = QStringLiteral("Привет");
+        backend->messages = {message};
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(700, 650);
+        window.show();
+        QApplication::setActiveWindow(&window);
+        emit backend->connectionChanged(true);
+        auto *chats = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
+        QVERIFY(chats);
+        QTRY_COMPARE(chats->count(), 2);
+        for (int row = 0; row < chats->count(); ++row) {
+            if (chats->item(row)->data(workspace::Id).toString() == QLatin1String("chat91"))
+                chats->setCurrentRow(row);
+        }
+        auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
+        QVERIFY(history);
+        QTRY_COMPARE(history->count(), 1);
+
+        // The menu of the message opens the choice of the recipient.
+        const auto openForward = [&history, &window]() -> ui::ForwardDialog * {
+            history->setCurrentRow(0);
+            const auto point = history->visualItemRect(history->item(0)).center();
+            QContextMenuEvent event(QContextMenuEvent::Keyboard, point, history->viewport()->mapToGlobal(point));
+            QApplication::sendEvent(history->viewport(), &event);
+            auto *menu = visibleMessageMenu();
+            if (!menu)
+                return nullptr;
+            QAction *forward = nullptr;
+            for (auto *action : menu->actions()) {
+                if (action->text() == QStringLiteral("Переслать…"))
+                    forward = action;
+            }
+            if (!forward)
+                return nullptr;
+            menu->setActiveAction(forward);
+            QTest::keyClick(menu, Qt::Key_Return);
+            for (auto *dialog : window.findChildren<ui::ForwardDialog *>()) {
+                if (dialog->isVisible())
+                    return dialog;
+            }
+            return nullptr;
+        };
+
+        auto *dialog = openForward();
+        QTRY_VERIFY(dialog && dialog->isVisible());
+        auto *list = findAccessible<QListWidget>(dialog, QStringLiteral("Чаты для пересылки"));
+        auto *search = findAccessible<QLineEdit>(dialog, QStringLiteral("Поиск чата для пересылки"));
+        auto *cancel = findAccessible<QPushButton>(dialog, QStringLiteral("Отмена"));
+        auto *accept = findAccessible<QPushButton>(dialog, QStringLiteral("Переслать сообщение"));
+        QVERIFY(list && search && cancel && accept);
+        // The recent chats with their avatars.
+        QTRY_COMPARE(list->count(), 2);
+        QVERIFY(!list->item(0)->icon().isNull());
+        QVERIFY(!list->item(1)->icon().isNull());
+        QTRY_VERIFY(backend->avatarRequests.contains(team.avatarUrl));
+        QCOMPARE(list->item(0)->data(Qt::AccessibleTextRole).toString(), QStringLiteral("Team · Разработчик"));
+        // The window is not wider than the window of the owner and the buttons are inside it.
+        QVERIFY(dialog->width() <= window.width());
+        const auto cancelRect = QRect(cancel->mapTo(dialog, QPoint(0, 0)), cancel->size());
+        QVERIFY(dialog->rect().contains(cancelRect));
+        // The screenshot for the acceptance of the owner.
+        const auto shot = QStringLiteral("/home/lli/tmp/bitrix24-work/tasks/forward-picker.png");
+        if (QFileInfo::exists(QFileInfo(shot).absolutePath()))
+            QVERIFY(dialog->grab().save(shot));
+        // The button waits for a chosen chat.
+        QVERIFY(!accept->isEnabled());
+
+        // The name filters the list.
+        search->setFocus();
+        QTest::keyClicks(search, QStringLiteral("Sup"));
+        QTRY_COMPARE(list->count(), 1);
+        QCOMPARE(list->item(0)->data(Qt::AccessibleTextRole).toString(), QStringLiteral("Support · Группа"));
+        QCOMPARE(backend->searchedChats, QStringLiteral("Sup"));
+
+        // The cursor walks the rows and Enter forwards the message to the chosen chat.
+        const auto supportRow = [&list]() {
+            for (int row = 0; row < list->count(); ++row) {
+                if (list->item(row)->data(Qt::AccessibleTextRole).toString().startsWith(QStringLiteral("Support")))
+                    return row;
+            }
+            return -1;
+        };
+        QVERIFY(supportRow() >= 0);
+        QTest::keyClick(search, Qt::Key_Down);
+        QVERIFY(accept->isEnabled());
+        QTest::keyClick(search, Qt::Key_Return);
+        QTRY_COMPARE(backend->forwarded.count(), 1);
+        QCOMPARE(backend->forwarded.first().value(0), QStringLiteral("chat91"));
+        QCOMPARE(backend->forwarded.first().value(1), QStringLiteral("729"));
+        QCOMPARE(backend->forwarded.first().value(2), QStringLiteral("chat92"));
+        // The window leaves the tree of the shell with the forwarded message.
+        const QPointer<ui::ForwardDialog> closed(dialog);
+        QTRY_VERIFY(closed.isNull());
+
+        // A number typed by hand is not a chat: the field only searches by the name, so Enter
+        // forwards nothing.
+        backend->forwarded.clear();
+        dialog = openForward();
+        QTRY_VERIFY(dialog && dialog->isVisible());
+        search = findAccessible<QLineEdit>(dialog, QStringLiteral("Поиск чата для пересылки"));
+        list = findAccessible<QListWidget>(dialog, QStringLiteral("Чаты для пересылки"));
+        QVERIFY(search && list);
+        search->setFocus();
+        QTest::keyClicks(search, QStringLiteral("369"));
+        QTRY_COMPARE(list->count(), 0);
+        QTest::keyClick(search, Qt::Key_Return);
+        QVERIFY(backend->forwarded.isEmpty());
+        QVERIFY(dialog->isVisible());
+        // The window stays open: the number is not a chat.
+        QTest::keyClick(search, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->isVisible());
+
+        // The answer of the portal comes with the query of the request: the spaces at the edges of
+        // the input do not hide the chats it found.
+        backend->forwarded.clear();
+        dialog = openForward();
+        QTRY_VERIFY(dialog && dialog->isVisible());
+        search = findAccessible<QLineEdit>(dialog, QStringLiteral("Поиск чата для пересылки"));
+        list = findAccessible<QListWidget>(dialog, QStringLiteral("Чаты для пересылки"));
+        QVERIFY(search && list);
+        search->setFocus();
+        QTest::keyClicks(search, QStringLiteral(" Support "));
+        // The request to the portal goes without the spaces at the edges.
+        QTRY_COMPARE(backend->searchedChats, QStringLiteral("Support"));
+        Chat portal;
+        portal.id = QStringLiteral("chat93");
+        portal.title = QStringLiteral("Support Team");
+        portal.kind = QStringLiteral("chat");
+        emit backend->chatsFound(QStringLiteral(" Support "), {portal});
+        QTRY_COMPARE(list->count(), 2);
+        QCOMPARE(list->item(0)->data(Qt::AccessibleTextRole).toString(), QStringLiteral("Support Team · Группа"));
+        QTest::keyClick(search, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->isVisible());
+
+        // Escape forwards nothing.
+        backend->forwarded.clear();
+        dialog = openForward();
+        QTRY_VERIFY(dialog && dialog->isVisible());
+        search = findAccessible<QLineEdit>(dialog, QStringLiteral("Поиск чата для пересылки"));
+        QVERIFY(search);
+        search->setFocus();
+        QTest::keyClick(search, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->isVisible());
+        QVERIFY(backend->forwarded.isEmpty());
     }
 };
 

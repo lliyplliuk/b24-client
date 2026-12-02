@@ -5,6 +5,7 @@
 
 #include "functional_world.h"
 #include "key_text.h"
+#include "ui/forward_dialog.h"
 
 #include <QMessageBox>
 #include <QScrollBar>
@@ -497,11 +498,14 @@ private slots:
         QVERIFY(forward);
         menu->setActiveAction(forward);
         QTest::keyClick(menu, Qt::Key_Return);
-        // The recipient prompt is window-modal and opens without a nested event loop.
-        QInputDialog *dialog = nullptr;
-        QTRY_VERIFY((dialog = ws.window->findChild<QInputDialog *>(QStringLiteral("forwardMessageDialog")))
+        // The choice of the recipient is window-modal and opens without a nested event loop.
+        ui::ForwardDialog *dialog = nullptr;
+        QTRY_VERIFY((dialog = ws.window->findChild<ui::ForwardDialog *>(QStringLiteral("forwardMessageDialog")))
                     && dialog->isVisible());
-        const auto choices = dialog->comboBoxItems();
+        auto *rows = bx::test::findAccessible<QListWidget>(dialog, QStringLiteral("Чаты для пересылки"));
+        auto *search = bx::test::findAccessible<QLineEdit>(dialog, QStringLiteral("Поиск чата для пересылки"));
+        QVERIFY(rows && search);
+        QTRY_COMPARE(rows->count(), 2);
         if (refreshWhileOpen) {
             const auto id = world.receive(91, QStringLiteral("Пока выбираю получателя"));
             QTRY_VERIFY(ws.messageRow(id));
@@ -509,9 +513,17 @@ private slots:
             QTest::qWait(600);
             QVERIFY(dialog->isVisible());
         }
-        dialog->setTextValue(QStringLiteral("Поддержка · chat92"));
-        dialog->accept();
-        QVERIFY(choices.contains(QStringLiteral("Поддержка · chat92")));
+        // The chat of the colleague is picked in the list, as the assignee of a task.
+        int support = -1;
+        for (int row = 0; row < rows->count(); ++row) {
+            if (rows->item(row)->data(Qt::AccessibleTextRole).toString().startsWith(QStringLiteral("Поддержка")))
+                support = row;
+        }
+        QVERIFY(support >= 0);
+        rows->setCurrentRow(support);
+        search->setFocus();
+        QTest::keyClick(search, Qt::Key_Return);
+        QTRY_VERIFY(!dialog->isVisible());
         const auto forwarded = [&world]() -> const WorldMessage * {
             for (const auto &message : world.chats[92].messages) {
                 if (message.forward.value(QStringLiteral("id")).toString() == QLatin1String("729"))

@@ -1,6 +1,7 @@
 #include "ui/chat_view_bar.h"
 #include "core/tunables.h"
 #include "ui/avatar_badge.h"
+#include "ui/forward_dialog.h"
 #include "ui/history_list.h"
 #include "pilot_fixture.h"
 
@@ -1802,8 +1803,8 @@ private slots:
 
         // The menu deletes itself once hidden. A dialog with its own event loop started from the menu's
         // activation let that deletion run while QMenu was still on the stack (use after free on return).
-        const auto forwardDialog = [&window]() -> QInputDialog * {
-            for (auto *dialog : window.findChildren<QInputDialog *>())
+        const auto forwardDialog = [&window]() -> ui::ForwardDialog * {
+            for (auto *dialog : window.findChildren<ui::ForwardDialog *>())
                 if (dialog->isVisible() && dialog->windowTitle() == QStringLiteral("Переслать сообщение"))
                     return dialog;
             return nullptr;
@@ -1830,20 +1831,29 @@ private slots:
         QTRY_VERIFY(forwardDialog());
         auto *dialog = forwardDialog();
         QVERIFY(backend->forwarded.isEmpty());
-        auto *field = dialog->findChild<QComboBox *>();
-        QVERIFY(field && field->isEditable() && field->lineEdit());
+        auto *field = dialog->findChild<QLineEdit *>();
+        auto *rows = findAccessible<QListWidget>(dialog, QStringLiteral("Чаты для пересылки"));
+        QVERIFY(field && rows);
         QCOMPARE(dialog->windowModality(), Qt::WindowModal);
         QCoreApplication::processEvents();
-        QCOMPARE(dialog->textValue(), QStringLiteral("Рабочий чат · chat91"));
-        QVERIFY2(!field->lineEdit()->hasSelectedText(), "the suggested recipient opens selected");
+        // The recent chats are the rows of the list.
+        QTRY_COMPARE(rows->count(), 2);
         // A message arriving while the dialog is open refreshes the history; the forward still goes out.
         const Message incoming{QStringLiteral("702"), QStringLiteral("Анна"), QStringLiteral("Новое"),
                                QDateTime::currentDateTime()};
         emit backend->chatMessagesLoaded(QStringLiteral("chat91"), {backend->messages.first(), incoming});
         QTRY_COMPARE(history->count(), 2);
         QCOMPARE(forwardDialog(), dialog);
-        dialog->setTextValue(QStringLiteral("Евгений Гидица · 103"));
-        dialog->accept();
+        // The chat of the colleague is picked in the list.
+        int colleague = -1;
+        for (int row = 0; row < rows->count(); ++row) {
+            if (rows->item(row)->data(Qt::AccessibleTextRole).toString().startsWith(QStringLiteral("Евгений")))
+                colleague = row;
+        }
+        QVERIFY(colleague >= 0);
+        rows->setCurrentRow(colleague);
+        field->setFocus();
+        QTest::keyClick(field, Qt::Key_Return);
         QCOMPARE(backend->forwarded.size(), 1);
         QCOMPARE(backend->forwarded.first(),
                  (QStringList{QStringLiteral("chat91"), QStringLiteral("701"), QStringLiteral("103")}));
