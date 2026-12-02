@@ -41,7 +41,7 @@ TaskCardDialog::TaskCardDialog(const Task &task, const QString &projectId, QWidg
     layout->setContentsMargins(16, 13, 16, 12);
     layout->setSpacing(9);
     auto *header = new QHBoxLayout;
-    auto *number = workspace::label(QStringLiteral("№%1").arg(task.id), "quiet", this);
+    auto *number = workspace::selectableLabel(QStringLiteral("№%1").arg(task.id), "quiet", this);
     number->setAccessibleName(QStringLiteral("Номер задачи"));
     header->addWidget(number);
     auto *copyNumber = new GlyphButton(Glyph::Copy, QStringLiteral("Скопировать номер"), this);
@@ -72,7 +72,7 @@ TaskCardDialog::TaskCardDialog(const Task &task, const QString &projectId, QWidg
     });
     header->addWidget(m_maximize);
     layout->addLayout(header);
-    m_taskTitle = workspace::label(QString(), "taskCardHeading", this);
+    m_taskTitle = workspace::selectableLabel(QString(), "taskCardHeading", this);
     m_taskTitle->setAccessibleName(QStringLiteral("Название открытой задачи"));
     m_taskTitle->setWordWrap(true);
     layout->addWidget(m_taskTitle);
@@ -113,7 +113,21 @@ TaskCardDialog::TaskCardDialog(const Task &task, const QString &projectId, QWidg
     m_edit = button(QStringLiteral("Изменить"), QStringLiteral("Изменить задачу"), fields);
     connect(m_edit, &QPushButton::clicked, this, [this] { setEditingDescription(true); });
     descriptionHeader->addWidget(m_edit);
-    m_descriptionRows = new TaskContentList(QStringLiteral("Описание и встроенные файлы"), fields);
+    // The description text stands in the column of the former description row: the view keeps
+    // the insets of that row, the files embedded in the description follow below it.
+    m_descriptionBody = new QWidget(fields);
+    m_descriptionBody->setObjectName(QStringLiteral("taskDescriptionBody"));
+    auto *descriptionBody = new QVBoxLayout(m_descriptionBody);
+    // The gap below the text leaves room for the spacing the section adds between the
+    // description and the files embedded in it.
+    const auto belowText = qMax(0, TaskDescriptionView::textBottomInset - description->spacing());
+    descriptionBody->setContentsMargins(TaskDescriptionView::textInset, TaskDescriptionView::textTopInset,
+                                         TaskDescriptionView::textInset, belowText);
+    descriptionBody->setSpacing(0);
+    m_descriptionView = new TaskDescriptionView(m_descriptionBody);
+    descriptionBody->addWidget(m_descriptionView);
+    description->addWidget(m_descriptionBody);
+    m_descriptionRows = new TaskContentList(QStringLiteral("Встроенные файлы описания"), fields);
     description->addWidget(m_descriptionRows);
     m_fields = new TaskFields(fields, false);
     description->addWidget(m_fields);
@@ -669,9 +683,20 @@ void TaskCardDialog::setEditingDescription(bool enabled)
     m_editMode = enabled;
     m_fields->setVisible(enabled);
     m_editActions->setVisible(enabled);
+    m_descriptionBody->setVisible(!enabled);
     m_descriptionRows->setVisible(!enabled);
     m_edit->setVisible(!enabled);
     updateButtons();
+}
+
+void TaskCardDialog::setOnDescriptionLink(std::function<void(const QString &)> handler)
+{
+    m_descriptionView->setOnLink(std::move(handler));
+}
+
+void TaskCardDialog::setOnDescriptionLayout(std::function<void()> handler)
+{
+    m_descriptionView->setOnLayout(std::move(handler));
 }
 
 void TaskCardDialog::addTaskFile(TaskContentList *list, const MessageFile &file, int serial)
@@ -713,10 +738,9 @@ void TaskCardDialog::showTaskContent(const Task &task, bool detailsLoaded)
     }
     description += task.description.sliced(start);
     m_descriptionRows->clear();
-    auto *body = workspace::addMarkupRow(m_descriptionRows, {},
-        description.trimmed().isEmpty() ? QStringLiteral("Описание пока не добавлено") : description,
-        {}, QStringLiteral("task-description"));
-    body->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+    // The description text is a text document: it brings the standard selection, copy and context
+    // menu. The files embedded in the description stay rows of the list below it.
+    m_descriptionView->setDescription(description);
     for (int i = 0; i < inlineFiles.size(); ++i)
         addTaskFile(m_descriptionRows, inlineFiles[i], i + 1);
     m_attachmentRows->clear();

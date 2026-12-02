@@ -226,6 +226,10 @@ void TaskCardController::openTaskCardForProject(const QString &taskId, const QSt
     bindHistory(card);
     m_workspace.bindMessageFiles(card->descriptionList(), false);
     m_workspace.bindMessageFiles(card->attachmentList(), false);
+    card->setOnDescriptionLink([this, card](const QString &target) {
+        m_workspace.openMessageLink(target, card);
+    });
+    card->setOnDescriptionLayout([this] { emit avatarsRequested(); });
     card->descriptionList()->setOnLayout([this] { emit avatarsRequested(); });
     card->attachmentList()->setOnLayout([this] { emit avatarsRequested(); });
     connect(card->detailsScrollBar(), &QScrollBar::valueChanged, this, &TaskCardController::avatarsRequested);

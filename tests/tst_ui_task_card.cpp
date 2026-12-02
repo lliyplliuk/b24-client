@@ -1139,11 +1139,12 @@ private slots:
         window.openTaskCard(QStringLiteral("501"));
         auto *card = window.findChild<QDialog *>(QStringLiteral("taskCardDialog"));
         QVERIFY(card);
-        auto *description = findAccessible<QListWidget>(card, QStringLiteral("Описание и встроенные файлы"));
+        auto *description = findAccessible<QListWidget>(card, QStringLiteral("Встроенные файлы описания"));
+        auto *descriptionView = card->findChild<ui::TaskDescriptionView *>(QStringLiteral("taskDescriptionView"));
         auto *attachments = findAccessible<QListWidget>(card, QStringLiteral("Вложения задачи"));
         auto *creator = findAccessible<QLabel>(card, QStringLiteral("Постановщик"));
         auto *editor = findAccessible<QTextEdit>(card, QStringLiteral("Описание задачи"));
-        QVERIFY(description && attachments && creator && editor);
+        QVERIFY(description && descriptionView && attachments && creator && editor);
         auto *detailsPane = card->findChild<QWidget *>(QStringLiteral("taskDetailsPane"));
         QVERIFY(detailsPane && detailsPane->layout());
         auto *detailsLayout = detailsPane->layout();
@@ -1153,19 +1154,24 @@ private slots:
         QVERIFY(detailsLayout->itemAt(descriptionSection + 2)->widget()->isAncestorOf(creator));
         QVERIFY(!editor->isVisible());
         QCOMPARE(creator->text(), task.createdBy);
-        QCOMPARE(description->count(), 2);
+        QCOMPARE(description->count(), 1);
         QCOMPARE(attachments->count(), 2);
-        const auto rendered = description->item(0)->data(workspace::MarkupHtml).toString();
-        QVERIFY(rendered.contains(QStringLiteral("<b>Проверить крепёж</b>")));
+        const auto rendered = descriptionView->document()->toPlainText();
+        QVERIFY(rendered.contains(QStringLiteral("Проверить крепёж")));
         QVERIFY(!rendered.contains(QStringLiteral("[disk file")));
         QVERIFY(rendered.contains(QStringLiteral("Вложение недоступно")));
+        {
+            QTextCursor cursor(descriptionView->document());
+            cursor.movePosition(QTextCursor::Start);
+            QVERIFY(cursor.charFormat().fontWeight() >= QFont::DemiBold);
+        }
         QTRY_COMPARE(backend->imageRequests.count(photo.previewUrl), 1);
-        QTRY_VERIFY(description->visualItemRect(description->item(1)).height() > 110);
-        QTRY_VERIFY(description->visualItemRect(description->item(1)).bottom() < description->viewport()->height());
+        QTRY_VERIFY(description->visualItemRect(description->item(0)).height() > 110);
+        QTRY_VERIFY(description->visualItemRect(description->item(0)).bottom() < description->viewport()->height());
         const auto capture = qEnvironmentVariable("B24_TASK_RICH_SCREENSHOT");
         if (!capture.isEmpty())
             QVERIFY(card->grab().save(capture));
-        const auto rect = description->visualItemRect(description->item(1));
+        const auto rect = description->visualItemRect(description->item(0));
         const QPoint photoPoint(rect.left() + 32, rect.top() + 30);
         QContextMenuEvent photoMenuEvent(QContextMenuEvent::Mouse, photoPoint,
                                          description->viewport()->mapToGlobal(photoPoint));
@@ -1433,10 +1439,12 @@ private slots:
         QVERIFY(splitter);
         QTRY_COMPARE(splitter->sizes().first(), saved);
         card->resize(660, 420);
-        auto *description = findAccessible<QListWidget>(card, QStringLiteral("Описание и встроенные файлы"));
+        auto *description = findAccessible<QListWidget>(card, QStringLiteral("Встроенные файлы описания"));
         QVERIFY(description);
-        QTRY_VERIFY(description->viewport()->visibleRegion().boundingRect().height() >=
-                    description->visualItemRect(description->item(0)).height());
+        auto *descriptionView = card->findChild<ui::TaskDescriptionView *>(QStringLiteral("taskDescriptionView"));
+        QVERIFY(descriptionView);
+        QTRY_VERIFY(descriptionView->height() >=
+                    qCeil(descriptionView->document()->size().height()));
         const auto compact = qEnvironmentVariable("B24_TASK_CARD_COMPACT_SCREENSHOT");
         if (!compact.isEmpty())
             QVERIFY(card->grab().save(compact));
@@ -1828,10 +1836,11 @@ private slots:
         window.openTaskCard(QStringLiteral("501"));
         auto *card = window.findChild<QDialog *>(QStringLiteral("taskCardDialog"));
         QVERIFY(card);
-        auto *description = findAccessible<QListWidget>(card, QStringLiteral("Описание и встроенные файлы"));
-        QVERIFY(description && description->count() == 1);
-        QCOMPARE(description->item(0)->text(), QStringLiteral("Описание рабочей задачи"));
-        QVERIFY(description->item(0)->toolTip().isEmpty());
+        auto *description = findAccessible<QListWidget>(card, QStringLiteral("Встроенные файлы описания"));
+        QVERIFY(description && description->count() == 0);
+        auto *descriptionView = card->findChild<ui::TaskDescriptionView *>(QStringLiteral("taskDescriptionView"));
+        QVERIFY(descriptionView);
+        QCOMPARE(descriptionView->descriptionText(), QStringLiteral("Описание рабочей задачи"));
         QVERIFY(!findAccessible<QPushButton>(card, QStringLiteral("Сохранить задачу"))->isEnabled());
         QVERIFY(!findAccessible<QPushButton>(card, QStringLiteral("Повторить перенос задачи"))->isEnabled());
         QVERIFY(!findAccessible<QPushButton>(card, QStringLiteral("Отправить файл в чат задачи"))->isEnabled());

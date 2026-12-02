@@ -17,6 +17,9 @@ namespace bx::ui::task_description { class Input; }
 namespace bx::ui {
 
 class TaskDescriptionEditor final : public QWidget {
+    // The card finds the editor by findChild(), which asks for the meta object of the class.
+    Q_OBJECT
+
 public:
     explicit TaskDescriptionEditor(QWidget *parent = nullptr);
     void setBbCode(const QString &description);

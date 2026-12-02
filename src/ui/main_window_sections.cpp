@@ -65,6 +65,7 @@ void MainWindow::buildTasks()
             [this](const QUrl &url) { return m_avatars.object(url); },
             [this](const QUrl &url) { requestAvatar(url); },
             [this](QListWidget *list, bool links) { bindMessageFiles(list, links); },
+            [this](const QString &href, QWidget *source) { openMessageLink(href, source); },
             [this](const QString &scope, const QString &kind) { pickFile(scope, kind); },
             [this](ui::ComposerSendController &sender, ui::ChatComposer *composer, const QString &scope) {
                 sendFromComposer(sender, composer, scope);

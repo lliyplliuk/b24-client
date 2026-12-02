@@ -37,6 +37,7 @@ public:
         std::function<const QPixmap *(const QUrl &)> avatar;
         std::function<void(const QUrl &)> requestAvatar;
         std::function<void(QListWidget *, bool)> bindMessageFiles;
+        std::function<void(const QString &, QWidget *)> openMessageLink;
         std::function<void(const QString &, const QString &)> pickFile;
         std::function<void(ui::ComposerSendController &, ui::ChatComposer *, const QString &)> sendFromComposer;
         WorkspaceUpload &upload;

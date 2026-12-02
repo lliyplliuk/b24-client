@@ -452,6 +452,7 @@ add_library(bxwidgets STATIC
     src/ui/task_description/mark.cpp
     src/ui/task_description/safe_document.cpp
     src/ui/task_description_editor.cpp
+    src/ui/task_description_view.cpp
     src/ui/task_detail_editor.cpp
     src/ui/task_dialog_controls.cpp
     src/ui/task_edit_form.cpp

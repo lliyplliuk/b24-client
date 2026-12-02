@@ -26,6 +26,16 @@ QLabel *label(const QString &text, const char *name, QWidget *parent)
     return result;
 }
 
+QLabel *selectableLabel(const QString &text, const char *name, QWidget *parent)
+{
+    // A plain label with the interaction flags of Qt: the owner selects the text with the mouse,
+    // copies it with Ctrl+C and takes everything with Ctrl+A. The text control of Qt does it,
+    // the label stays an ordinary label.
+    auto *result = label(text, name, parent);
+    result->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
+    return result;
+}
+
 QListWidgetItem *addRow(QListWidget *list, const QString &title, const QString &detail,
                        const QString &meta, const QString &id, bool showTextToolTip)
 {

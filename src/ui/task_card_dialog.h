@@ -5,6 +5,7 @@
 #include "ui/workspace_presentation.h"
 #include "ui/chat_widgets.h"
 #include "ui/task_description_editor.h"
+#include "ui/task_description_view.h"
 #include "ui/task_relations.h"
 #include <QDialog>
 
@@ -33,6 +34,11 @@ public:
     QListWidget *messageList() const { return m_messages; }
     TaskContentList *descriptionList() const { return m_descriptionRows; }
     TaskContentList *attachmentList() const { return m_attachmentRows; }
+    TaskDescriptionView *descriptionView() const { return m_descriptionView; }
+    // Links of the description open like the links of a message.
+    void setOnDescriptionLink(std::function<void(const QString &)> handler);
+    // Called when the description text changes the layout of the card.
+    void setOnDescriptionLayout(std::function<void()> handler);
     TaskDescriptionEditor *descriptionEditor() const;
     QScrollBar *detailsScrollBar() const;
     void setProjectCaption(const QString &caption);
@@ -106,6 +112,8 @@ private:
     QSplitter *m_splitter = nullptr;
     QScrollArea *m_detailsScroll = nullptr;
     TaskContentList *m_descriptionRows = nullptr;
+    TaskDescriptionView *m_descriptionView = nullptr;
+    QWidget *m_descriptionBody = nullptr;
     TaskContentList *m_attachmentRows = nullptr;
     TaskRelationsPanel *m_relations = nullptr;
     QWidget *m_editActions = nullptr;

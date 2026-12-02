@@ -74,7 +74,11 @@ QFrame *block(const QString &name, QWidget *parent)
 
 // The «show» checkbox of a calendar: its own box is the calendar's colour (filled with a check when
 // shown, an outline when not), so the colour needs no separate dot beside the name.
+// The box is found by findChildren(), which asks for the meta object of the class: the macro is
+// what makes the lookup work.
 class CalendarCheck final : public QCheckBox {
+    Q_OBJECT
+
 public:
     CalendarCheck(const QString &text, const QColor &color, QWidget *parent)
         : QCheckBox(text, parent), m_color(color.isValid() ? color : theme::palette().accent)
@@ -616,3 +620,5 @@ bool CalendarSidebar::showPeopleError(const QString &requestId)
 }
 
 } // namespace bx::ui
+
+#include "calendar_sidebar.moc"
