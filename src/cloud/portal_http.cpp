@@ -61,6 +61,56 @@ bool safeHeader(const QByteArray &header)
         });
 }
 
+// The code of an error of the portal: a name or a number.
+QString errorCode(const QJsonValue &value)
+{
+    if (value.isString())
+        return value.toString().trimmed();
+    if (value.isDouble())
+        return QString::number(value.toInteger());
+    return {};
+}
+
+// The portal refuses an action with HTTP 200 and names the reason in the body. That text is the real
+// cause of the refusal; without it the caller gets the general text of an unexpected answer.
+QString portalErrorText(const QJsonObject &object)
+{
+    QString text;
+    QString code;
+    const auto errors = object.value(QStringLiteral("errors")).toArray();
+    if (!errors.isEmpty()) {
+        const auto first = errors.first();
+        if (first.isObject()) {
+            const auto entry = first.toObject();
+            text = entry.value(QStringLiteral("message")).toString().trimmed();
+            if (text.isEmpty())
+                text = entry.value(QStringLiteral("description")).toString().trimmed();
+            code = errorCode(entry.value(QStringLiteral("code")));
+        } else {
+            text = first.toString().trimmed();
+        }
+    }
+    if (text.isEmpty()) {
+        text = object.value(QStringLiteral("error_description")).toString().trimmed();
+        if (text.isEmpty()) {
+            const auto error = object.value(QStringLiteral("error"));
+            if (error.isString()) {
+                text = error.toString().trimmed();
+            } else if (error.isObject()) {
+                const auto entry = error.toObject();
+                text = entry.value(QStringLiteral("message")).toString().trimmed();
+                if (text.isEmpty())
+                    text = entry.value(QStringLiteral("description")).toString().trimmed();
+                if (code.isEmpty())
+                    code = errorCode(entry.value(QStringLiteral("code")));
+            }
+        }
+    }
+    if (text.isEmpty())
+        return {};
+    return code.isEmpty() ? text : QStringLiteral("%1 (код %2)").arg(text, code);
+}
+
 } // namespace
 
 PortalHttp::PortalHttp(PortalSession &session, QNetworkAccessManager &network, const OperationCatalog &catalog,
@@ -571,13 +621,25 @@ void PortalHttp::send(QUrl url, QIODevice *body, const Headers &headers, const Q
                     }
                 }
             }
-            QString detail = refreshing ? QStringLiteral("Клиент проверяет вход в портал. Повторите действие после проверки")
-                : denied && revision != m_session.sessionRevision() && !m_session.authExpired()
-                    ? QStringLiteral("Параметры входа обновлены. Повторите действие")
-                : denied ? QStringLiteral("Действие требует новой веб-сессии портала")
-                : status == 403 ? QStringLiteral("Портал запретил действие")
-                : status > 0 ? QStringLiteral("Портал отклонил действие или вернул другой формат (HTTP %1)").arg(status)
-                : QStringLiteral("Ошибка сети или истекло время ожидания");
+            QString detail;
+            if (refreshing)
+                detail = QStringLiteral("Клиент проверяет вход в портал. Повторите действие после проверки");
+            else if (denied && revision != m_session.sessionRevision() && !m_session.authExpired())
+                detail = QStringLiteral("Параметры входа обновлены. Повторите действие");
+            else if (denied)
+                detail = QStringLiteral("Действие требует новой веб-сессии портала");
+            else if (status == 403)
+                detail = QStringLiteral("Портал запретил действие");
+            else if (status >= 200 && status < 300) {
+                // The portal refuses an action with HTTP 200 and names the reason in the body.
+                const auto portalText = portalErrorText(object);
+                detail = portalText.isEmpty()
+                    ? QStringLiteral("Портал отклонил действие или вернул другой формат (HTTP %1)").arg(status)
+                    : portalText;
+            } else if (status > 0)
+                detail = QStringLiteral("Портал отклонил действие или вернул другой формат (HTTP %1)").arg(status);
+            else
+                detail = QStringLiteral("Ошибка сети или истекло время ожидания");
             if (spec)
                 detail += spec->hint();
             failRequest(pending, kind, failedOperation, std::move(detail));

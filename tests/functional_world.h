@@ -335,10 +335,13 @@ public:
             return cloud_test::ajaxResult("false");
         });
         fixture.route(QStringLiteral("im.v2.Chat.Message.delete"), [this](const Request &request) {
-            const auto ids = QJsonDocument::fromJson(request.body).object().value(QStringLiteral("messageIds")).toArray();
+            // The portal binds the message by `id`; without it the action is refused with HTTP 200.
+            const auto id = request.field(QStringLiteral("id")).toLongLong();
+            if (!id)
+                return QByteArray(R"({"status":"error","errors":[{"code":"PARAMETER_NOT_FOUND","message":"Не указан параметр id"}]})");
             for (auto &chat : chats) {
                 for (qsizetype i = 0; i < chat.messages.size(); ++i) {
-                    if (ids.contains(chat.messages.at(i).id)) {
+                    if (chat.messages.at(i).id == id) {
                         chat.messages.removeAt(i);
                         return cloud_test::ajaxResult("[]");
                     }

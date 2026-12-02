@@ -99,6 +99,8 @@ private slots:
     void fetchesForwardedReplyLazilyAndReportsUnavailable();
     void sendsOriginalReplyIdInBothChatScopes();
     void performsVerifiedMessageActions();
+    void deletesMessageBySingleId();
+    void showsPortalErrorTextOfRejectedDelete();
     void readsAndVotesInAnAttachedPoll();
     void hydratesPollsWhenTheRequestPoolIsBusy();
     void accountSwitchReleasesDeferredPollRead();
@@ -1560,8 +1562,9 @@ void TestCloudChats::performsVerifiedMessageActions()
     QCOMPARE(edits.first().field(QStringLiteral("fields[message]")), editedText);
     backend.changeMessage(dialog, id, MessageAction::Delete);
     QTRY_COMPARE(accepted.size(), 5);
-    const auto removed = QJsonDocument::fromJson(fixture.requestsFor(QStringLiteral("im.v2.Chat.Message.delete")).last().body).object();
-    QCOMPARE(removed.value(QStringLiteral("messageIds")).toArray(), QJsonArray{701});
+    const auto removed = fixture.requestsFor(QStringLiteral("im.v2.Chat.Message.delete")).last();
+    QCOMPARE(removed.field(QStringLiteral("id")), id);
+    QVERIFY(removed.field(QStringLiteral("messageIds")).isEmpty());
 
     for (const auto &[action, method] : QVector<QPair<MessageAction, QString>>{
             {MessageAction::Pin, QStringLiteral("/rest/im.v2.Chat.Message.pin.json")},
@@ -1574,6 +1577,52 @@ void TestCloudChats::performsVerifiedMessageActions()
         const auto request = fixture.requestsFor(method).value(0);
         QCOMPARE(request.field(method.contains(QLatin1String("favorite")) ? QStringLiteral("MESSAGE_ID") : QStringLiteral("id")), id);
     }
+}
+
+void TestCloudChats::deletesMessageBySingleId()
+{
+    CloudFixture fixture;
+    fixture.chatActionsFixture = true;
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    backend.setForeground(false);
+    QSignalSpy accepted(&backend, &Backend::chatActionSucceeded);
+    QSignalSpy failed(&backend, &Backend::failed);
+    backend.start();
+    const auto dialog = QStringLiteral("chat91");
+    const auto id = QStringLiteral("701");
+    backend.changeMessage(dialog, id, MessageAction::Delete);
+    QTRY_COMPARE(accepted.size(), 1);
+    QVERIFY(failed.isEmpty());
+    const auto requests = fixture.requestsFor(QStringLiteral("im.v2.Chat.Message.delete"));
+    QCOMPARE(requests.size(), 1);
+    // The message is named by `id`, as the other actions of the message do.
+    QCOMPARE(requests.first().field(QStringLiteral("id")), id);
+    QVERIFY(requests.first().field(QStringLiteral("messageIds")).isEmpty());
+    QVERIFY(requests.first().headers.value("content-type")
+                .startsWith("application/x-www-form-urlencoded"));
+}
+
+void TestCloudChats::showsPortalErrorTextOfRejectedDelete()
+{
+    CloudFixture fixture;
+    fixture.chatActionsFixture = true;
+    QVERIFY(fixture.start());
+    // The portal answers with HTTP 200 and names the reason of the refusal in the body.
+    fixture.route(QStringLiteral("im.v2.Chat.Message.delete"),
+                  QByteArray(R"({"status":"error","errors":[{"code":"MESSAGE_NOT_FOUND","message":"Сообщение не найдено"}]})"));
+    CloudBackend backend(fixture.session(), true);
+    backend.setForeground(false);
+    QSignalSpy accepted(&backend, &Backend::chatActionSucceeded);
+    QSignalSpy failed(&backend, &Backend::failed);
+    backend.start();
+    backend.changeMessage(QStringLiteral("chat91"), QStringLiteral("701"), MessageAction::Delete);
+    QTRY_COMPARE(failed.size(), 1);
+    QVERIFY(accepted.isEmpty());
+    const auto detail = failed.first().at(1).toString();
+    QVERIFY(detail.contains(QStringLiteral("Сообщение не найдено")));
+    QVERIFY(detail.contains(QStringLiteral("MESSAGE_NOT_FOUND")));
+    QVERIFY(!detail.contains(QStringLiteral("Портал отклонил действие")));
 }
 
 void TestCloudChats::refreshesConfirmedReactions()

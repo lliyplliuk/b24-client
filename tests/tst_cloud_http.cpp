@@ -35,6 +35,8 @@ private slots:
     void doesNotRetryChanges();
     void doesNotRetryClientErrors_data();
     void doesNotRetryClientErrors();
+    void showsPortalErrorTextOnHttp200_data();
+    void showsPortalErrorTextOnHttp200();
     void accountChangeStopsReadRetries();
     void releaseStopsWaitingReadRetry();
     void subscribersJoinedDuringRetryShareTheResult();
@@ -170,6 +172,41 @@ void TestCloudHttp::doesNotRetryClientErrors()
     QTRY_COMPARE(failuresFor(failures, operation).size(), 1);
     QCOMPARE(fixture.requestsFor(retryAction).size(), 1);
     QVERIFY(clock.delays.isEmpty());
+}
+
+void TestCloudHttp::showsPortalErrorTextOnHttp200_data()
+{
+    QTest::addColumn<QByteArray>("body");
+    QTest::addColumn<QString>("expected");
+    // The portal refuses an action with HTTP 200 and names the reason in the body.
+    QTest::newRow("errors array")
+        << QByteArray(R"({"status":"error","errors":[{"code":"MESSAGE_NOT_FOUND","message":"Сообщение не найдено"}]})")
+        << QStringLiteral("Сообщение не найдено (код MESSAGE_NOT_FOUND)");
+    QTest::newRow("error description")
+        << QByteArray(R"({"error":"invalid_request","error_description":"Неверный запрос"})")
+        << QStringLiteral("Неверный запрос");
+    // Without a text of the portal the general text stays.
+    QTest::newRow("without text")
+        << QByteArray(R"({"status":"error","errors":[{"code":"MESSAGE_NOT_FOUND"}]})")
+        << QStringLiteral("Портал отклонил действие или вернул другой формат (HTTP 200)");
+}
+
+void TestCloudHttp::showsPortalErrorTextOnHttp200()
+{
+    QFETCH(QByteArray, body);
+    QFETCH(QString, expected);
+    CloudFixture fixture;
+    QVERIFY(fixture.start());
+    fixture.route(retryAction, body);
+    CloudBackend backend(fixture.session(), true);
+    backend.start();
+    QSignalSpy failures(&backend, &Backend::failed);
+    const auto operation = operationKey(OperationKind::Subtasks, QStringLiteral("4242"));
+    CloudTestAccess::http(backend).ajax(retryAction, {}, operation, [](QJsonValue) { QFAIL("no data expected"); });
+
+    QTRY_COMPARE(failuresFor(failures, operation).size(), 1);
+    QCOMPARE(failuresFor(failures, operation).first(), expected);
+    QCOMPARE(fixture.requestsFor(retryAction).size(), 1);
 }
 
 void TestCloudHttp::accountChangeStopsReadRetries()

@@ -5,7 +5,6 @@
 #include "core/backend.h"
 #include "core/origin_guard.h"
 
-#include <QJsonArray>
 #include <QRegularExpression>
 #include <QUuid>
 
@@ -156,8 +155,9 @@ void ChatsService::changeMessage(const QString &dialog, const QString &id, Messa
               {QStringLiteral("fields[message]"), value}}, operation, acknowledge);
         break;
     case MessageAction::Delete:
-        m_portalHttp.ajaxJson(QStringLiteral("im.v2.Chat.Message.delete"),
-                 {{QStringLiteral("messageIds"), QJsonArray{messageNumber}}}, operation, acknowledge);
+        // The portal binds the message by `id`, as the other actions of the message do.
+        m_portalHttp.ajax(QStringLiteral("im.v2.Chat.Message.delete"),
+             {{QStringLiteral("id"), QString::number(messageNumber)}}, operation, acknowledge);
         break;
     case MessageAction::CreateTask: {
         if (!m_session.started() || !m_activity.chatOnline()) {

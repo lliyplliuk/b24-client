@@ -616,8 +616,13 @@ QByteArray CloudFixture::reply(const Request &request) const
             return R"({"status":"error","errors":[{"code":"FIXTURE_FORM_REQUIRED"}]})";
         return ajaxResult(refuseChatAction ? "false" : "[]");
     }
-    if (chatActionsFixture && action == QStringLiteral("im.v2.Chat.Message.delete"))
+    if (chatActionsFixture && action == QStringLiteral("im.v2.Chat.Message.delete")) {
+        // The portal binds the message by `id`, as the other actions of the message do. Without it the
+        // action is refused, and the portal answers with HTTP 200 and an error in the body.
+        if (request.field(QStringLiteral("id")).isEmpty())
+            return R"({"status":"error","errors":[{"code":"PARAMETER_NOT_FOUND","message":"Не указан параметр id"}]})";
         return ajaxResult(refuseChatAction ? "false" : "[]");
+    }
     if (chatActionsFixture && action == QStringLiteral("im.v2.Chat.Message.send")) {
         const auto body = QJsonDocument::fromJson(request.body).object();
         const auto forward = body.value(QStringLiteral("fields")).toObject().value(QStringLiteral("forwardIds")).toObject();
