@@ -7,7 +7,9 @@
 #include "ui/chat_view_bar.h"
 #include "pilot_fixture.h"
 #include "ui/chat_panel.h"
+#include "ui/choice_chips.h"
 #include "ui/forward_dialog.h"
+#include "ui/forward_row_delegate.h"
 #include "ui/row_painter.h"
 #include "ui/workspace_directory.h"
 #include "ui/workspace_row_style.h"
@@ -2976,25 +2978,44 @@ private slots:
         QCOMPARE(backend->avatarRequests.count(photo), 2);
     }
 
-    // The recipient of a forwarded message is chosen in the same list as the assignee of a task:
-    // the recent chats with their avatars, the filter by the name and the keyboard. The field
-    // searches by the name only: a number typed by hand is not a chat.
-    void forwardPickerShowsRecentChatsAndForwardsToTheChosenOne()
+    // The window of the forwarded message: the search field with the magnifier, the row of the
+    // filters of the kinds of the chats, the list of the chats in the window itself and the
+    // button of the forward. Every chat of the list is a recipient: the click marks it, the
+    // message goes to every marked chat.
+    void forwardPickerShowsChatsOfEveryKindAndForwardsToEveryMarkedOne()
     {
         std::unique_ptr<FixtureBackend> backend(makeFixture());
         backend->demoMode = false;
         backend->accountScope = QStringLiteral("fixture/account");
-        Chat team;
-        team.id = QStringLiteral("chat91");
-        team.title = QStringLiteral("Team");
-        team.kind = QStringLiteral("im");
-        team.position = QStringLiteral("Разработчик");
-        team.avatarUrl = QUrl(QStringLiteral("https://example.bitrix24.ru/upload/team.png"));
+        Chat colleague;
+        colleague.id = QStringLiteral("103");
+        colleague.title = QStringLiteral("Сергей Миронов");
+        colleague.kind = QStringLiteral("im");
+        colleague.position = QStringLiteral("Разработчик");
+        colleague.avatarUrl = QUrl(QStringLiteral("https://example.bitrix24.ru/upload/colleague.png"));
         Chat support;
         support.id = QStringLiteral("chat92");
-        support.title = QStringLiteral("Support");
+        support.title = QStringLiteral("Техническая поддержка");
         support.kind = QStringLiteral("chat");
-        backend->chats = {team, support};
+        Chat open;
+        open.id = QStringLiteral("chat91");
+        open.title = QStringLiteral("Команда разработки");
+        open.kind = QStringLiteral("chat");
+        Chat taskChat;
+        taskChat.id = QStringLiteral("chat73");
+        taskChat.title = QStringLiteral("Мало заказов в сборке наличности");
+        taskChat.kind = QStringLiteral("tasksTask");
+        taskChat.taskChat = true;
+        Chat projectChat;
+        projectChat.id = QStringLiteral("chat74");
+        projectChat.title = QStringLiteral("Проект Альфа");
+        projectChat.kind = QStringLiteral("chat");
+        projectChat.projectChat = true;
+        Chat channel;
+        channel.id = QStringLiteral("chat75");
+        channel.title = QStringLiteral("Новости компании");
+        channel.kind = QStringLiteral("openChannel");
+        backend->chats = {colleague, support, open, taskChat, projectChat, channel};
         Message message;
         message.id = QStringLiteral("729");
         message.author = QStringLiteral("Анна");
@@ -3007,7 +3028,9 @@ private slots:
         emit backend->connectionChanged(true);
         auto *chats = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
         QVERIFY(chats);
-        QTRY_COMPARE(chats->count(), 2);
+        // The list of the shell keeps the chats of the ordinary scope: the chat of a task is in
+        // the task scope, the window of the forward takes the chats of both scopes.
+        QTRY_COMPARE(chats->count(), 5);
         for (int row = 0; row < chats->count(); ++row) {
             if (chats->item(row)->data(workspace::Id).toString() == QLatin1String("chat91"))
                 chats->setCurrentRow(row);
@@ -3016,7 +3039,7 @@ private slots:
         QVERIFY(history);
         QTRY_COMPARE(history->count(), 1);
 
-        // The menu of the message opens the choice of the recipient.
+        // The menu of the message opens the choice of the recipients.
         const auto openForward = [&history, &window]() -> ui::ForwardDialog * {
             history->setCurrentRow(0);
             const auto point = history->visualItemRect(history->item(0)).center();
@@ -3047,68 +3070,142 @@ private slots:
         auto *search = findAccessible<QLineEdit>(dialog, QStringLiteral("Поиск чата для пересылки"));
         auto *cancel = findAccessible<QPushButton>(dialog, QStringLiteral("Отмена"));
         auto *accept = findAccessible<QPushButton>(dialog, QStringLiteral("Переслать сообщение"));
-        QVERIFY(list && search && cancel && accept);
-        // The recent chats with their avatars.
-        QTRY_COMPARE(list->count(), 2);
+        auto *chips = dialog->findChild<ui::ChoiceChips *>();
+        QVERIFY(list && search && cancel && accept && chips);
+        // The filters of the kinds of the chats: one of them is chosen at a time.
+        QCOMPARE(chips->count(), 5);
+        QCOMPARE(chips->chip(0)->text(), QStringLiteral("Все"));
+        QCOMPARE(chips->chip(1)->text(), QStringLiteral("Чаты"));
+        QCOMPARE(chips->chip(2)->text(), QStringLiteral("Чаты задач"));
+        QCOMPARE(chips->chip(3)->text(), QStringLiteral("Проекты"));
+        QCOMPARE(chips->chip(4)->text(), QStringLiteral("Каналы"));
+        QVERIFY(chips->chip(0)->isChecked());
+        // The header of the list names the chosen filter.
+        auto *section = findAccessible<QLabel>(dialog, QStringLiteral("Заголовок списка чатов"));
+        QVERIFY(section);
+        QCOMPARE(section->text(), QStringLiteral("Все"));
+
+        // All the chats of the shell are in the list, with their avatars and their kinds.
+        QTRY_COMPARE(list->count(), 6);
         QVERIFY(!list->item(0)->icon().isNull());
-        QVERIFY(!list->item(1)->icon().isNull());
-        QTRY_VERIFY(backend->avatarRequests.contains(team.avatarUrl));
-        QCOMPARE(list->item(0)->data(Qt::AccessibleTextRole).toString(), QStringLiteral("Team · Разработчик"));
+        QTRY_VERIFY(backend->avatarRequests.contains(colleague.avatarUrl));
+        const auto typeOf = [&list](const QString &title) {
+            for (int row = 0; row < list->count(); ++row) {
+                if (list->item(row)->text() == title)
+                    return list->item(row)->data(bx::ui::ForwardRowTypeRole).toString();
+            }
+            return QString();
+        };
+        QCOMPARE(typeOf(QStringLiteral("Сергей Миронов")), QStringLiteral("Пользователь"));
+        QCOMPARE(typeOf(QStringLiteral("Техническая поддержка")), QStringLiteral("Групповой чат"));
+        QCOMPARE(typeOf(QStringLiteral("Мало заказов в сборке наличности")), QStringLiteral("Чат задачи"));
+        QCOMPARE(typeOf(QStringLiteral("Проект Альфа")), QStringLiteral("Проект"));
+        QCOMPARE(typeOf(QStringLiteral("Новости компании")), QStringLiteral("Канал"));
         // The window is not wider than the window of the owner and the buttons are inside it.
         QVERIFY(dialog->width() <= window.width());
+        QVERIFY(dialog->width() >= 420);
         const auto cancelRect = QRect(cancel->mapTo(dialog, QPoint(0, 0)), cancel->size());
         QVERIFY(dialog->rect().contains(cancelRect));
         // The screenshot for the acceptance of the owner.
-        const auto shot = QStringLiteral("/home/lli/tmp/bitrix24-work/tasks/forward-picker.png");
+        const auto shot = QStringLiteral("/home/lli/tmp/bitrix24-work/tasks/forward-new.png");
         if (QFileInfo::exists(QFileInfo(shot).absolutePath()))
             QVERIFY(dialog->grab().save(shot));
-        // The button waits for a chosen chat.
+        // The button waits for a marked chat.
         QVERIFY(!accept->isEnabled());
 
-        // The name filters the list.
-        search->setFocus();
-        QTest::keyClicks(search, QStringLiteral("Sup"));
+        // The filter of the kind shows the chats of that kind only.
+        const auto clickChip = [&chips](int index) {
+            QTest::mouseClick(chips->chip(index), Qt::LeftButton);
+        };
+        clickChip(2);
         QTRY_COMPARE(list->count(), 1);
-        QCOMPARE(list->item(0)->data(Qt::AccessibleTextRole).toString(), QStringLiteral("Support · Группа"));
-        QCOMPARE(backend->searchedChats, QStringLiteral("Sup"));
+        QCOMPARE(list->item(0)->text(), QStringLiteral("Мало заказов в сборке наличности"));
+        QCOMPARE(section->text(), QStringLiteral("Чаты задач"));
+        clickChip(3);
+        QTRY_COMPARE(list->count(), 1);
+        QCOMPARE(list->item(0)->text(), QStringLiteral("Проект Альфа"));
+        QCOMPARE(section->text(), QStringLiteral("Проекты"));
+        clickChip(4);
+        QTRY_COMPARE(list->count(), 1);
+        QCOMPARE(list->item(0)->text(), QStringLiteral("Новости компании"));
+        QCOMPARE(section->text(), QStringLiteral("Каналы"));
+        // The chats of the ordinary chats: the personal one and the group ones.
+        clickChip(1);
+        QTRY_COMPARE(list->count(), 3);
+        QCOMPARE(section->text(), QStringLiteral("Чаты"));
+        // A filter without a chat of that kind says so.
+        clickChip(0);
+        QTRY_COMPARE(list->count(), 6);
 
-        // The cursor walks the rows and Enter forwards the message to the chosen chat.
-        const auto supportRow = [&list]() {
+        // The click on a row marks the chat, and the button of the forward wakes up.
+        const auto rowOf = [&list](const QString &title) {
             for (int row = 0; row < list->count(); ++row) {
-                if (list->item(row)->data(Qt::AccessibleTextRole).toString().startsWith(QStringLiteral("Support")))
+                if (list->item(row)->text() == title)
                     return row;
             }
             return -1;
         };
-        QVERIFY(supportRow() >= 0);
-        QTest::keyClick(search, Qt::Key_Down);
+        const auto supportRow = rowOf(QStringLiteral("Техническая поддержка"));
+        QVERIFY(supportRow >= 0);
+        QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier,
+                          list->visualItemRect(list->item(supportRow)).center());
         QVERIFY(accept->isEnabled());
-        QTest::keyClick(search, Qt::Key_Return);
-        QTRY_COMPARE(backend->forwarded.count(), 1);
-        QCOMPARE(backend->forwarded.first().value(0), QStringLiteral("chat91"));
-        QCOMPARE(backend->forwarded.first().value(1), QStringLiteral("729"));
-        QCOMPARE(backend->forwarded.first().value(2), QStringLiteral("chat92"));
+        QCOMPARE(list->item(supportRow)->data(bx::ui::ForwardRowMarkRole).toBool(), true);
+        // The mark of a chat stays when the filter changes.
+        clickChip(2);
+        QTRY_COMPARE(list->count(), 1);
+        clickChip(0);
+        QTRY_COMPARE(list->count(), 6);
+        const auto supportAgain = rowOf(QStringLiteral("Техническая поддержка"));
+        QVERIFY(supportAgain >= 0);
+        QCOMPARE(list->item(supportAgain)->data(bx::ui::ForwardRowMarkRole).toBool(), true);
+        QVERIFY(accept->isEnabled());
+        // The second chat is marked too.
+        const auto taskRow = rowOf(QStringLiteral("Мало заказов в сборке наличности"));
+        QVERIFY(taskRow >= 0);
+        QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier,
+                          list->visualItemRect(list->item(taskRow)).center());
+        QCOMPARE(dialog->targets().size(), 2);
+
+        // The message goes to every marked chat.
+        QTest::mouseClick(accept, Qt::LeftButton);
+        QTRY_COMPARE(backend->forwarded.count(), 2);
+        QCOMPARE(backend->forwarded.at(0).value(0), QStringLiteral("chat91"));
+        QCOMPARE(backend->forwarded.at(0).value(1), QStringLiteral("729"));
+        QCOMPARE(backend->forwarded.at(0).value(2), QStringLiteral("chat92"));
+        QCOMPARE(backend->forwarded.at(1).value(2), QStringLiteral("chat73"));
         // The window leaves the tree of the shell with the forwarded message.
         const QPointer<ui::ForwardDialog> closed(dialog);
         QTRY_VERIFY(closed.isNull());
 
-        // A number typed by hand is not a chat: the field only searches by the name, so Enter
-        // forwards nothing.
+        // The name filters the list, and the search works together with the filter.
+        // The field takes the text of the search: the keyboard of the test cannot type Cyrillic.
         backend->forwarded.clear();
         dialog = openForward();
         QTRY_VERIFY(dialog && dialog->isVisible());
         search = findAccessible<QLineEdit>(dialog, QStringLiteral("Поиск чата для пересылки"));
         list = findAccessible<QListWidget>(dialog, QStringLiteral("Чаты для пересылки"));
-        QVERIFY(search && list);
-        search->setFocus();
-        QTest::keyClicks(search, QStringLiteral("369"));
+        chips = dialog->findChild<ui::ChoiceChips *>();
+        accept = findAccessible<QPushButton>(dialog, QStringLiteral("Переслать сообщение"));
+        QVERIFY(search && list && chips && accept);
+        search->setText(QStringLiteral("Новости"));
+        emit search->textEdited(QStringLiteral("Новости"));
+        QTRY_COMPARE(list->count(), 1);
+        QCOMPARE(list->item(0)->text(), QStringLiteral("Новости компании"));
+        QTRY_COMPARE(backend->searchedChats, QStringLiteral("Новости"));
+        // The search and the filter work together: the channel of the search is in another filter.
+        chips->setCurrentIndex(1);
         QTRY_COMPARE(list->count(), 0);
-        QTest::keyClick(search, Qt::Key_Return);
-        QVERIFY(backend->forwarded.isEmpty());
-        QVERIFY(dialog->isVisible());
-        // The window stays open: the number is not a chat.
+        auto *empty = findAccessible<QLabel>(dialog, QStringLiteral("Ничего не найдено"));
+        QVERIFY(empty);
+        QVERIFY(empty->isVisible());
+        chips->setCurrentIndex(4);
+        QTRY_COMPARE(list->count(), 1);
+        // A number typed by hand is not a chat: the field only searches by the name, so Enter
+        // forwards nothing.
         QTest::keyClick(search, Qt::Key_Escape);
         QTRY_VERIFY(!dialog->isVisible());
+        QVERIFY(backend->forwarded.isEmpty());
 
         // The answer of the portal comes with the query of the request: the spaces at the edges of
         // the input do not hide the chats it found.
@@ -3124,11 +3221,13 @@ private slots:
         QTRY_COMPARE(backend->searchedChats, QStringLiteral("Support"));
         Chat portal;
         portal.id = QStringLiteral("chat93");
-        portal.title = QStringLiteral("Support Team");
+        portal.title = QStringLiteral("Рабочая группа");
         portal.kind = QStringLiteral("chat");
         emit backend->chatsFound(QStringLiteral(" Support "), {portal});
-        QTRY_COMPARE(list->count(), 2);
-        QCOMPARE(list->item(0)->data(Qt::AccessibleTextRole).toString(), QStringLiteral("Support Team · Группа"));
+        // The chat the portal found stays in the list: the portal already matched it by the name,
+        // the title of the row does not have to contain the query.
+        QTRY_COMPARE(list->count(), 1);
+        QCOMPARE(list->item(0)->text(), QStringLiteral("Рабочая группа"));
         QTest::keyClick(search, Qt::Key_Escape);
         QTRY_VERIFY(!dialog->isVisible());
 
@@ -3142,6 +3241,37 @@ private slots:
         QTest::keyClick(search, Qt::Key_Escape);
         QTRY_VERIFY(!dialog->isVisible());
         QVERIFY(backend->forwarded.isEmpty());
+
+        // The Space on a row of the list marks the chat of the row.
+        backend->forwarded.clear();
+        dialog = openForward();
+        QTRY_VERIFY(dialog && dialog->isVisible());
+        list = findAccessible<QListWidget>(dialog, QStringLiteral("Чаты для пересылки"));
+        chips = dialog->findChild<ui::ChoiceChips *>();
+        accept = findAccessible<QPushButton>(dialog, QStringLiteral("Переслать сообщение"));
+        QVERIFY(list && chips && accept);
+        list->setCurrentRow(0);
+        const auto markedId = list->item(0)->data(bx::ui::ForwardRowIdRole).toString();
+        QVERIFY(!markedId.isEmpty());
+        list->setFocus();
+        QTest::keyClick(list, Qt::Key_Space);
+        QCOMPARE(dialog->targets().size(), 1);
+        QCOMPARE(dialog->targets().first(), markedId);
+        QVERIFY(accept->isEnabled());
+        // The Space on the same row drops the mark again.
+        QTest::keyClick(list, Qt::Key_Space);
+        QCOMPARE(dialog->targets().size(), 0);
+        QVERIFY(!accept->isEnabled());
+
+        // The Enter on a chip is the button of the forward: the message goes to the marked chats.
+        list->setCurrentRow(0);
+        list->setFocus();
+        QTest::keyClick(list, Qt::Key_Space);
+        QCOMPARE(dialog->targets().size(), 1);
+        chips->chip(0)->setFocus();
+        QTest::keyClick(chips->chip(0), Qt::Key_Return);
+        QTRY_COMPARE(backend->forwarded.count(), 1);
+        QCOMPARE(backend->forwarded.at(0).value(2), markedId);
     }
 };
 

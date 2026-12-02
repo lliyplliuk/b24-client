@@ -180,9 +180,14 @@ Chat ChatsService::chatFromMetadata(const QString &dialog, const QJsonObject &ro
     auto entity = chat.value(QStringLiteral("entityLink")).toObject();
     if (entity.isEmpty())
         entity = row.value(QStringLiteral("entityLink")).toObject();
-    result.taskChat = isTaskChatMetadata(result.kind, entity);
+    result.taskChat = isTaskChatMetadata(result.kind, chatEntityTypes(chat, row));
     if (result.taskChat)
         result.taskId = numericId(field(entity, {"id"}));
+    // The chat of a project: the portal links it to the group of the project (SONET_GROUP).
+    result.projectChat = isProjectChatMetadata(result.kind, chatEntityTypes(chat, row));
+    // The channel of the portal: the type of the chat in the answer says so
+    // ("channel", "openChannel", "generalChannel").
+    result.channelChat = isChannelChatMetadata(result.kind, chatEntityTypes(chat, row));
     QString avatar;
     if (!dialog.startsWith(QLatin1String("chat"))) {
         result.title = userName(user);

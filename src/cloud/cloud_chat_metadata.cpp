@@ -52,16 +52,42 @@ qint64 groupDialogChatId(const QString &dialog)
     return dialog.startsWith(QLatin1String("chat")) ? dialog.sliced(4).toLongLong() : 0;
 }
 
-bool isTaskChatType(const QString &type)
+ChatEntityTypes chatEntityTypes(const QJsonObject &chat, const QJsonObject &row)
 {
-    const auto normalized = type.toLower();
-    return normalized == QLatin1String("taskstask") || normalized == QLatin1String("tasks")
-        || normalized == QLatin1String("tasks_task");
+    ChatEntityTypes types;
+    const auto linkType = [](const QJsonObject &object) {
+        for (const auto *key : {"entityLink", "entity_link"}) {
+            const auto type = field(object.value(QLatin1String(key)).toObject(), {"type"});
+            if (!type.isEmpty())
+                return type;
+        }
+        return QString();
+    };
+    types.linkType = linkType(chat);
+    if (types.linkType.isEmpty())
+        types.linkType = linkType(row);
+    types.entityType = field(chat, {"entityType", "entity_type"});
+    if (types.entityType.isEmpty())
+        types.entityType = field(row, {"entityType", "entity_type"});
+    return types;
 }
 
-bool isTaskChatMetadata(const QString &kind, const QJsonObject &entity)
+bool isTaskChatMetadata(const QString &kind, const ChatEntityTypes &types)
 {
-    return isTaskChatType(kind) || isTaskChatType(field(entity, {"type"}));
+    return isTaskChatKind(kind) || isTaskChatKind(types.linkType) || isTaskChatKind(types.entityType);
+}
+
+bool isProjectChatMetadata(const QString &kind, const ChatEntityTypes &types)
+{
+    return isProjectChatKind(kind) || isProjectChatKind(types.linkType) || isProjectChatKind(types.entityType);
+}
+
+// The channel of the portal: the type of the chat says so ("channel", "openChannel",
+// "generalChannel").
+bool isChannelChatMetadata(const QString &kind, const ChatEntityTypes &types)
+{
+    return isChannelChatKind(kind) || isChannelChatKind(types.linkType)
+        || isChannelChatKind(types.entityType);
 }
 
 QJsonObject pullChatMetadata(const QJsonObject &params, const QString &dialog, const QString &chatId)
@@ -85,8 +111,7 @@ QJsonObject pullChatMetadata(const QJsonObject &params, const QString &dialog, c
 
 bool isTaskChatMetadata(const QJsonObject &chat)
 {
-    return isTaskChatMetadata(field(chat, {"type", "kind"}), chat.value(QStringLiteral("entityLink")).toObject())
-        || isTaskChatType(field(chat, {"entityType", "entity_type"}));
+    return isTaskChatMetadata(field(chat, {"type", "kind"}), chatEntityTypes(chat, {}));
 }
 
 bool isRecentTaskChat(bool metadataTaskChat, bool listedTask, const QJsonArray &sections)

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/chat_categories.h"
 #include "core/chat_mute.h"
 
 #include <QJsonArray>
@@ -15,8 +16,22 @@ bool matchesRequestedHistory(const QJsonObject &history, const QString &dialog, 
 qint64 recentMessageId(const QJsonObject &message);
 std::optional<qint64> explicitMessageAuthorId(const QJsonObject &message);
 qint64 groupDialogChatId(const QString &dialog);
-bool isTaskChatType(const QString &type);
-bool isTaskChatMetadata(const QString &kind, const QJsonObject &entity);
+
+// The types of the entity of a chat, as the portal reports them: the type of the link to the task
+// or to the group of the project, and the type of the entity itself.
+struct ChatEntityTypes {
+    QString linkType;   // entityLink.type
+    QString entityType; // entityType / entity_type
+};
+
+// The entity types of a chat: the metadata of the chat first, the row of the list after it.
+ChatEntityTypes chatEntityTypes(const QJsonObject &chat, const QJsonObject &row);
+
+// The kind of a chat and the types of its entity, read with the rules of core/chat_categories.h:
+// the cloud brings the strings of the answer, the rule of the kinds lives in the core.
+bool isTaskChatMetadata(const QString &kind, const ChatEntityTypes &types);
+bool isProjectChatMetadata(const QString &kind, const ChatEntityTypes &types);
+bool isChannelChatMetadata(const QString &kind, const ChatEntityTypes &types);
 QJsonObject pullChatMetadata(const QJsonObject &params, const QString &dialog, const QString &chatId);
 bool isTaskChatMetadata(const QJsonObject &chat);
 bool isRecentTaskChat(bool metadataTaskChat, bool listedTask, const QJsonArray &sections);

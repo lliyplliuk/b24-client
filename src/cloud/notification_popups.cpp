@@ -597,13 +597,13 @@ QString NotificationsService::notificationTaskId(const QString &dialog, const QJ
         if (const auto valid = numericId(id); !valid.isEmpty())
             matching.insert(valid);
     };
-    const auto taskChat = isTaskChatType(field(eventChat, {"type", "kind"}));
+    const auto taskChat = isTaskChatKind(field(eventChat, {"type", "kind"}));
     const auto entity = eventChat.value(QStringLiteral("entityLink")).toObject();
     const auto linkType = field(entity, {"type"});
-    if (isTaskChatType(linkType) || (linkType.isEmpty() && taskChat))
+    if (isTaskChatKind(linkType) || (linkType.isEmpty() && taskChat))
         add(field(entity, {"id"}));
     const auto entityType = field(eventChat, {"entityType", "entity_type"});
-    if (isTaskChatType(entityType) || (entityType.isEmpty() && taskChat))
+    if (isTaskChatKind(entityType) || (entityType.isEmpty() && taskChat))
         add(field(eventChat, {"entityId", "entity_id"}));
     for (const auto &id : m_timeline.tasksForDialog(dialog))
         add(id);

@@ -1,5 +1,6 @@
 #include "cloud_fixture.h"
 #include "cloud/cloud_rows.h"
+#include "core/chat_categories.h"
 #include "core/tunables.h"
 #include "ui/reaction_catalog.h"
 
@@ -48,6 +49,7 @@ private slots:
     void overlappingTaskChatTitles();
     void derivesUnreadAndRefreshesOnReadEvents();
     void separatesChatScopesAndUsesPortalMetadata();
+    void marksChannelAndProjectChatsOfThePortalAnswer();
     void searchesTaskChatsByAccessibleTaskTitleAndNumber();
     void loadsPersonalPresenceAndPinnedMessagesWithLiveChanges();
     void usesSenderIdentityAndDecodesForwardAndQuoteMetadata();
@@ -2649,6 +2651,46 @@ void TestCloudChats::separatesChatScopesAndUsesPortalMetadata()
     QCOMPARE(people.first().kind, QStringLiteral("im"));
     QCOMPARE(tasks.size(), 1);
     QCOMPARE(tasks.first().title, QStringLiteral("Проверить маршрут"));
+}
+
+void TestCloudChats::marksChannelAndProjectChatsOfThePortalAnswer()
+{
+    CloudFixture fixture;
+    // The portal marks a channel by the type of the chat ("openChannel") and a chat of a project
+    // by the entity of the chat ("SONET_GROUP").
+    fixture.ordinaryRecentBadgeFixture = R"({"userId":11,
+        "recentItems":[{"dialogId":"chat91","chatId":91},{"dialogId":"chat92","chatId":92},
+                       {"dialogId":"chat93","chatId":93}],
+        "chats":[{"id":91,"dialogId":"chat91","type":"openChannel","name":"Новости"},
+                 {"id":92,"dialogId":"chat92","type":"chat","name":"Проект",
+                  "entityLink":{"id":"17","type":"SONET_GROUP"}},
+                 {"id":93,"dialogId":"chat93","type":"chat","name":"Обычный"}]})";
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    QSignalSpy recent(&backend, &Backend::recentChatsLoaded);
+    backend.start();
+    backend.requestRecentChats();
+    QTRY_VERIFY(!recent.isEmpty());
+    const auto chats = recent.last().first().value<QVector<Chat>>();
+    const auto chatOf = [&chats](const QString &id) {
+        for (const auto &chat : chats)
+            if (chat.id == id)
+                return chat;
+        return Chat{};
+    };
+    // The channel of the portal: the type of the chat in the answer says so.
+    const auto channel = chatOf(QStringLiteral("chat91"));
+    QVERIFY(channel.channelChat);
+    QCOMPARE(channel.kind, QStringLiteral("openChannel"));
+    QCOMPARE(int(bx::chatCategory(channel)), int(bx::ChatCategory::ChannelChat));
+    // The chat of a project: the entity of the chat is the group of the project.
+    const auto project = chatOf(QStringLiteral("chat92"));
+    QVERIFY(project.projectChat);
+    QCOMPARE(int(bx::chatCategory(project)), int(bx::ChatCategory::ProjectChat));
+    // An ordinary chat stays ordinary.
+    QVERIFY(!chatOf(QStringLiteral("chat93")).channelChat);
+    QVERIFY(!chatOf(QStringLiteral("chat93")).projectChat);
+    QCOMPARE(int(bx::chatCategory(chatOf(QStringLiteral("chat93")))), int(bx::ChatCategory::Chat));
 }
 
 void TestCloudChats::searchesTaskChatsByAccessibleTaskTitleAndNumber()

@@ -541,14 +541,15 @@ private slots:
             QTest::qWait(600);
             QVERIFY(dialog->isVisible());
         }
-        // The chat of the colleague is picked in the list, as the assignee of a task.
+        // The chat of the colleague is marked in the list, as the assignee of a task.
         int support = -1;
         for (int row = 0; row < rows->count(); ++row) {
             if (rows->item(row)->data(Qt::AccessibleTextRole).toString().startsWith(QStringLiteral("Поддержка")))
                 support = row;
         }
         QVERIFY(support >= 0);
-        rows->setCurrentRow(support);
+        QTest::mouseClick(rows->viewport(), Qt::LeftButton, Qt::NoModifier,
+                          rows->visualItemRect(rows->item(support)).center());
         search->setFocus();
         QTest::keyClick(search, Qt::Key_Return);
         QTRY_VERIFY(!dialog->isVisible());

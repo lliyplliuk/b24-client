@@ -212,7 +212,7 @@ void CloudBackend::applyChatCounterSnapshot(const QJsonArray &rows, quint64 revi
                 m_timeline.rememberCounterMutedChat(id, *muted);
             const auto type = row.value(QStringLiteral("type")).toString();
             const auto sections = row.value(QStringLiteral("recentSections")).toArray();
-            if (isRecentTaskChat(isTaskChatType(type), false, sections))
+            if (isRecentTaskChat(isTaskChatKind(type), false, sections))
                 taskParents.insert(id, positiveId(row.value(QStringLiteral("parentChatId"))));
             else if (!type.isEmpty() || !sections.isEmpty())
                 nonTaskChats.insert(id);

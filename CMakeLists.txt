@@ -38,6 +38,7 @@ add_library(bxcore STATIC
     src/core/operation_catalog.h
     src/core/operation_catalog.cpp
     src/core/models.h
+    src/core/chat_categories.h
     src/core/keyboard_buttons.h
     src/core/keyboard_buttons.cpp
     src/core/message_markup.cpp
@@ -313,6 +314,10 @@ add_library(bxwidgets STATIC
     src/ui/people_suggestions.cpp
     src/ui/forward_dialog.h
     src/ui/forward_dialog.cpp
+    src/ui/forward_row_delegate.h
+    src/ui/forward_row_delegate.cpp
+    src/ui/choice_chips.h
+    src/ui/choice_chips.cpp
     src/ui/photo_viewer_input.cpp
     src/ui/pinned_message_bar.cpp
     src/ui/portal_dnd_control.cpp

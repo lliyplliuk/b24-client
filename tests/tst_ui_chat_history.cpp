@@ -1845,14 +1845,15 @@ private slots:
         emit backend->chatMessagesLoaded(QStringLiteral("chat91"), {backend->messages.first(), incoming});
         QTRY_COMPARE(history->count(), 2);
         QCOMPARE(forwardDialog(), dialog);
-        // The chat of the colleague is picked in the list.
+        // The chat of the colleague is marked in the list, and Enter forwards the message to it.
         int colleague = -1;
         for (int row = 0; row < rows->count(); ++row) {
             if (rows->item(row)->data(Qt::AccessibleTextRole).toString().startsWith(QStringLiteral("Евгений")))
                 colleague = row;
         }
         QVERIFY(colleague >= 0);
-        rows->setCurrentRow(colleague);
+        QTest::mouseClick(rows->viewport(), Qt::LeftButton, Qt::NoModifier,
+                          rows->visualItemRect(rows->item(colleague)).center());
         field->setFocus();
         QTest::keyClick(field, Qt::Key_Return);
         QCOMPARE(backend->forwarded.size(), 1);

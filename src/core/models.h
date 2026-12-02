@@ -36,6 +36,10 @@ struct Chat {
     bool hasMention = false;
     bool hasReaction = false;
     qint64 serverChatId = 0;
+    // The chat belongs to a project (a workgroup): the portal links it to the group of the project.
+    bool projectChat = false;
+    // The chat is a channel of the portal: the type of the chat in the answer of the portal says so.
+    bool channelChat = false;
 };
 
 struct ChatFolder {
