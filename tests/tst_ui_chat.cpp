@@ -1,5 +1,6 @@
 #include <QContextMenuEvent>
 #include <QInputDialog>
+#include <QPainter>
 #include <QPointer>
 #include <QTimer>
 #include <QToolButton>
@@ -16,6 +17,32 @@
 
 using namespace bx;
 using namespace bx::test;
+
+// The spy of the rows of a list: it remembers how many times a row was drawn and with which
+// title. The rows of the chat list are drawn by the shared painter, the spy only watches.
+class PaintSpy final : public QStyledItemDelegate {
+public:
+    explicit PaintSpy(QListWidget *view, workspace::Row style)
+        : QStyledItemDelegate(view), m_painter(new workspace::RowPainter(view, style))
+    {
+    }
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        ++paintCount;
+        if (index.row() == 0)
+            ++topRowPaints; // the rounds of the drawing of the list
+        lastTitle.insert(index.row(), index.data(workspace::Title).toString());
+        m_painter->paint(painter, option, index);
+    }
+
+    mutable int paintCount = 0;
+    mutable int topRowPaints = 0;
+    mutable QHash<int, QString> lastTitle;
+
+private:
+    workspace::RowPainter *m_painter;
+};
 
 class UiChatTest : public PilotFixture {
     Q_OBJECT
@@ -3371,6 +3398,60 @@ private slots:
                                     .arg(chip->width())
                                     .arg(chip->sizeHint().width())));
         }
+    }
+
+    // The window comes back from the minimized state: the rows of the chat list are drawn again
+    // with the data of the moment. The compositor can show the picture of the window from before
+    // it was hidden, so the list must not wait for the mouse.
+    void chatListIsDrawnAgainWhenTheWindowComesBack()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->demoMode = false;
+        QVector<Chat> chats;
+        const QStringList titles{QStringLiteral("Альфа"), QStringLiteral("Бета"), QStringLiteral("Вера")};
+        for (int i = 0; i < titles.size(); ++i) {
+            Chat chat;
+            chat.id = QStringLiteral("c-%1").arg(i + 1);
+            chat.title = titles.at(i);
+            chat.lastMessage = QStringLiteral("Сообщение %1").arg(i + 1);
+            chats.append(chat);
+        }
+        backend->chats = chats;
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(960, 650);
+        window.show();
+        QApplication::setActiveWindow(&window);
+        emit backend->connectionChanged(true);
+        auto *rows = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
+        QTRY_VERIFY(rows && rows->count() == 3);
+        QTRY_COMPARE(rows->item(0)->data(workspace::Title).toString(), QStringLiteral("Альфа"));
+
+        auto *spy = new PaintSpy(rows, workspace::Row::Directory);
+        rows->setItemDelegate(spy);
+        QTest::qWait(100);
+
+        // The window is minimized and a new message moves the last chat to the top of the list.
+        window.showMinimized();
+        QTest::qWait(200);
+        Chat fresh = chats.last();
+        fresh.unread = 2;
+        QVector<Chat> moved{fresh};
+        moved.append(chats.mid(0, chats.size() - 1));
+        emit backend->recentChatsLoaded(moved);
+        QTRY_COMPARE(rows->item(0)->data(workspace::Title).toString(), QStringLiteral("Вера"));
+        QTest::qWait(300);
+        const int painted = spy->paintCount;
+        const int rounds = spy->topRowPaints;
+
+        // The window comes back: the rows are drawn again with the new data, without the mouse.
+        window.showNormal();
+        window.activateWindow();
+        QTRY_VERIFY(spy->paintCount > painted);
+        QCOMPARE(spy->lastTitle.value(0), QStringLiteral("Вера"));
+        // The rows are drawn twice: once when the window comes back and once more when the window
+        // is on the screen, because the compositor could show the old picture of the window until
+        // then. The expose belongs to the handle of the window.
+        QTRY_VERIFY(spy->topRowPaints >= rounds + 2);
     }
 };
 

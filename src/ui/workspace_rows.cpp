@@ -8,8 +8,100 @@
 
 #include <QLabel>
 #include <QListWidget>
+#include <QPointer>
+#include <QWindow>
+#include <QWindowStateChangeEvent>
 
 namespace bx::workspace {
+
+namespace {
+
+// The window comes back from the minimized state with the picture the compositor kept: the rows
+// that changed while it was away stay old on the screen until the mouse comes over them. Every
+// list of rows of the client waits for the same moment, so the rule lives here, in the shared
+// setup of a row list.
+class RowsOnWindowBack final : public QObject {
+public:
+    explicit RowsOnWindowBack(QListWidget *list) : QObject(list), m_list(list)
+    {
+        m_list->installEventFilter(this);
+        followWindow();
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (watched == m_list && event->type() == QEvent::ParentChange) {
+            followWindow();
+            return false;
+        }
+        if (watched == m_window) {
+            if (event->type() == QEvent::Show || event->type() == QEvent::WinIdChange)
+                watchHandle();
+            if (event->type() == QEvent::WindowStateChange) {
+                const auto *change = static_cast<QWindowStateChangeEvent *>(event);
+                if (m_window->windowState() & Qt::WindowMinimized) {
+                    // The window goes away: the picture on the screen is the old one.
+                    m_back = true;
+                } else if (change->oldState() & Qt::WindowMinimized) {
+                    // The window comes back: the rows are drawn again with the data of the moment.
+                    watchHandle();
+                    drawRows();
+                }
+            }
+            return false;
+        }
+        if (watched == m_handle && event->type() == QEvent::Expose && m_back) {
+            // The window is on the screen: the rows are drawn again, because the compositor could
+            // show the old picture of the window until now. The expose belongs to the handle of
+            // the window, not to the widget.
+            m_back = false;
+            drawRows();
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    void followWindow()
+    {
+        QWidget *window = m_list->window();
+        if (window == m_window || window == m_list)
+            return;
+        if (m_window)
+            m_window->removeEventFilter(this);
+        m_window = window;
+        m_back = false;
+        if (m_window)
+            m_window->installEventFilter(this);
+        watchHandle();
+    }
+
+    // The handle of the window appears when the window is shown for the first time: the rows are
+    // drawn again when the window is exposed, and that moment belongs to the handle.
+    void watchHandle()
+    {
+        QWindow *handle = m_window ? m_window->windowHandle() : nullptr;
+        if (handle == m_handle)
+            return;
+        if (m_handle)
+            m_handle->removeEventFilter(this);
+        m_handle = handle;
+        if (m_handle)
+            m_handle->installEventFilter(this);
+    }
+
+    void drawRows() const
+    {
+        m_list->viewport()->update();
+    }
+
+    QListWidget *m_list;
+    QPointer<QWidget> m_window;
+    QPointer<QWindow> m_handle;
+    bool m_back = false;
+};
+
+} // namespace
 
 QLabel *label(const QString &text, const char *name, QWidget *parent)
 {
@@ -96,6 +188,8 @@ RowPainter *configureRows(QListWidget *list, Row style)
     list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     auto *delegate = new RowPainter(list, style);
     list->setItemDelegate(delegate);
+    // The rows of every list are drawn again when the window comes back from the minimized state.
+    [[maybe_unused]] auto *onWindowBack = new RowsOnWindowBack(list);
     return delegate;
 }
 
