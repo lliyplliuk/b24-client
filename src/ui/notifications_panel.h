@@ -65,7 +65,7 @@ public:
 
 signals:
     void refreshRequested();
-    void statusChanged(const QString &text, bool loading = false);
+    void statusChanged(const QString &text, bool loading = false, bool notice = false);
     void unreadCountChanged(qint64 unread);
     void previewsRequested();
     void targetRequested(const NotificationTarget &target);

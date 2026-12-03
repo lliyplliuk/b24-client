@@ -1,6 +1,7 @@
 #include "ui/name_dialog.h"
 
 #include "ui/task_dialog_controls.h"
+#include "ui/status_line.h"
 #include "ui/workspace_presentation.h"
 
 #include <QLineEdit>

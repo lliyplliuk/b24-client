@@ -86,7 +86,7 @@ void ProjectsPanel::onProjectCreated(const QString &projectId)
         m_pendingProjectId = projectId;
     }
     m_backend->requestProjects();
-    emit statusChanged(QStringLiteral("Проект создан"));
+    emit statusChanged(QStringLiteral("Проект создан"), false, true);
     emit writeStateChanged();
 }
 

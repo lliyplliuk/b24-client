@@ -8,6 +8,7 @@
 #include "ui/workspace_style.h"
 #include "ui/saved_file_offer.h"
 #include "ui/task_dialogs.h"
+#include "ui/status_line.h"
 #include "ui/typography.h"
 
 #include <QAbstractTableModel>
@@ -280,7 +281,7 @@ WorktimePanel::WorktimePanel(Backend *backend, WorktimeApi *worktime, QWidget *p
             return;
         m_exportMonth = {};
         m_exportPath.clear();
-        setStatusLabel(m_exportStatus, QStringLiteral("Табель сохранён в %1").arg(QDir::toNativeSeparators(path)));
+        setStatusNotice(m_exportStatus, QStringLiteral("Табель сохранён в %1").arg(QDir::toNativeSeparators(path)));
         updateControls();
         offerToOpenSavedFile(this, path);
     });

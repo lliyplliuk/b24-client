@@ -5,6 +5,7 @@
 #include "ui/history_surface.h"
 #include "ui/chat_widgets.h"
 #include "ui/task_dialogs.h"
+#include "ui/status_line.h"
 #include "ui/reaction_catalog.h"
 #include "ui/workspace_directory.h"
 #include "ui/workspace_presentation.h"
@@ -278,9 +279,11 @@ void ChatPanel::connectBackend()
     connect(m_backend, &Backend::chatActionSucceeded, this, [this](const QString &dialog, const QString &message) {
         if (message.isEmpty())
             return;
+        // Only the result of a successful action comes here («Сообщение переслано»,
+        // «Участник добавлен», «Добавлено в избранное»…): a one-time message that hides itself.
         if (auto *card = m_workspace.card(); card && card->taskChatDialogId() == dialog)
-            card->setStatus(message);
-        emit statusChanged(message);
+            card->setStatus(message, false, true);
+        emit statusChanged(message, false, true);
     });
     connect(m_backend, &Backend::messageEditAccepted, this,
             [this](const QString &dialog, const QString &id, const QString &text) {
@@ -314,7 +317,7 @@ void ChatPanel::connectBackend()
         updateComposers();
         if (m_active && m_chatScope == 0)
             m_backend->requestRecentChats();
-        emit statusChanged(QStringLiteral("Групповой чат создан"));
+        emit statusChanged(QStringLiteral("Групповой чат создан"), false, true);
     });
     connect(m_backend, &Backend::peopleFound, m_chatComposer, &ui::ChatComposer::setMentionResults);
     connect(m_backend, &Backend::messagesFound, this,

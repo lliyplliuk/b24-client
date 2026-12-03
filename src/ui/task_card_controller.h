@@ -60,13 +60,13 @@ public:
     void refreshAvatars();
     void requestVisibleAvatars() const;
     QListWidget *history() const;
-    bool showFileStatus(QWidget *parent, const QString &status, bool loading = false);
+    bool showFileStatus(QWidget *parent, const QString &status, bool loading = false, bool notice = false);
     bool showTaskStatus(const QString &id, const QString &status, bool loading);
     bool handleFailure(const QString &operation, OperationKind kind, const QStringList &ids,
                        const QString &reason, bool networkFailure, bool &statusPresented);
 
 signals:
-    void statusChanged(const QString &text, bool loading = false);
+    void statusChanged(const QString &text, bool loading = false, bool notice = false);
     void writeStateChanged();
     void avatarsRequested();
     void avatarRowsChanged();

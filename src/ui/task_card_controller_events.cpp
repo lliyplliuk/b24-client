@@ -41,7 +41,7 @@ void TaskCardController::connectBackend()
             beginTaskFormFiles(task);
         }
         if (m_card && m_card->taskId() == parent) {
-            m_card->setStatus(QStringLiteral("Подзадача создана"));
+            m_card->setStatus(QStringLiteral("Подзадача создана"), false, true);
             m_backend->requestSubtasks(parent);
         }
         if (!project.isEmpty())

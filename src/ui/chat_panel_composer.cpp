@@ -84,7 +84,8 @@ void ChatPanel::fileUploaded(const QString &scope, const QString &status, const 
 {
     if (draft.image)
         clearSentDraft(m_chatComposer, m_chatDrafts, m_currentChatId, scope, draft);
-    emit statusChanged(status);
+    // The file is uploaded: a one-time result, the status line hides it by itself.
+    emit statusChanged(status, false, true);
     if (m_currentChatId == scope && !m_messageSearchActive)
         m_backend->requestChatMessages(scope);
 }

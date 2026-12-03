@@ -4,6 +4,7 @@
 #include "ui/task_card_actions.h"
 #include "ui/task_card_requisites.h"
 #include "ui/task_dialog_controls.h"
+#include "ui/status_line.h"
 #include "ui/task_fields.h"
 #include "ui/workspace_directory.h"
 
@@ -312,9 +313,9 @@ void TaskCardDialog::setLink(const QString &link)
                                          : m_copyLink->accessibleName());
 }
 
-void TaskCardDialog::setStatus(const QString &text, bool loading)
+void TaskCardDialog::setStatus(const QString &text, bool loading, bool notice)
 {
-    setStatusLabel(m_status, text, loading);
+    ui::applyStatus(m_status, {text, loading, notice});
 }
 
 void TaskCardDialog::clearStatus(const QString &text)

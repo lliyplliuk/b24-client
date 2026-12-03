@@ -29,7 +29,7 @@ void TaskCardController::onFileUploaded(const QString &scope, const QString &kin
         } else {
             const auto project = m_taskForm->projectToOpen();
             m_taskForm->accept();
-            emit statusChanged(QStringLiteral("Файлы прикреплены к задаче №%1").arg(scope));
+            emit statusChanged(QStringLiteral("Файлы прикреплены к задаче №%1").arg(scope), false, true);
             if (!project.isEmpty() && m_workspace.projectsActive())
                 openTaskCardForProject(scope, project);
         }
@@ -44,7 +44,8 @@ void TaskCardController::onFileUploaded(const QString &scope, const QString &kin
         if (m_card && m_descriptionUploadCard == m_card)
             m_card->descriptionEditor()->setUploadStatus(m_descriptionUploadLinked
                 ? QStringLiteral("Файл вставлен в описание")
-                : QStringLiteral("Файл прикреплён к задаче. Ссылка для вставки недоступна."));
+                : QStringLiteral("Файл прикреплён к задаче. Ссылка для вставки недоступна."),
+                false, m_descriptionUploadLinked);
     }
     m_workspace.upload.operation.clear();
     const auto status = QStringLiteral("Файл загружен: %1").arg(m_workspace.upload.name);
@@ -52,13 +53,13 @@ void TaskCardController::onFileUploaded(const QString &scope, const QString &kin
     if (descriptionUpload && uploadNextDescriptionFile())
         return;
     if (m_card && m_card->taskId() == scope) {
-        m_card->setStatus(status);
+        m_card->setStatus(status, false, true);
         if (kind == QStringLiteral("task"))
             m_backend->requestTask(scope);
         else if (m_cardSearchQuery.isEmpty())
             m_backend->requestTaskMessages(scope);
     } else {
-        emit statusChanged(status);
+        emit statusChanged(status, false, true);
     }
     m_chatPanel->updateComposers();
     emit writeStateChanged();

@@ -4,6 +4,7 @@
 #include "ui/chat_widgets.h"
 #include "ui/project_tools.h"
 #include "ui/task_dialogs.h"
+#include "ui/status_line.h"
 #include "ui/task_gantt.h"
 #include "ui/workspace_directory.h"
 #include "ui/workspace_presentation.h"

@@ -2,6 +2,7 @@
 #include "ui/theme.h"
 
 #include "ui/task_dialog_controls.h"
+#include "ui/status_line.h"
 #include "ui/workspace_presentation.h"
 
 #include <QColorDialog>
@@ -98,9 +99,9 @@ void StageManagerDialog::setStages(const QVector<Stage> &stages)
     updateButtons();
 }
 
-void StageManagerDialog::setStatus(const QString &text, bool loading)
+void StageManagerDialog::setStatus(const QString &text, bool loading, bool notice)
 {
-    setStatusLabel(m_status, text, loading);
+    applyStatus(m_status, {text, loading, notice});
 }
 
 void StageManagerDialog::setWritable(bool writable)

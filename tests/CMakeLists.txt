@@ -69,6 +69,8 @@ bx_add_test(tst_ui_task_card_shot)
 target_link_libraries(tst_ui_task_card_shot PRIVATE pilot_fixture)
 bx_add_test(tst_worktime_panel)
 target_link_libraries(tst_worktime_panel PRIVATE bxsections)
+bx_add_test(tst_ui_status_line)
+target_link_libraries(tst_ui_status_line PRIVATE pilot_fixture)
 bx_add_test(tst_dialog_chrome)
 
 add_executable(tst_public_link_preview tst_public_link_preview.cpp ../src/ui/public_link_preview.cpp)

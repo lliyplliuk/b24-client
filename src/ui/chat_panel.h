@@ -78,7 +78,7 @@ public:
     void clearPendingReactions();
 
 signals:
-    void statusChanged(const QString &text, bool loading = false);
+    void statusChanged(const QString &text, bool loading = false, bool notice = false);
     void statusResolved(const QString &text);
     void avatarsRequested();
     void avatarRowsChanged();

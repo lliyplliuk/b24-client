@@ -18,7 +18,7 @@ public:
     QString projectId() const { return m_projectId; }
 
     void setStages(const QVector<Stage> &stages);
-    void setStatus(const QString &text, bool loading = false);
+    void setStatus(const QString &text, bool loading = false, bool notice = false);
     void setWritable(bool writable);
     void setOnSave(std::function<void(const QString &, const QString &, const QString &, const QString &)> handler);
     void setOnDelete(std::function<void(const QString &)> handler);

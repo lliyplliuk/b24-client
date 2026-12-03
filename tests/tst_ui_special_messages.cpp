@@ -82,7 +82,7 @@ private slots:
             void voteInMessage(const QString &, const QString &, const QString &) override { ++votes; }
         } backend;
         ui::MessageFiles files(&backend, [](bool) {}, [](QWidget *, const QString &) {},
-                               [](QWidget *, const QString &, bool) {}, true);
+                               [](QWidget *, const ui::StatusMessage &) {}, true);
         ui::HistoryList list(nullptr);
         list.resize(350, 500);
         auto *rows = workspace::configureRows(&list, workspace::Row::Message);

@@ -71,7 +71,7 @@ signals:
     void avatarsRequested();
     void avatarRowsChanged();
     void writeStateChanged();
-    void statusChanged(const QString &text, bool loading = false);
+    void statusChanged(const QString &text, bool loading = false, bool notice = false);
     void fileSaveRequested(const MessageFile &file, QWidget *source);
     void directoryChanged(const QVector<Project> &projects);
     void moreProjectsChanged(bool available);

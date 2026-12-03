@@ -547,7 +547,7 @@ WorkspaceResult runWorkspace(QApplication &app, const QIcon &icon, Backend &back
             identityDeadline.stop();
             if (window) {
                 window->setSessionRecoveryAvailable(false);
-                window->setStatus(QStringLiteral("Вход в портал обновлён"));
+                window->setStatus(QStringLiteral("Вход в портал обновлён"), false, true);
             }
         });
     }

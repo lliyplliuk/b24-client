@@ -448,6 +448,8 @@ add_library(bxwidgets STATIC
     src/ui/nullable_date_time_input.h
     src/ui/nullable_date_time_input.cpp
     src/ui/stage_manager_dialog.cpp
+    src/ui/status_line.cpp
+    src/ui/status_line.h
     src/ui/task_card_actions.cpp
     src/ui/task_card_dialog.cpp
     src/ui/task_card_requisites.cpp

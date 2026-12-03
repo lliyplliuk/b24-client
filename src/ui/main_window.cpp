@@ -7,6 +7,7 @@
 #include "ui/preview_disk_cache.h"
 #include "ui/chat_widgets.h"
 #include "ui/task_dialogs.h"
+#include "ui/status_line.h"
 #include "ui/theme.h"
 #include "ui/typography.h"
 #include "ui/widget_role.h"
@@ -60,10 +61,10 @@ MainWindow::MainWindow(Backend *backend, const ui::SectionRegistry &sections, bo
     }, [this](QWidget *parent, const QString &error) {
         if (!m_tasks || !m_tasks->showFileStatus(parent, error))
             setStatus(error);
-    }, [this](QWidget *parent, const QString &status, bool loading) {
+    }, [this](QWidget *parent, const ui::StatusMessage &status) {
         if (m_tasks)
-            m_tasks->showFileStatus(parent, status, loading);
-        setStatus(status, loading);
+            m_tasks->showFileStatus(parent, status.text, status.loading, status.notice);
+        setStatus(status.text, status.loading, status.notice);
     }, readOnly);
     m_messagePreviews = std::make_unique<WorkspaceMessagePreviews>(backend, m_messageFiles.get(),
         std::move(publicLinkRequest), WorkspaceMessagePreviews::Workspace{
@@ -432,9 +433,9 @@ void MainWindow::onConnectionChanged(bool online)
     }
 }
 
-void MainWindow::setStatus(const QString &text, bool loading)
+void MainWindow::setStatus(const QString &text, bool loading, bool notice)
 {
-    ui::setStatusLabel(m_status, text, loading);
+    ui::applyStatus(m_status, {text, loading, notice});
 }
 
 void MainWindow::updateWriteAvailability()

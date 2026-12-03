@@ -5,6 +5,7 @@
 #include "ui/projects_panel.h"
 #include "ui/section_rail_painter.h"
 #include "ui/task_dialog_controls.h"
+#include "ui/status_line.h"
 #include "ui/workspace_message_previews.h"
 
 #include <QListWidget>

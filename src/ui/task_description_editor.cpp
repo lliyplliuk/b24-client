@@ -4,6 +4,7 @@
 #include "ui/task_description/input.h"
 #include "ui/task_description/bb_code.h"
 #include "ui/loading_indicator.h"
+#include "ui/status_line.h"
 #include "ui/message_markup.h"
 
 #include <QDialog>
@@ -170,11 +171,9 @@ void TaskDescriptionEditor::setEditEnabled(bool enabled)
     refreshUpload();
 }
 
-void TaskDescriptionEditor::setUploadStatus(const QString &status, bool loading)
+void TaskDescriptionEditor::setUploadStatus(const QString &status, bool loading, bool notice)
 {
-    m_upload->setText(status);
-    setLoadingIndicator(m_upload, loading);
-    m_upload->setVisible(!status.isEmpty());
+    applyStatus(m_upload, {status, loading, notice});
 }
 
 void TaskDescriptionEditor::setUploadEnabled(bool enabled)

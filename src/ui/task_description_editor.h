@@ -34,7 +34,9 @@ public:
     QString bbCode() const;
     void insertAttachment(const QString &diskId, const QString &name = {}, const QSize &imageSize = {});
     void setEditEnabled(bool enabled);
-    void setUploadStatus(const QString &status, bool loading = false);
+    // The status of the upload: a one-time result (notice) hides itself, a state of a process
+    // stays until it is replaced.
+    void setUploadStatus(const QString &status, bool loading = false, bool notice = false);
     void setUploadEnabled(bool enabled);
     void setAttachHandler(std::function<void(const QStringList &)> handler);
     void setImagePasteHandler(std::function<void(const QImage &)> handler);

@@ -7,6 +7,7 @@
 #include "ui/workspace_message_previews.h"
 #include "ui/workspace_message_viewers.h"
 #include "ui/task_dialogs.h"
+#include "ui/status_line.h"
 #include <QApplication>
 #include <QLineEdit>
 #include <QMenu>

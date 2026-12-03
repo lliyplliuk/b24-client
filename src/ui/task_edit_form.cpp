@@ -2,6 +2,7 @@
 
 #include "ui/task_description_editor.h"
 #include "ui/task_dialog_controls.h"
+#include "ui/status_line.h"
 #include "ui/task_fields.h"
 #include "ui/task_picker_choices.h"
 #include "ui/workspace_presentation.h"

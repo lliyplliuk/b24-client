@@ -124,8 +124,8 @@ MessageFiles::MessageFiles(Backend *backend, ChatVideoPreviews::Changed changed,
             finishVoiceDownload(parent, path);
             return;
         }
-        const auto notice = ui::plainTooltip(QStringLiteral("Файл сохранён: %1").arg(QFileInfo(path).fileName()));
-        m_downloadStatus(parent, notice, false);
+        // The status line shows plain text: the tags of a tooltip would be visible here.
+        m_downloadStatus(parent, {QStringLiteral("Файл сохранён: %1").arg(QFileInfo(path).fileName()), false, true});
         ui::offerToOpenSavedFile(parent, path);
     });
     const auto clearVoice = [this] {
@@ -196,7 +196,7 @@ void MessageFiles::downloadFailed(const QString &reason)
     if (voice)
         m_voiceChanged(true);
     m_voiceVisible = {};
-    m_downloadStatus(std::exchange(m_messageDownloadParent, {}), reason, false);
+    m_downloadStatus(std::exchange(m_messageDownloadParent, {}), {reason});
 }
 
 void MessageFiles::bindMessageFiles(QListWidget *list)
@@ -487,13 +487,13 @@ void MessageFiles::saveMessageFile(const MessageFile &file, QWidget *parent, con
             const bool saved = encoded && safeDownloadTarget(target) && output.commit();
             const auto status = saved ? QStringLiteral("Изображение сохранено")
                                       : QStringLiteral("Не удалось сохранить изображение");
-            m_downloadStatus(parent, status, false);
+            m_downloadStatus(parent, {status, false, saved});
             return;
         }
         m_messageDownloadUrl = url;
         m_messageDownloadPath = path;
         m_messageDownloadParent = parent;
-        m_downloadStatus(parent, QStringLiteral("Скачиваем файл…"), true);
+        m_downloadStatus(parent, {QStringLiteral("Скачиваем файл…"), true});
         m_backend->downloadMessageFile(url, path);
     });
     dialog->open();

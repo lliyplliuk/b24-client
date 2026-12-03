@@ -17,7 +17,7 @@ private slots:
         QWidget window;
         LocalFileOpener player;
         ui::MessageFiles files(&backend, [](bool) {}, [](QWidget *, const QString &) {},
-                               [](QWidget *, const QString &, bool) {});
+                               [](QWidget *, const ui::StatusMessage &) {});
         const auto messages = history.first().at(1).value<QVector<Message>>();
         for (const auto &message : messages)
             for (const auto &file : message.files)
@@ -40,7 +40,7 @@ private slots:
         FixtureBackend backend;
         backend.holdMessageFileDownload = true;
         ui::MessageFiles files(&backend, [](bool) {}, [](QWidget *, const QString &) {},
-                               [](QWidget *, const QString &, bool) {});
+                               [](QWidget *, const ui::StatusMessage &) {});
         QListWidget list;
         auto *rows = workspace::configureRows(&list, workspace::Row::Message);
         files.bindMessageFiles(&list);
@@ -88,7 +88,7 @@ private slots:
         backend.holdMessageFileDownload = true;
         QString status;
         ui::MessageFiles files(&backend, [](bool) {}, [](QWidget *, const QString &) {},
-                               [&](QWidget *, const QString &text, bool) { status = text; });
+                               [&](QWidget *, const ui::StatusMessage &message) { status = message.text; });
         LocalFileOpener player;
         QWidget window;
         MessageFile file;

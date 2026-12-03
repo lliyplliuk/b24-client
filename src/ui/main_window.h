@@ -65,7 +65,8 @@ signals:
     void historyClosed(bool task);
 
 public slots:
-    void setStatus(const QString &text, bool loading = false);
+    // The status line of the window: plain text. A one-time result (notice) hides itself.
+    void setStatus(const QString &text, bool loading = false, bool notice = false);
     void onConnectionChanged(bool online);
 
 protected:

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ui/chat_video_previews.h"
+#include "ui/status_line.h"
 
 #include <QImage>
 #include <QList>
@@ -16,7 +17,9 @@ namespace bx::ui {
 // The chat, task card and notifications share the same in-flight downloads and previews.
 class MessageFiles final : public QObject {
 public:
-    using DownloadStatus = std::function<void(QWidget *, const QString &, bool)>;
+    // The status of a download: the plain text of the status line and the sign of a one-time
+    // result, which hides itself.
+    using DownloadStatus = std::function<void(QWidget *, const StatusMessage &)>;
 
     MessageFiles(Backend *backend, ChatVideoPreviews::Changed changed,
                  ChatVideoPreviews::ShowError videoError, DownloadStatus downloadStatus, bool readOnly = false);

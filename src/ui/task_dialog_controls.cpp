@@ -70,17 +70,4 @@ QPushButton *button(const QString &title, const QString &name, QWidget *parent)
     return result;
 }
 
-void setStatusLabel(QLabel *label, const QString &text, bool loading)
-{
-    label->setText(text);
-    setLoadingIndicator(label, loading && !text.isEmpty());
-    label->setVisible(!text.isEmpty());
-}
-
-void clearStatusLabel(QLabel *label, const QString &text)
-{
-    if (!text.isEmpty() && label->text() == text)
-        setStatusLabel(label, {});
-}
-
 } // namespace bx::ui

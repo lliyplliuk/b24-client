@@ -2,6 +2,7 @@
 #include "core/chat_unread.h"
 #include "core/calendar/calendar_api.h"
 #include "ui/task_dialog_controls.h"
+#include "ui/status_line.h"
 #include "ui/chat_mute_action.h"
 #include "ui/chat_widgets.h"
 #include "ui/workspace_presentation.h"

@@ -39,14 +39,14 @@ void MessageFiles::playMessageVoice(const MessageFile &file, QWidget *parent, st
 {
     if (!file.isVoice || !OriginGuard(m_backend->messageMediaOrigin()).isSameOrigin(file.downloadUrl)
         || file.downloadUrl.host().isEmpty() || !file.downloadUrl.userInfo().isEmpty()) {
-        m_downloadStatus(parent, QStringLiteral("Голосовое сообщение недоступно"), false);
+        m_downloadStatus(parent, {QStringLiteral("Голосовое сообщение недоступно")});
         return;
     }
     if (m_messageSaveDialog || !m_messageDownloadUrl.isEmpty())
         return;
     auto directory = std::make_shared<QTemporaryDir>();
     if (!directory->isValid()) {
-        m_downloadStatus(parent, QStringLiteral("Не удалось подготовить файл для воспроизведения"), false);
+        m_downloadStatus(parent, {QStringLiteral("Не удалось подготовить файл для воспроизведения")});
         return;
     }
     m_voiceDownload = std::move(directory);
@@ -54,7 +54,7 @@ void MessageFiles::playMessageVoice(const MessageFile &file, QWidget *parent, st
     m_messageDownloadParent = parent;
     m_messageDownloadPath = m_voiceDownload->filePath(QStringLiteral("audio"));
     m_messageDownloadUrl = file.downloadUrl;
-    m_downloadStatus(parent, QStringLiteral("Загружаем голосовое сообщение…"), true);
+    m_downloadStatus(parent, {QStringLiteral("Загружаем голосовое сообщение…"), true});
     m_voiceChanged(true);
     // A backend may complete synchronously. Completion clears the tracked path.
     const auto target = m_messageDownloadPath;
@@ -67,22 +67,22 @@ void MessageFiles::finishVoiceDownload(QWidget *parent, const QString &path)
     const auto visible = std::exchange(m_voiceVisible, {});
     m_voiceChanged(true);
     if (!parent || !visible || !visible()) {
-        m_downloadStatus(parent, {}, false);
+        m_downloadStatus(parent, {});
         return;
     }
     const QFileInfo info(path);
     const auto suffix = audioSuffix(path);
     const auto playable = directory->filePath(QStringLiteral("voice.") + suffix);
     if (!info.isFile() || info.isSymLink() || suffix.isEmpty() || !QFile::rename(path, playable)) {
-        m_downloadStatus(parent, QStringLiteral("Не удалось прочитать аудиофайл"), false);
+        m_downloadStatus(parent, {QStringLiteral("Не удалось прочитать аудиофайл")});
         return;
     }
     if (!QDesktopServices::openUrl(QUrl::fromLocalFile(playable))) {
-        m_downloadStatus(parent, QStringLiteral("Не удалось открыть системный проигрыватель"), false);
+        m_downloadStatus(parent, {QStringLiteral("Не удалось открыть системный проигрыватель")});
         return;
     }
     m_playingVoice = std::move(directory);
-    m_downloadStatus(parent, QStringLiteral("Открыто в системном проигрывателе"), false);
+    m_downloadStatus(parent, {QStringLiteral("Открыто в системном проигрывателе"), false, true});
 }
 
 } // namespace bx::ui

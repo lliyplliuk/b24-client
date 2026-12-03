@@ -1,5 +1,6 @@
 #include "ui/task_card_controller.h"
 #include "ui/task_dialogs.h"
+#include "ui/status_line.h"
 #include "ui/chat_panel.h"
 #include "ui/projects_panel.h"
 #include "ui/chat_widgets.h"
@@ -54,7 +55,7 @@ TaskCardController::TaskCardController(Backend *backend, ChatPanel *chat, Projec
     });
     connect(m_projectsPanel, &ProjectsPanel::taskMoved, this, [this](const QString &id) {
         if (m_card && m_card->taskId() == id) {
-            m_card->setStatus(QStringLiteral("Задача перенесена"));
+            m_card->setStatus(QStringLiteral("Задача перенесена"), false, true);
             m_backend->requestTask(id);
         }
     });
@@ -147,11 +148,11 @@ bool TaskCardController::activateChat(const NotificationTarget &target)
     return true;
 }
 
-bool TaskCardController::showFileStatus(QWidget *parent, const QString &status, bool loading)
+bool TaskCardController::showFileStatus(QWidget *parent, const QString &status, bool loading, bool notice)
 {
     if (!m_card || parent != m_card)
         return false;
-    m_card->setStatus(status, loading);
+    m_card->setStatus(status, loading, notice);
     return true;
 }
 
@@ -262,7 +263,7 @@ void TaskCardController::openTaskCardForProject(const QString &taskId, const QSt
             || !m_pendingTaskEdit.isEmpty() || !m_pendingTaskDelete.isEmpty())
             return;
         if (!edit.hasChanges()) {
-            card->setStatus(QStringLiteral("Нет изменений"));
+            card->setStatus(QStringLiteral("Нет изменений"), false, true);
             return;
         }
         m_pendingTaskEdit = card->taskId();
@@ -369,7 +370,7 @@ void TaskCardController::onTaskDeleted(const QString &taskId)
         card->close();
     if (!project.isEmpty())
         m_projectsPanel->refreshTasks(project);
-    emit statusChanged(QStringLiteral("Задача удалена"));
+    emit statusChanged(QStringLiteral("Задача удалена"), false, true);
 }
 
 void TaskCardController::onTaskUpdated(const QString &taskId)
@@ -389,7 +390,7 @@ void TaskCardController::onTaskUpdated(const QString &taskId)
             m_cardDetailsReady = false;
             m_card->acceptEdit();
         }
-        m_card->setStatus(QStringLiteral("Задача обновлена"));
+        m_card->setStatus(QStringLiteral("Задача обновлена"), false, true);
         m_backend->requestTask(taskId);
     }
     if (!m_projectsPanel->currentProjectId().isEmpty())
@@ -410,7 +411,7 @@ void TaskCardController::onTaskCreated(const QString &projectId, const QString &
     m_projectsPanel->refreshTasks(projectId);
     if (requested && !attaching && m_workspace.projectsActive())
         openTaskCardForProject(taskId, projectId);
-    emit statusChanged(QStringLiteral("Задача создана"));
+    emit statusChanged(QStringLiteral("Задача создана"), false, true);
     emit writeStateChanged();
 }
 
