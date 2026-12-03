@@ -193,6 +193,8 @@ private:
     void forceClose();
     void finish();
     void closeChannels();
+    bool commandPipeClosed() const;
+    bool browserDiedBeforeAnyAnswer() const;
 
     QProcess m_browser;
     QNetworkAccessManager m_http;
@@ -223,6 +225,7 @@ private:
     int m_childReadFd = -1;
     int m_childWriteFd = -1;
     bool m_closing = false;
+    bool m_gotAnswer = false;
 #endif
 };
 
@@ -310,6 +313,7 @@ bool ChromeSignin::Impl::start(const QUrl &address, bool background)
     m_portal = portal;
     m_lock = std::move(lock);
     m_nextId = 0;
+    m_gotAnswer = false;
     m_startedAt.start();
     auto environment = QProcessEnvironment::systemEnvironment();
     for (const auto *name : {"CHROME_USER_DATA_DIR", "CHROMIUM_FLAGS", "CHROME_FLAGS", "CHROME_LOG_FILE",
@@ -422,8 +426,11 @@ void ChromeSignin::Impl::flush()
             return;
         } else {
             m_writer->setEnabled(false);
+            // The browser died before it answered: the finished handler names the reason then,
+            // a broken pipe would only blame the connection.
+            const bool died = browserDiedBeforeAnyAnswer();
             closeFd(m_writeFd);
-            if (!m_closing)
+            if (!m_closing && !died)
                 stop(QStringLiteral("Соединение с окном Chrome прервано."));
             return;
         }
@@ -438,6 +445,7 @@ void ChromeSignin::Impl::receive()
     while (!m_closing && m_readFd != -1) {
         const auto count = ::read(m_readFd, data, sizeof(data));
         if (count > 0) {
+            m_gotAnswer = true;
             if (!m_frames.append(QByteArray(data, static_cast<qsizetype>(count)))) {
                 stop(QStringLiteral("Chrome вернул слишком большой ответ."));
                 return;
@@ -450,8 +458,11 @@ void ChromeSignin::Impl::receive()
             return;
         } else {
             m_reader->setEnabled(false);
+            // The browser died before it answered: the finished handler names the reason then.
+            const bool died = browserDiedBeforeAnyAnswer();
             closeFd(m_readFd);
-            stop(QStringLiteral("Chrome закрыл канал входа. Если окно уже открыто, закройте его и повторите."));
+            if (!m_closing && !died)
+                stop(QStringLiteral("Chrome закрыл канал входа. Если окно уже открыто, закройте его и повторите."));
         }
     }
 }
@@ -640,6 +651,25 @@ void ChromeSignin::Impl::closeChannels()
     closeFd(m_childWriteFd);
     m_frames.clear();
     m_outgoing.clear();
+}
+
+// The command pipe has no peer left once the browser is gone: Chrome closes it when it exits.
+// The reply pipe alone cannot tell a dead browser from one that closed the channel itself.
+bool ChromeSignin::Impl::commandPipeClosed() const
+{
+    if (m_writeFd == -1)
+        return true;
+    char probe = 0;
+    const auto count = ::recv(m_writeFd, &probe, 1, MSG_PEEK | MSG_DONTWAIT);
+    if (count == 0)
+        return true;
+    return count < 0 && errno != EAGAIN && errno != EWOULDBLOCK;
+}
+
+// The browser died before it answered anything: the finished handler names the reason then.
+bool ChromeSignin::Impl::browserDiedBeforeAnyAnswer() const
+{
+    return !m_gotAnswer && commandPipeClosed();
 }
 #endif
 

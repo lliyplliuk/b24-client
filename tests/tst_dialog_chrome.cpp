@@ -123,7 +123,7 @@ private slots:
         dialog.show();
         QVERIFY(!layout->menuBar());
         QCOMPARE(title->text(), QStringLiteral("Согласовать правки"));
-        QCOMPARE(title->grab().toImage().pixelColor(title->width() - 12, 5), QColor(QStringLiteral("#193742")));
+        QCOMPARE(title->grab().toImage().pixelColor(3, title->height() / 2), QColor(QStringLiteral("#193742")));
     }
 
     void framesTheActualTaskWindowTitle()

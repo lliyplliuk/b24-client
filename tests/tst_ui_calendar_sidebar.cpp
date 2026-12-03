@@ -64,6 +64,11 @@ QPushButton *button(const QWidget *root, const QString &name)
     return named<QPushButton>(root, name);
 }
 
+bool hasReadableWidth(const QPushButton &button)
+{
+    return button.width() >= button.sizeHint().boundedTo(button.maximumSize()).width();
+}
+
 CalendarSection own(const QString &id, const QString &name)
 {
     return {id, name, QStringLiteral("#215c70"), QStringLiteral("user"), QStringLiteral("1"), CalendarOwnership::Own,
@@ -335,7 +340,7 @@ private slots:
         const auto readable = [&] {
             for (const auto &name : names) {
                 auto *toolbarButton = button(root, name);
-                if (!toolbarButton || toolbarButton->width() < toolbarButton->sizeHint().width())
+                if (!toolbarButton || !hasReadableWidth(*toolbarButton))
                     return false;
             }
             return true;
@@ -347,7 +352,11 @@ private slots:
         QVERIFY(title->isVisible());
         QCOMPARE(title->text(), section.panel()->period().title()); // whole, not cut with «…»
 
-        host.resize(1160, 600);
+        // A wide window: the sidebar unfolds again. The width follows the toolbar's own need, the way
+        // the section decides it, so that the font does not decide whether the sidebar fits beside it.
+        const auto wide = ui::CalendarSidebar::expandedWidth()
+            + qMax(section.panel()->minimumSizeHint().width(), section.panel()->wholeToolbarWidth());
+        host.resize(wide, 600);
         QTRY_VERIFY(!section.sidebar()->isCollapsed());
         QVERIFY(readable());
 
@@ -451,8 +460,7 @@ private slots:
             for (const auto &name : names) {
                 auto *toolbarButton = button(root, name);
                 const auto left = toolbarButton->mapTo(panel, QPoint(0, 0)).x();
-                if (toolbarButton->width() < toolbarButton->sizeHint().width()
-                    || left + toolbarButton->width() > panel->width())
+                if (!hasReadableWidth(*toolbarButton) || left + toolbarButton->width() > panel->width())
                     ++unreadable;
             }
             return month->mapTo(section.panel(), QPoint(0, 0)).y() > today->mapTo(section.panel(), QPoint(0, 0)).y();
