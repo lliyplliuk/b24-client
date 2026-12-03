@@ -821,7 +821,7 @@ QHash<QString, QString> batchCommands(const Request &request)
 
 QByteArray timemanStatus(const QByteArray &state, const QDateTime &start)
 {
-    const QByteArray begin = start.isValid() ? "\"" + start.toString(Qt::ISODate).toLatin1() + "\"" : "null";
+    const QByteArray begin = start.isValid() ? "\"" + start.toString(Qt::ISODate).toLatin1() + "\"" : QByteArray("null");
     return R"({"STATUS":")" + state + R"(","TIME_START":)" + begin + R"(,"TIME_FINISH":null,"DURATION":"00:00:00"})";
 }
 
