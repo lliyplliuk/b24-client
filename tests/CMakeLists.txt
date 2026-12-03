@@ -46,6 +46,9 @@ foreach(section IN ITEMS chat chat_history chat_media special_messages voice_pla
     target_link_libraries(tst_ui_${section} PRIVATE pilot_fixture)
 endforeach()
 
+bx_add_test(tst_ui_chat_screen)
+target_link_libraries(tst_ui_chat_screen PRIVATE pilot_fixture)
+
 bx_add_test(tst_chat_mute_shot)
 target_link_libraries(tst_chat_mute_shot PRIVATE pilot_fixture)
 add_library(cloud_fixture STATIC cloud_fixture.cpp cloud_fixture.h)

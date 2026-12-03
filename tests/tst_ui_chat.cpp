@@ -3283,6 +3283,65 @@ private slots:
         QCOMPARE(backend->forwarded.at(0).value(2), markedId);
     }
 
+    // A new message moves a chat up in the list of the chats: the rows on screen show the new
+    // order and not the pixels of the old one.
+    void chatListRedrawsRowsAfterTheResort()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->demoMode = false;
+        Chat alfa;
+        alfa.id = QStringLiteral("c-1");
+        alfa.title = QStringLiteral("Альфа");
+        alfa.lastMessage = QStringLiteral("Первое сообщение");
+        Chat beta;
+        beta.id = QStringLiteral("c-2");
+        beta.title = QStringLiteral("Бета");
+        beta.lastMessage = QStringLiteral("Второе сообщение");
+        Chat gamma;
+        gamma.id = QStringLiteral("c-3");
+        gamma.title = QStringLiteral("Гамма");
+        gamma.lastMessage = QStringLiteral("Третье сообщение");
+        backend->chats = {alfa, beta, gamma};
+
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(960, 650);
+        window.show();
+        QApplication::setActiveWindow(&window);
+        emit backend->connectionChanged(true);
+        auto *rows = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
+        QTRY_VERIFY(rows && rows->count() == 3);
+        QTRY_VERIFY(rows->viewport()->height() > 100);
+        const auto before = rows->viewport()->grab();
+        QVERIFY(!before.isNull());
+        QVERIFY(!before.toImage().isNull());
+
+        // A new message in the third chat: it becomes the most recent one and moves up.
+        emit backend->recentChatsLoaded({gamma, alfa, beta});
+        QTRY_COMPARE(rows->count(), 3);
+        QCOMPARE(rows->item(0)->data(workspace::Id).toString(), QStringLiteral("c-3"));
+
+        // The rows of the list hold the chats of the new order, and the delegate draws them.
+        const QStringList expected{QStringLiteral("Гамма"), QStringLiteral("Альфа"), QStringLiteral("Бета")};
+        for (int row = 0; row < rows->count(); ++row) {
+            QCOMPARE(rows->item(row)->data(workspace::Title).toString(), expected.at(row));
+            QCOMPARE(rows->item(row)->data(workspace::Detail).toString(),
+                     expected.at(row) == QStringLiteral("Гамма") ? QStringLiteral("Третье сообщение")
+                         : expected.at(row) == QStringLiteral("Альфа") ? QStringLiteral("Первое сообщение")
+                                                                      : QStringLiteral("Второе сообщение"));
+        }
+
+        const auto after = rows->viewport()->grab();
+        QVERIFY(!after.isNull());
+        QVERIFY2(before.toImage() != after.toImage(),
+                 "The list of the chats kept the pixels of the old order");
+        // The picture of the first row is the picture of the chat that moved up.
+        const auto avatar = [](const QPixmap &shot) {
+            return shot.toImage().copy(11, 11, 36, 36);
+        };
+        QVERIFY2(avatar(before) != avatar(after),
+                 "The row of the moved chat kept the picture of the chat that was there before");
+    }
+
     // The filters of the kinds of the chats keep their labels whole even when the window of the
     // owner is narrow: the window of the forward grows past the narrow owner.
     void forwardPickerKeepsFilterLabelsWholeInNarrowOwner()

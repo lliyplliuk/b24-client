@@ -59,6 +59,8 @@ ListViewportAnchor listViewportAnchor(const QListWidget *list)
     anchor.scroll = list->verticalScrollBar()->value();
     const auto first = list->indexAt(QPoint(4, 0));
     if (first.isValid()) {
+        // The chat at the top edge of the screen, even cut off by it: the anchor keeps the
+        // place of the owner down to the pixel.
         anchor.offset = list->visualRect(first).top();
         for (int row = first.row(); row < list->count(); ++row)
             anchor.successors.append(list->item(row)->data(workspace::Id).toString());
@@ -77,6 +79,9 @@ void restoreListViewport(QListWidget *list, const ListViewportAnchor &anchor)
     }
     for (const auto &id : anchor.successors) {
         if (const auto *item = byId.value(id)) {
+            // The chat keeps its place under the top edge of the screen. At the end of the list
+            // the scrollbar cannot scroll far enough for a chat that moved up from below: the
+            // owner stays at the end of the list, and the chat that moved up leaves it.
             scroll->setValue(scroll->value() + list->visualItemRect(item).top() - anchor.offset);
             return;
         }
