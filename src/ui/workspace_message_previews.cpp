@@ -13,7 +13,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMenu>
-#include <QThreadPool>
 #include <QWindow>
 
 #include <memory>
@@ -547,10 +546,10 @@ void WorkspaceMessagePreviews::storePublicLinkPreview(const QUrl &target, const 
     const QImage thumbnail = metadata.thumbnail;
     const auto metaKey = publicMetaKey(target);
     const auto imageKey = publicImageKey(target);
-    // The picture is encoded and written in the background: the interface is not blocked.
-    QThreadPool::globalInstance()->start([root, scope, metaKey, imageKey, json, thumbnail] {
-        ui::PreviewDiskCache cache(root);
-        cache.setAccountScope(scope);
+    // The picture is encoded and written in the background: the interface is not blocked. The
+    // record of the cache checks the epoch of the account: a record that is still on its way
+    // when the account leaves the portal does not write any more.
+    ui::PreviewDiskCache::writeInBackground(root, scope, [metaKey, imageKey, json, thumbnail](ui::PreviewDiskCache &cache) {
         cache.write(metaKey, json);
         if (thumbnail.isNull())
             return;

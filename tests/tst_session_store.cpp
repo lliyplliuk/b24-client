@@ -38,6 +38,7 @@ private slots:
     void aNewOperationReplacesTheOneInFlight();
     void cancelledOperationIsNotAnswered();
     void restoreMarkersNeedReadableSettings();
+    void theAccountIdIsKeptPerPortal();
     void keyringDeadlineCancelsASilentBus();
 };
 
@@ -154,6 +155,37 @@ void TestSessionStore::restoreMarkersNeedReadableSettings()
         QSKIP("This Qt reads the malformed file without an error.");
     QVERIFY(isSessionRestoreBlocked(unreadable, kPortal));
     QVERIFY(!blockSessionRestore(unreadable, kPortal));
+}
+
+void TestSessionStore::theAccountIdIsKeptPerPortal()
+{
+    if (qEnvironmentVariableIsSet("BX_TEST_SILENT_BUS"))
+        QSKIP("Only the deadline runs on the silent bus.");
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("config.ini")), QSettings::IniFormat);
+    const QUrl other(QStringLiteral("https://other-fixture.invalid"));
+
+    // Without a portal there is no account to remember.
+    QVERIFY(savedAccountId(settings, QUrl()).isEmpty());
+    saveAccountId(settings, QUrl(), QStringLiteral("11"));
+    QVERIFY(savedAccountId(settings, QUrl()).isEmpty());
+
+    // The id of the account of the portal is remembered and belongs to that portal only.
+    saveAccountId(settings, kPortal, QStringLiteral("11"));
+    QCOMPARE(savedAccountId(settings, kPortal), QStringLiteral("11"));
+    QVERIFY(savedAccountId(settings, other).isEmpty());
+
+    // Only a number is the id of an account.
+    saveAccountId(settings, kPortal, QStringLiteral("not-a-number"));
+    QVERIFY(savedAccountId(settings, kPortal).isEmpty());
+    saveAccountId(settings, kPortal, QStringLiteral("0"));
+    QVERIFY(savedAccountId(settings, kPortal).isEmpty());
+
+    // The id goes away with the session of the portal.
+    saveAccountId(settings, kPortal, QStringLiteral("11"));
+    forgetAccountId(settings, kPortal);
+    QVERIFY(savedAccountId(settings, kPortal).isEmpty());
 }
 
 void TestSessionStore::keyringDeadlineCancelsASilentBus()

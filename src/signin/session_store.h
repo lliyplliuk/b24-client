@@ -16,6 +16,14 @@ bool blockSessionRestore(QSettings &settings, const QUrl &portal);
 bool isSessionRestoreBlocked(QSettings &settings, const QUrl &portal);
 void clearSessionRestoreBlock(QSettings &settings, const QUrl &portal);
 
+// The id of the portal user of the last session of the portal: the cache of the previews of the
+// account goes away when the account leaves the portal, even when the portal did not answer this
+// time. The id of the account is not a secret, so it is kept with the preferences of the portal
+// and not in the keyring with the session.
+QString savedAccountId(QSettings &settings, const QUrl &portal);
+void saveAccountId(QSettings &settings, const QUrl &portal, const QString &userId);
+void forgetAccountId(QSettings &settings, const QUrl &portal);
+
 QByteArray storedSessionPayload(const Session &session);
 Session sessionFromStoredPayload(const QByteArray &payload, const QUrl &requestedPortal);
 

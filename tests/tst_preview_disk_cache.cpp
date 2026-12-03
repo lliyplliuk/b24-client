@@ -152,6 +152,55 @@ private slots:
         QVERIFY(!QFileInfo::exists(entryFile(cache, QStringLiteral("public-meta:key"))));
     }
 
+    // The account left the portal: the cache of the account goes away, the cache of the other
+    // accounts stays and a record that is still on its way does not bring the directory back.
+    void theCacheOfTheAccountIsRemovedOnLogout()
+    {
+        bx::ui::PreviewDiskCache first(m_root->path());
+        first.setAccountScope(QStringLiteral("account-one"));
+        QVERIFY(first.write(QStringLiteral("public-meta:one"), QByteArrayLiteral("one")));
+        bx::ui::PreviewDiskCache second(m_root->path());
+        second.setAccountScope(QStringLiteral("account-two"));
+        QVERIFY(second.write(QStringLiteral("public-meta:two"), QByteArrayLiteral("two")));
+        QVERIFY(QFileInfo::exists(first.accountPath()));
+        QVERIFY(QFileInfo::exists(second.accountPath()));
+        // The account leaves the portal.
+        QVERIFY(bx::ui::PreviewDiskCache::removeAccount(QStringLiteral("account-one"), m_root->path()));
+        QVERIFY(!QFileInfo::exists(first.accountPath()));
+        QVERIFY(QFileInfo::exists(second.accountPath()));
+        QCOMPARE(second.read(QStringLiteral("public-meta:two")), QByteArrayLiteral("two"));
+        // A record that is still on its way does not bring the directory of the account back.
+        first.writeAsync(QStringLiteral("public-meta:late"), QByteArrayLiteral("late"));
+        bx::ui::PreviewDiskCache::waitForBackgroundWork();
+        QVERIFY(!QFileInfo::exists(first.accountPath()));
+        // The new records of the scope are not accepted any more.
+        QVERIFY(!first.write(QStringLiteral("public-meta:after"), QByteArrayLiteral("after")));
+        QVERIFY(!QFileInfo::exists(first.accountPath()));
+    }
+
+    // The account left the portal and came back in the same process: the cache of the account
+    // works again and the record of the old session does not come into the new directory.
+    void theClosedScopeIsReleasedForTheNextSession()
+    {
+        bx::ui::PreviewDiskCache first(m_root->path());
+        first.setAccountScope(QStringLiteral("account-one"));
+        QVERIFY(first.write(QStringLiteral("public-meta:one"), QByteArrayLiteral("one")));
+        // The account leaves the portal.
+        QVERIFY(bx::ui::PreviewDiskCache::removeAccount(QStringLiteral("account-one"), m_root->path()));
+        QVERIFY(!QFileInfo::exists(first.accountPath()));
+        // A record of the old session that is still on its way.
+        first.writeAsync(QStringLiteral("public-meta:late"), QByteArrayLiteral("late"));
+        bx::ui::PreviewDiskCache::waitForBackgroundWork();
+        QVERIFY(!QFileInfo::exists(first.accountPath()));
+        // A new session of the same process: the cache of the account works again.
+        bx::ui::PreviewDiskCache::resume();
+        QVERIFY(first.write(QStringLiteral("public-meta:after"), QByteArrayLiteral("after")));
+        QVERIFY(QFileInfo::exists(first.accountPath()));
+        QCOMPARE(first.read(QStringLiteral("public-meta:after")), QByteArrayLiteral("after"));
+        // The record of the old session did not come into the new directory.
+        QVERIFY(!QFileInfo::exists(entryFile(first, QStringLiteral("public-meta:late"))));
+    }
+
     // The cache of the pictures of the chats belongs to the user alone.
     void theCacheBelongsToTheUserAlone()
     {

@@ -2,8 +2,14 @@
 #include "ui/chat_photo_canvas.h"
 #include "ui/chat_image_previews.h"
 #include "ui/history_list.h"
+#include "ui/preview_disk_cache.h"
 #include "ui/row_painter.h"
 #include "pilot_fixture.h"
+
+#include <QDir>
+#include <QFileInfo>
+#include <QSemaphore>
+#include <QThreadPool>
 
 using namespace bx;
 using namespace bx::test;
@@ -624,6 +630,98 @@ private slots:
         QTRY_COMPARE(taskHistory->count(), 1);
         QTRY_VERIFY(thumbnailDrawn(taskHistory, 0));
         QCOMPARE(requests.size(), 3);
+    }
+
+    // The record of the preview of a link is written in the background. A record that is still
+    // on its way when the account leaves the portal does not bring the directory of the account
+    // back and does not come into the new session of the same process.
+    void theLateLinkPreviewDoesNotReturnAfterTheLogout()
+    {
+        const QString scope = QStringLiteral("fixture/account-late-link");
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->demoMode = false;
+        backend->accountScope = scope;
+        backend->chats.first().id = QStringLiteral("chat91");
+        backend->holdExternalLinkPreviews = true;
+        const auto make = [](const QString &id, const QUrl &url, bool outgoing) {
+            Message message;
+            message.id = id;
+            message.outgoing = outgoing;
+            message.author = outgoing ? QStringLiteral("Вы") : QStringLiteral("Анна");
+            message.text = url.toString();
+            return message;
+        };
+        const QUrl portalRich(QStringLiteral("https://public-preview.example.com/rich"));
+        const QUrl target(QStringLiteral("https://late-preview.example.com/page"));
+        backend->messages = {make(QStringLiteral("711"), portalRich, true), make(QStringLiteral("712"), target, true)};
+        QVector<QPair<QUrl, ui::PublicLinkPreviewFetcher::Completion>> requests;
+        MainWindow window(backend.get(), bx::test::workspaceSections(), false, nullptr,
+                          [&](const QUrl &url, auto complete) {
+                              requests.append({url, std::move(complete)});
+                              return true;
+                          });
+        window.resize(1000, 780);
+        window.show();
+        QApplication::setActiveWindow(&window);
+        emit backend->connectionChanged(true);
+        auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
+        QVERIFY(history);
+        QTRY_COMPARE(history->count(), 2);
+        QTRY_COMPARE(backend->externalLinkPreviewRequests.size(), 1);
+        const auto showMessage = [history](int row) {
+            history->scrollToItem(history->item(row), QAbstractItemView::PositionAtCenter);
+            QTRY_VERIFY(history->viewport()->rect().contains(history->visualItemRect(history->item(row)).center()));
+        };
+        showMessage(1);
+        // The preview of the portal of the chat arrives: the public preview of the row is possible.
+        ChatAsset portal;
+        portal.messageId = QStringLiteral("711");
+        portal.link = portalRich;
+        portal.name = QStringLiteral("Предпросмотр портала");
+        portal.description = QStringLiteral("Данные портала");
+        auto deliverPortal = std::move(backend->externalLinkPreviewRequests.first().second);
+        deliverPortal({portal});
+        QTRY_COMPARE(requests.size(), 1);
+        QCOMPARE(requests.constFirst().first, target);
+        // The pool of the application is busy: the record of the preview waits in it.
+        struct BusyPool {
+            QThreadPool *pool = QThreadPool::globalInstance();
+            int threads = pool->maxThreadCount();
+            QSemaphore busy;
+            QSemaphore release;
+            BusyPool()
+            {
+                pool->setMaxThreadCount(1);
+                pool->start([this] { busy.release(); release.acquire(); });
+                busy.acquire();
+            }
+            ~BusyPool()
+            {
+                release.release();
+                pool->waitForDone();
+                pool->setMaxThreadCount(threads);
+            }
+        } busy;
+        QImage thumbnail(64, 64, QImage::Format_ARGB32_Premultiplied);
+        thumbnail.fill(QColor("#994064"));
+        auto complete = std::move(requests.first().second);
+        complete(ui::PublicLinkMetadata{QStringLiteral("Заголовок сайта"), QStringLiteral("Описание сайта"), thumbnail});
+        bx::ui::PreviewDiskCache cache;
+        cache.setAccountScope(scope);
+        // The account leaves the portal.
+        QVERIFY(bx::ui::PreviewDiskCache::removeAccount(scope));
+        // A new session of the same process.
+        bx::ui::PreviewDiskCache::resume();
+        // The record that was on its way runs now.
+        busy.release.release();
+        busy.pool->waitForDone();
+        // The late record does not bring the directory of the account back.
+        QVERIFY(!QFileInfo::exists(cache.accountPath()));
+        // The new session writes into the cache of the account again.
+        QVERIFY(cache.write(QStringLiteral("public-meta:new"), QByteArrayLiteral("new")));
+        QVERIFY(QFileInfo::exists(cache.accountPath()));
+        // The record of the old session is not in the new directory.
+        QCOMPARE(QDir(cache.accountPath()).entryList(QDir::Files).size(), 1);
     }
 
     void drawsAuthorizedLinkAvatar()

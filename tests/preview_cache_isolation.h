@@ -17,6 +17,7 @@ inline void useEmptyPreviewCache()
     QStandardPaths::setTestModeEnabled(true);
     // The background writes of the preview cache are done before the cache is emptied: a write
     // that is still running must not write into the cache of the next test.
+    bx::ui::PreviewDiskCache::waitForBackgroundWork();
     QThreadPool::globalInstance()->waitForDone();
     QDir(bx::ui::PreviewDiskCache::defaultRoot()).removeRecursively();
 }

@@ -27,6 +27,26 @@ QString restoreBlockKey(const QUrl &origin)
     return QStringLiteral("connection/blockedRestore/") + QString::fromLatin1(hash.toHex());
 }
 
+QString accountUserKey(const QUrl &origin)
+{
+    if (origin.isEmpty())
+        return {};
+    const auto hash = QCryptographicHash::hash(origin.toEncoded(), QCryptographicHash::Sha256);
+    return QStringLiteral("connection/accountUser/") + QString::fromLatin1(hash.toHex());
+}
+
+// The id of the portal user is a number: anything else is not an account.
+bool validUserId(const QString &id)
+{
+    if (id.isEmpty() || id.size() > 19)
+        return false;
+    for (const auto character : id) {
+        if (character < QLatin1Char('0') || character > QLatin1Char('9'))
+            return false;
+    }
+    return id.toLongLong() > 0;
+}
+
 bool safeCookieHeader(const QByteArray &cookie)
 {
     return !cookie.isEmpty() && cookie.size() < 16384
@@ -143,6 +163,39 @@ void clearSessionRestoreBlock(QSettings &settings, const QUrl &portal)
         settings.remove(marker);
         settings.sync();
     }
+}
+
+QString savedAccountId(QSettings &settings, const QUrl &portal)
+{
+    const auto key = accountUserKey(portalOrigin(portal));
+    if (key.isEmpty())
+        return {};
+    settings.sync();
+    if (settings.status() != QSettings::NoError)
+        return {};
+    const auto id = settings.value(key).toString().trimmed();
+    return validUserId(id) ? id : QString{};
+}
+
+void saveAccountId(QSettings &settings, const QUrl &portal, const QString &userId)
+{
+    const auto key = accountUserKey(portalOrigin(portal));
+    if (key.isEmpty())
+        return;
+    if (validUserId(userId))
+        settings.setValue(key, userId);
+    else
+        settings.remove(key);
+    settings.sync();
+}
+
+void forgetAccountId(QSettings &settings, const QUrl &portal)
+{
+    const auto key = accountUserKey(portalOrigin(portal));
+    if (key.isEmpty())
+        return;
+    settings.remove(key);
+    settings.sync();
 }
 
 QByteArray storedSessionPayload(const Session &session)

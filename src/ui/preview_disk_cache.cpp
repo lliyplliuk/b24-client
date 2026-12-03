@@ -105,6 +105,12 @@ struct CacheState {
     // The files that were written or removed while a scan of the root was running: the scan
     // does not count them twice and does not lose them.
     QHash<QString, QSet<QString>> changed;
+    // The scopes that left the portal: their records are not accepted any more, so a late
+    // background record does not bring the directory of the account back.
+    QSet<QString> closed;
+    // The epoch of every scope: a record that was started before the scope was closed does not
+    // write any more, not even after the scope is released for the next session.
+    QHash<QString, quint64> epochs;
     // The background work stops when the application goes away.
     std::atomic_bool stopped{false};
 };
@@ -113,6 +119,15 @@ CacheState &cacheState()
 {
     static CacheState state;
     return state;
+}
+
+// The pool of the records of the cache: the records of the previews wait for it and nothing
+// else does. The exit of the application waits for it too: the records that are still on their
+// way are done before the process leaves.
+QThreadPool &cachePool()
+{
+    static QThreadPool pool;
+    return pool;
 }
 
 QString accountDirectory(const QString &scope)
@@ -131,6 +146,12 @@ QString accountDirectory(const QString &scope)
     // The digest keeps the accounts of the same name apart.
     const auto digest = QCryptographicHash::hash(scope.toUtf8(), QCryptographicHash::Sha1).toHex().left(8);
     return name + QLatin1Char('-') + digest;
+}
+
+// The key of a scope in the state of the cache.
+QString scopeKey(const QString &root, const QString &scope)
+{
+    return root + QLatin1Char('\n') + accountDirectory(scope);
 }
 
 QString entryName(const QString &key)
@@ -220,6 +241,12 @@ bool PreviewDiskCache::write(const QString &key, const QByteArray &bytes)
     const auto directory = accountPath();
     if (directory.isEmpty())
         return false;
+    // The account left the portal: its records are not accepted any more.
+    {
+        QMutexLocker locker(&cacheState().mutex);
+        if (cacheState().closed.contains(scopeKey(m_root, m_accountScope)))
+            return false;
+    }
     // The root of the cache and the directory of the account belong to the user alone. The root
     // is made private last: the creation of the directory of the account walks the root and
     // gives it the permissions of a shared directory.
@@ -277,17 +304,42 @@ bool PreviewDiskCache::write(const QString &key, const QByteArray &bytes)
 
 void PreviewDiskCache::writeAsync(const QString &key, const QByteArray &bytes)
 {
-    if (key.isEmpty() || bytes.isEmpty() || m_accountScope.isEmpty())
+    if (key.isEmpty() || bytes.isEmpty())
+        return;
+    writeInBackground(m_root, m_accountScope, [key, bytes](PreviewDiskCache &cache) {
+        cache.write(key, bytes);
+    }, m_maxBytes);
+}
+
+void PreviewDiskCache::writeInBackground(const QString &root, const QString &scope,
+                                         const std::function<void(PreviewDiskCache &)> &job,
+                                         qint64 maxBytes)
+{
+    if (scope.isEmpty() || !job)
         return;
     if (cacheState().stopped.load())
         return;
-    const auto root = m_root;
-    const auto maxBytes = m_maxBytes;
-    const auto scope = m_accountScope;
-    QThreadPool::globalInstance()->start([root, maxBytes, scope, key, bytes] {
+    const auto stateKey = scopeKey(root, scope);
+    quint64 epoch = 0;
+    {
+        QMutexLocker locker(&cacheState().mutex);
+        // The account left the portal: the record is not accepted any more.
+        if (cacheState().closed.contains(stateKey))
+            return;
+        epoch = cacheState().epochs.value(stateKey, 0);
+    }
+    cachePool().start([root, maxBytes, scope, stateKey, epoch, job] {
+        {
+            QMutexLocker locker(&cacheState().mutex);
+            // The account left the portal in the meantime: the record of the old session does
+            // not write any more.
+            if (cacheState().closed.contains(stateKey)
+                || cacheState().epochs.value(stateKey, 0) != epoch)
+                return;
+        }
         PreviewDiskCache cache(root, maxBytes);
         cache.setAccountScope(scope);
-        cache.write(key, bytes);
+        job(cache);
     });
 }
 
@@ -451,11 +503,41 @@ void PreviewDiskCache::cleanupInBackground(const QString &root, qint64 maxBytes,
             return;
         cacheState().cleaning.insert(path);
     }
-    QThreadPool::globalInstance()->start([path, maxBytes, maxAgeDays] {
+    cachePool().start([path, maxBytes, maxAgeDays] {
         cleanup(path, maxBytes, maxAgeDays);
         QMutexLocker locker(&cacheState().mutex);
         cacheState().cleaning.remove(path);
     });
+}
+
+bool PreviewDiskCache::removeAccount(const QString &scope, const QString &root)
+{
+    if (scope.isEmpty())
+        return false;
+    const QString path = root.isEmpty() ? defaultRoot() : root;
+    const auto directory = path + QLatin1Char('/') + accountDirectory(scope);
+    {
+        QMutexLocker locker(&cacheState().mutex);
+        // The scope is closed: a record of it that is still on its way does not bring the
+        // directory of the account back.
+        const auto stateKey = scopeKey(path, scope);
+        cacheState().closed.insert(stateKey);
+        // The epoch of the scope moves on: the records of the old session stay stale, also
+        // after the scope is released for the next session.
+        cacheState().epochs[stateKey] = cacheState().epochs.value(stateKey, 0) + 1;
+    }
+    // The records that are still on their way are done before the directory goes away.
+    waitForBackgroundWork();
+    // The directory of the account goes away: the cache of the other accounts stays.
+    QDir accountDirectoryToRemove(directory);
+    if (!accountDirectoryToRemove.exists())
+        return true;
+    return accountDirectoryToRemove.removeRecursively();
+}
+
+void PreviewDiskCache::waitForBackgroundWork()
+{
+    cachePool().waitForDone();
 }
 
 void PreviewDiskCache::stop()
@@ -466,6 +548,11 @@ void PreviewDiskCache::stop()
 void PreviewDiskCache::resume()
 {
     cacheState().stopped.store(false);
+    // The records of the old session are done before the scopes are released: a record of the
+    // old session does not come into the new directory of the account.
+    waitForBackgroundWork();
+    QMutexLocker locker(&cacheState().mutex);
+    cacheState().closed.clear();
 }
 
 } // namespace bx::ui

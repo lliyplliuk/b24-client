@@ -5,6 +5,8 @@
 #include <QByteArray>
 #include <QString>
 
+#include <functional>
+
 namespace bx::ui {
 
 // The disk cache of the ready previews: the metadata of a link preview with its picture and the
@@ -40,6 +42,14 @@ public:
     bool write(const QString &key, const QByteArray &bytes);
     // The same in the background: the interface is not blocked.
     void writeAsync(const QString &key, const QByteArray &bytes);
+    // A record of the cache is written in the background: the work of the job happens in the
+    // task of the pool of the cache, the interface is not blocked. The epoch of the scope is
+    // checked before the work starts, so a record that is still on its way when the account
+    // leaves the portal does not write any more. The job gets a cache of the scope of the
+    // account that is ready to write.
+    static void writeInBackground(const QString &root, const QString &scope,
+                                  const std::function<void(PreviewDiskCache &)> &job,
+                                  qint64 maxBytes = tunables::kPreviewDiskCacheMaxBytes);
     void remove(const QString &key);
     bool contains(const QString &key) const;
 
@@ -55,11 +65,20 @@ public:
                                     int maxAgeDays = tunables::kPreviewDiskCacheRetentionDays);
     // The size of the whole cache of the previews in bytes.
     static qint64 totalSize(const QString &root);
-    // The background work stops: the exit of the application is not delayed by the cleanup.
+    // The background work stops: no new record of the cache is accepted. The records that are
+    // already on their way are done by waitForBackgroundWork().
     static void stop();
-    // The background work starts again: a new session of the same process (a logout and a
-    // login again) works with the cache.
+    // The background work starts again and the scopes that left the portal are released: a new
+    // session of the same process (a logout and a login again) works with the cache of the
+    // account again. The records of the old session are done before the release, so a late
+    // record of them does not come into the new directory.
     static void resume();
+    // The records of the account go away: the account left the portal. The background work of
+    // the cache is done first, so a late record does not bring the directory back, and the new
+    // records of the scope are not accepted any more. The cache of the other accounts stays.
+    static bool removeAccount(const QString &scope, const QString &root = {});
+    // The background records of the cache are done.
+    static void waitForBackgroundWork();
 
 private:
     // One pass of the cleanup: it removes the old entries and the entries above the limit.

@@ -195,7 +195,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         BX_BUILD_DIR="${CMAKE_BINARY_DIR}")
     add_dependencies(tst_app_main fake_chrome)
     foreach(scenario IN ITEMS options options-demo-portal stdin-invalid probe readonly demo signin-without-chrome
-            signin-blocked browser-workspace duplicate-abort duplicate-enter duplicate-escape duplicate-ignore instance-lock-error)
+            signin-blocked logout-before-answer browser-workspace duplicate-abort duplicate-enter duplicate-escape
+            duplicate-ignore instance-lock-error)
         add_test(NAME tst_app_main_${scenario} COMMAND tst_app_main ${scenario})
     endforeach()
 endif()

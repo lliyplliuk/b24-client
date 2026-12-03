@@ -12,7 +12,9 @@
 #include "test_isolation.h"
 #include "tls_portal.h"
 
+#include "cloud/cloud_backend.h"
 #include "signin/session_store.h"
+#include "ui/preview_disk_cache.h"
 #include "ui/connection_dialog.h"
 #include "ui/main_window.h"
 
@@ -178,6 +180,16 @@ struct World {
 
     QString https() const { return portal->origin().toString(); }
 };
+
+// The directory of the cache of the previews of the account of the session.
+QString previewCachePath(const World &world)
+{
+    const auto scope = bx::CloudBackend::accountScope(QUrl(world.https()),
+                                                      QString::number(world.fixture->currentUserId));
+    bx::ui::PreviewDiskCache cache;
+    cache.setAccountScope(scope);
+    return cache.accountPath();
+}
 
 QString instanceLockPath()
 {
@@ -477,6 +489,56 @@ QHash<QString, Scenario> scenarios()
                     expect(world.fixture->requests.isEmpty(), QStringLiteral("nothing reaches the portal"));
                 }});
 
+    // The account leaves the portal before the portal answers: the cache of the account of the
+    // last run goes away with the account.
+    all.insert(QStringLiteral("logout-before-answer"),
+               {{QStringLiteral("--allow-loopback")}, 0,
+                [](World &world) {
+                    // The portal does not answer: the client does not learn the user of the account.
+                    world.fixture->holdNextIdentityResponse = true;
+                    world.fixture->holdNextOnlineResponse = true;
+                    world.fixture->hold(QStringLiteral("im.v2.Recent.load"));
+                    const auto userId = QString::number(world.fixture->currentUserId);
+                    {
+                        QSettings settings(QStringLiteral("bitrix24-client"), QStringLiteral("bitrix24-client"));
+                        // The portal of the last run is remembered.
+                        settings.setValue(QLatin1String(signin::lastPortalPreferenceKey), world.https());
+                        // The id of the account of the last run is remembered with the session.
+                        signin::saveAccountId(settings, QUrl(world.https()), userId);
+                    }
+                    // The cache of the account of the last run is on the disk.
+                    bx::ui::PreviewDiskCache cache;
+                    cache.setAccountScope(bx::CloudBackend::accountScope(QUrl(world.https()), userId));
+                    expect(cache.write(QStringLiteral("public-meta:key"), QByteArrayLiteral("metadata")),
+                           QStringLiteral("the cache of the account is written"));
+                    auto *driver = world.driver;
+                    driver->then(QStringLiteral("sign-in window for the remembered portal"),
+                                 [&world] {
+                                     auto *dialog = visibleTop<ConnectionDialog>();
+                                     return dialog && dialog->portal() == QUrl(world.https());
+                                 },
+                                 [] { submitAddress(visibleTop<ConnectionDialog>(), QString()); });
+                    driver->then(QStringLiteral("workspace before the answer of the portal"),
+                                 [] { return workspace() != nullptr; },
+                                 [] {
+                                     auto *logout = workspace()->findChild<QPushButton *>(QStringLiteral("logoutButton"));
+                                     expect(logout && logout->isVisible(), QStringLiteral("logout offered"));
+                                     logout->click();
+                                 });
+                    // After the logout the sign-in window asks for the browser again.
+                    driver->then(QStringLiteral("sign-in after logout"),
+                                 [] { return visibleTop<ConnectionDialog>() != nullptr; },
+                                 [] { visibleTop<ConnectionDialog>()->reject(); });
+                },
+                [](World &world) {
+                    // The cache of the previews of the account goes away with the account.
+                    expect(!QFileInfo::exists(previewCachePath(world)),
+                           QStringLiteral("the cache of the account is gone"));
+                    QSettings settings(QStringLiteral("bitrix24-client"), QStringLiteral("bitrix24-client"));
+                    expect(signin::savedAccountId(settings, QUrl(world.https())).isEmpty(),
+                           QStringLiteral("the id of the account goes away with the session"));
+                }});
+
     // The whole cloud path: the remembered portal, a browser sign-in, the workspace, an expired session
     // renewed in the background, then renewed by hand, then logout.
     all.insert(QStringLiteral("browser-workspace"),
@@ -522,9 +584,19 @@ QHash<QString, Scenario> scenarios()
                                  });
                     driver->then(QStringLiteral("renewed by hand"),
                                  [] { return !visibleTop<ConnectionDialog>() && !renewButton() && renewals() == 2; },
-                                 [] {
+                                 [&world] {
                                      auto *logout = workspace()->findChild<QPushButton *>(QStringLiteral("logoutButton"));
                                      expect(logout && logout->isVisible(), QStringLiteral("logout offered"));
+                                     // The cache of the previews of the account is there before the logout.
+                                     const auto scope = bx::CloudBackend::accountScope(
+                                         QUrl(world.https()), QString::number(world.fixture->currentUserId));
+                                     bx::ui::PreviewDiskCache cache;
+                                     cache.setAccountScope(scope);
+                                     expect(cache.write(QStringLiteral("public-meta:key"),
+                                                        QByteArrayLiteral("metadata")),
+                                            QStringLiteral("the cache of the account is written"));
+                                     expect(QFileInfo::exists(cache.accountPath()),
+                                            QStringLiteral("the cache of the account is there"));
                                      logout->click();
                                  });
                     // After logout the keyring entry cannot be removed (no keyring): the sign-in window says so.
@@ -541,6 +613,9 @@ QHash<QString, Scenario> scenarios()
                            QStringLiteral("logout blocks the restore again"));
                     expect(world.fixture->requestsFor(QStringLiteral("main.bitrix.main.controller.loadext.resolveextensions")).size() >= 2,
                            QStringLiteral("each renewal checked the account"));
+                    // The cache of the previews of the account goes away with the account.
+                    expect(!QFileInfo::exists(previewCachePath(world)),
+                           QStringLiteral("the cache of the account is gone"));
                 }});
     return all;
 }

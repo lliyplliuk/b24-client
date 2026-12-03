@@ -29,6 +29,7 @@
 #include <QIcon>
 #include <QJsonDocument>
 #include <QLibraryInfo>
+#include <QLoggingCategory>
 #include <QMenu>
 #include <QPointer>
 #include <QSettings>
@@ -57,6 +58,8 @@
 using namespace bx;
 
 namespace {
+
+Q_LOGGING_CATEGORY(appLog, "bitrix24.app")
 
 constexpr qsizetype sessionFrameLimit = 64 * 1024;
 const auto lastPortalKey = QLatin1String(signin::lastPortalPreferenceKey);
@@ -399,6 +402,9 @@ private:
 struct WorkspaceResult {
     int exitCode;
     bool loggedOut;
+    // The scope of the account of the session: the cache of the previews of the account goes
+    // away when the account leaves the portal.
+    QString accountScope;
 };
 
 bool forgetPortal(const QUrl &origin)
@@ -416,6 +422,11 @@ bool forgetPortal(const QUrl &origin)
     if (forgotten) {
         QSettings settings(QStringLiteral("bitrix24-client"), QStringLiteral("bitrix24-client"));
         signin::clearSessionRestoreBlock(settings, origin);
+    }
+    // The id of the account goes away with the session of the portal: the account left the portal.
+    {
+        QSettings settings(QStringLiteral("bitrix24-client"), QStringLiteral("bitrix24-client"));
+        signin::forgetAccountId(settings, origin);
     }
     return forgotten;
 }
@@ -571,6 +582,8 @@ WorkspaceResult runWorkspace(QApplication &app, const QIcon &icon, Backend &back
                 requireManualSignin();
                 sessionStore.cancel();
                 pendingSession = {};
+                // The cache of the previews of the account goes away with the account: it is
+                // removed in one place, when the workspace of the session ends.
                 window->hide();
                 tray.hide();
                 app.exit(0);
@@ -649,10 +662,13 @@ WorkspaceResult runWorkspace(QApplication &app, const QIcon &icon, Backend &back
     requireManualSignin();
     if (cloud)
         desktop::closeNotifications(*cloud);
+    // The scope of the account is taken before the backend stops: the stop clears the user of
+    // the account, and the scope of an empty user is empty.
+    const auto accountScope = backend.settingsScope();
     backend.stop();
     app.setQuitOnLastWindowClosed(false);
     delete window.data();
-    return {exitCode, loggedOut};
+    return {exitCode, loggedOut, accountScope};
 }
 
 } // namespace
@@ -666,11 +682,14 @@ int main(int argc, char **argv) {
         qputenv("QT_QPA_PLATFORM", "xcb;wayland");
 #endif
     QApplication app(argc, argv);
-    // The cleanup of the cache of the previews does not delay the exit of the application. The
-    // flag is raised when the process really goes away: a new session of the same process (a
-    // logout and a login again) still works with the cache. The guard is destroyed before the
-    // application: the application waits for the pool of the threads on its way out.
-    const auto stopPreviewCache = qScopeGuard([] { ui::PreviewDiskCache::stop(); });
+    // The background work of the cache of the previews is stopped when the process really goes
+    // away: a new session of the same process (a logout and a login again) still works with the
+    // cache. The guard is destroyed before the application: the records that are still on their
+    // way are done before the process leaves.
+    const auto stopPreviewCache = qScopeGuard([] {
+        ui::PreviewDiskCache::stop();
+        ui::PreviewDiskCache::waitForBackgroundWork();
+    });
     ui::installApplicationTypography(app);
     theme::installPalette(app);
     ui::installDialogChrome(app);
@@ -793,10 +812,27 @@ int main(int argc, char **argv) {
         const auto origin = session.origin;
         {
             CloudBackend backend(std::move(session), allowLoopback);
+            // The id of the account is remembered with the session of the portal: the cache of the
+            // previews of the account goes away when the account leaves the portal, even when the
+            // portal did not answer this time.
+            QObject::connect(&backend, &Backend::accountScopeChanged, &backend, [&backend, &origin] {
+                QSettings settings(QStringLiteral("bitrix24-client"), QStringLiteral("bitrix24-client"));
+                signin::saveAccountId(settings, origin, backend.currentUserId());
+            });
             const auto result = runWorkspace(app, icon, backend, &backend, false, minimized, origin, &updates);
             minimized = false;
             if (!result.loggedOut)
                 return result.exitCode;
+            // The account left the portal: the cache of the previews of the account goes away.
+            // The scope of the account is the scope of the session; when the portal did not answer
+            // this time, it is the scope of the account of the last session. A failure of the
+            // removal does not stop the logout.
+            QSettings settings(QStringLiteral("bitrix24-client"), QStringLiteral("bitrix24-client"));
+            const auto scope = result.accountScope.isEmpty()
+                ? CloudBackend::accountScope(origin, signin::savedAccountId(settings, origin))
+                : result.accountScope;
+            if (!ui::PreviewDiskCache::removeAccount(scope))
+                qCWarning(appLog) << "The cache of the previews of the account is not removed";
         }
         const auto feedback = forgetPortal(origin) ? QString{}
             : QStringLiteral("Не удалось удалить сохранённую сессию: вход по ней заблокирован. "

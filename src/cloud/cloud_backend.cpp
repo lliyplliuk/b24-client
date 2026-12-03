@@ -743,11 +743,16 @@ bool CloudBackend::isCurrentHistory(bool task, const QString &key, const QString
 
 QString CloudBackend::settingsScope() const
 {
-    const auto identity = numericId(m_userId);
+    return accountScope(m_session.origin, m_userId);
+}
+
+QString CloudBackend::accountScope(const QUrl &origin, const QString &userId)
+{
+    const auto identity = numericId(userId);
     if (identity.isEmpty())
         return {};
-    const auto origin = m_session.origin.toEncoded(QUrl::RemovePath | QUrl::RemoveQuery | QUrl::RemoveFragment);
-    const auto digest = QCryptographicHash::hash(origin + '\n' + identity.toUtf8(), QCryptographicHash::Sha256).toHex();
+    const auto encoded = origin.toEncoded(QUrl::RemovePath | QUrl::RemoveQuery | QUrl::RemoveFragment);
+    const auto digest = QCryptographicHash::hash(encoded + '\n' + identity.toUtf8(), QCryptographicHash::Sha256).toHex();
     return QString::fromLatin1(digest);
 }
 

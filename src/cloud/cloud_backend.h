@@ -54,6 +54,12 @@ public:
     QUrl portalOrigin() const override { return m_session.origin; }
     bool portalSendByEnter() const override { return m_notices.sendByEnter(); }
     QString settingsScope() const override;
+    // The id of the portal user of the session: the cache of the previews of the account lives
+    // under the scope of it.
+    QString currentUserId() const override { return m_userId; }
+    // The scope of the account: the portal and the user of it. The settings of the account and
+    // the cache of the previews of the account live under it.
+    static QString accountScope(const QUrl &origin, const QString &userId);
     void start() override;
     void stop() override;
 
@@ -197,7 +203,6 @@ private:
     void retryHistory(const QString &key, const QString &dialog, bool task) override { m_chats.loadMessages(key, dialog, task, true); }
     void applyRenewedSession(const Session &renewed) override;
     void portalRequestFailed(const QString &operation, const QString &detail) override { emit failed(operation, detail); }
-    QString currentUserId() const override { return m_userId; }
     QUrl projectFileUrl(const QString &value, qint64 size) const override { return registerMessageFileUrl(value, size, false); }
     bool projectsVisible() const override { return areaVisible(area::projects) && m_foreground; }
     bool hasCounterSnapshot() const override { return m_haveCounterSnapshot; }
