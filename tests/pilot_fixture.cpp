@@ -1,5 +1,9 @@
 #include "pilot_fixture.h"
+#include "preview_cache_isolation.h"
 #include "ui/workspace_directory.h"
+
+#include <QDir>
+#include <QStandardPaths>
 
 namespace bx::test {
 
@@ -99,10 +103,11 @@ void FixtureBackend::requestMessageViewers(const QString &scope, const QString &
 
 void FixtureBackend::requestChatLinkPreviews(const QString &scope, bool task, ChatLinkPreviewHandler complete)
 {
+    ++chatLinkPreviewRequests;
     if (holdExternalLinkPreviews)
         externalLinkPreviewRequests.append({qMakePair(scope, task), std::move(complete)});
     else
-        complete({});
+        complete(externalLinkAssets);
 }
 
 void FixtureBackend::setChatPinned(const QString &id, bool pinned)
@@ -529,6 +534,9 @@ void PilotFixture::init()
     auto settings = chatPreferences();
     for (const auto &portal : {QStringLiteral("https://example.bitrix24.ru"), QStringLiteral("demo")})
         settings.remove(chatPreferenceKey(portal, QLatin1String("directoryFilter")));
+    // Every test starts with an empty cache of the previews: the pictures that are on the disk
+    // are shown without a request to the backend.
+    test_isolation::useEmptyPreviewCache();
 }
 
 void PilotFixture::initTestCase()

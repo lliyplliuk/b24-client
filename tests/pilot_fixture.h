@@ -197,6 +197,9 @@ public:
     void requestChatLinkPreviews(const QString &scope, bool task, ChatLinkPreviewHandler complete) override;
     bool holdExternalLinkPreviews = false;
     QVector<QPair<QPair<QString, bool>, ChatLinkPreviewHandler>> externalLinkPreviewRequests;
+    // The previews of the links of the chat that the portal answers with.
+    QVector<ChatAsset> externalLinkAssets;
+    int chatLinkPreviewRequests = 0;
     void setChatPinned(const QString &id, bool pinned) override;
     void setChatMuted(const QString &id, bool muted) override;
     void setProjectPinned(const QString &id, bool pinned) override;

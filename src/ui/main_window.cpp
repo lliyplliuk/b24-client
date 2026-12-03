@@ -4,6 +4,7 @@
 #include "ui/workspace_message_previews.h"
 #include "ui/projects_panel.h"
 #include "ui/message_files.h"
+#include "ui/preview_disk_cache.h"
 #include "ui/chat_widgets.h"
 #include "ui/task_dialogs.h"
 #include "ui/theme.h"
@@ -43,6 +44,9 @@ MainWindow::MainWindow(Backend *backend, const ui::SectionRegistry &sections, bo
                        PublicLinkRequest publicLinkRequest)
     : QMainWindow(parent), m_backend(backend), m_readOnly(readOnly), m_online(backend->isDemo()), m_registry(sections.availableFor(*backend))
 {
+    // The old entries of the cache of the previews are cleaned up in the background: the
+    // interface is not blocked.
+    ui::PreviewDiskCache::cleanupInBackground();
     // The rail opens on the first section; the backend learns it before the panels make requests.
     m_backend->setVisibleAreas(sectionAreas(0));
     // The rows and the visible pass are touched only when the media really changed:

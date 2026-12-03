@@ -29,6 +29,9 @@ public:
     void saveMessageFile(const MessageFile &file, QWidget *parent, const QImage &preview = {});
     void downloadFailed(const QString &reason);
     ChatImagePreviews &imagePreviews() { return m_chatImagePreviews; }
+    // Shows the picture of a preview that is stored on the disk: the backend is not asked for it.
+    // False means that there is nothing on the disk.
+    bool restoreImagePreview(const QUrl &url);
     void requestVideo(const MessageFile &file) { m_chatVideoPreviews.request(file); }
 
 private:

@@ -222,7 +222,6 @@ void TaskCardController::openTaskCardForProject(const QString &taskId, const QSt
     auto *card = new ui::TaskCardDialog(task, projectId, m_window, false);
     card->setRequisiteAvatars([this](const QUrl &url) { return m_workspace.avatar(url); });
     card->setOnRequisiteAvatarChoicesChanged([this] { emit avatarsRequested(); });
-    m_messagePreviews->resetLinkPreviews();
     bindHistory(card);
     m_workspace.bindMessageFiles(card->descriptionList(), false);
     m_workspace.bindMessageFiles(card->attachmentList(), false);
@@ -304,7 +303,6 @@ void TaskCardController::openTaskCardForProject(const QString &taskId, const QSt
         m_projectsPanel->cancelPendingMessageProject();
         switchDraft(card->composer(), m_taskDrafts, card->taskId(), {});
         m_card = nullptr;
-        m_messagePreviews->resetLinkPreviews();
         emit historyClosed(true);
         m_cardSearchQuery.clear();
         m_cardContextMessageId.clear();

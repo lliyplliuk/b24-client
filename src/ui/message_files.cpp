@@ -139,6 +139,10 @@ MessageFiles::MessageFiles(Backend *backend, ChatVideoPreviews::Changed changed,
         m_playingVoice.reset();
     };
     connect(m_backend, &Backend::accountScopeChanged, this, clearVoice);
+    // The pictures on the disk belong to the account of the client.
+    connect(m_backend, &Backend::accountScopeChanged, this,
+            [this] { m_chatImagePreviews.setAccountScope(m_backend->settingsScope()); });
+    m_chatImagePreviews.setAccountScope(m_backend->settingsScope());
     connect(m_backend, &Backend::messageLinkPreviewAccessChanged, this, [clearVoice](bool available) {
         if (!available)
             clearVoice();
@@ -168,6 +172,19 @@ void MessageFiles::repaintBoundLists()
             list->viewport()->update();
 }
 
+bool MessageFiles::restoreImagePreview(const QUrl &url)
+{
+    // The picture of the preview is on the disk: it is shown at once, without a request to the
+    // backend.
+    const auto update = m_chatImagePreviews.restore(url);
+    if (update == ChatImagePreviews::Ignored)
+        return false;
+    repaintBoundLists();
+    if (update == ChatImagePreviews::Changed)
+        m_voiceChanged(true);
+    return true;
+}
+
 void MessageFiles::downloadFailed(const QString &reason)
 {
     if (m_messageDownloadUrl.isEmpty())
@@ -191,7 +208,11 @@ void MessageFiles::bindMessageFiles(QListWidget *list)
         m_boundLists.append(list);
     }
     delegate->setMessagePreviewSource([this](const QUrl &url) { return m_chatImagePreviews.photo(url); });
-    delegate->setMessagePreviewSizeSource([this](const QUrl &url) { return m_chatImagePreviews.size(url); });
+    delegate->setMessagePreviewSizeSource([this](const QUrl &url) {
+        // A preview that failed for good has no size: its place in the row is not reserved.
+        return m_chatImagePreviews.failed(url) ? QSize{} : m_chatImagePreviews.size(url);
+    });
+    delegate->setMessagePreviewFailedSource([this](const QUrl &url) { return m_chatImagePreviews.failed(url); });
     delegate->setVideoPreviewSource([this](const MessageFile &file) { return m_chatVideoPreviews.poster(file); });
     delegate->setPreviewPendingSource([this](const MessageFile &file) {
         if (file.isVoice)

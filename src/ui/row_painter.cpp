@@ -84,6 +84,11 @@ void RowPainter::setMessagePreviewSizeSource(std::function<QSize(const QUrl &)> 
     m_messagePreviewSize = std::move(source);
 }
 
+void RowPainter::setMessagePreviewFailedSource(std::function<bool(const QUrl &)> source)
+{
+    m_messagePreviewFailed = std::move(source);
+}
+
 void RowPainter::setPreviewPendingSource(std::function<bool(const MessageFile &)> source)
 {
     m_previewPending = std::move(source);

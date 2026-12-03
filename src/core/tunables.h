@@ -68,4 +68,11 @@ inline constexpr int kColleagueWorkdayDebounceMs = 400;
 // The card of who put a reaction shows 5 people, a longer list scrolls. Approved by owner 2026-11-30.
 inline constexpr int kReactionPeopleVisibleRows = 5;
 
+// The disk cache of the ready previews: the metadata of a link preview with its picture and the
+// picture of a message preview. An entry lives 10 days from the last access to it, the whole
+// cache is limited to 500 MB: the entries that were not touched for the longest time go first.
+// Approved by the owner 2026-12-03.
+inline constexpr int kPreviewDiskCacheRetentionDays = 10;
+inline constexpr qint64 kPreviewDiskCacheMaxBytes = 500LL * 1024 * 1024;
+
 } // namespace bx::tunables

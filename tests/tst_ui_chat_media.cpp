@@ -2,6 +2,7 @@
 #include "ui/chat_photo_canvas.h"
 #include "ui/chat_image_previews.h"
 #include "ui/history_list.h"
+#include "ui/row_painter.h"
 #include "pilot_fixture.h"
 
 using namespace bx;
@@ -384,6 +385,85 @@ private slots:
         QVERIFY(taskHistory);
         QTRY_COMPARE(taskHistory->count(), 2);
         QCOMPARE(taskHistory->item(1)->data(workspace::ReplyFiles).value<QVector<MessageFile>>().size(), 1);
+    }
+
+    // The ready previews stay when the chat comes back: the backend is not asked for them
+    // again and the rows of the chat keep their height.
+    void keepsTheReadyPreviewsWhenTheChatComesBack()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->demoMode = false;
+        Chat first;
+        first.id = QStringLiteral("chat91");
+        first.title = QStringLiteral("Первый чат");
+        Chat second;
+        second.id = QStringLiteral("chat42");
+        second.title = QStringLiteral("Второй чат");
+        backend->chats = {first, second};
+        Message picture;
+        picture.id = QStringLiteral("701");
+        picture.author = QStringLiteral("Анна");
+        picture.text = QStringLiteral("Картинка");
+        MessageFile file;
+        file.id = QStringLiteral("800");
+        file.name = QStringLiteral("image.png");
+        file.isImage = true;
+        file.previewSize = QSize(640, 400);
+        file.previewUrl = QUrl(QStringLiteral("https://example.bitrix24.ru/disk/showFile/800/"));
+        picture.files = {file};
+        Message linked;
+        linked.id = QStringLiteral("702");
+        linked.author = QStringLiteral("Анна");
+        linked.text = QStringLiteral("[URL=https://example.test/page]Ссылка[/URL]");
+        Message plain;
+        plain.id = QStringLiteral("703");
+        plain.author = QStringLiteral("Анна");
+        plain.text = QStringLiteral("Просто текст");
+        backend->messages = {picture, linked, plain};
+        backend->linkedMessages = backend->messages;
+        backend->messageImages[file.previewUrl] = previewPng();
+        // The portal answers with the preview of the link.
+        ChatAsset asset;
+        asset.messageId = QStringLiteral("702");
+        asset.link = QUrl(QStringLiteral("https://example.test/page"));
+        asset.name = QStringLiteral("Страница");
+        asset.description = QStringLiteral("Описание страницы");
+        backend->externalLinkAssets = {asset};
+
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(960, 790);
+        window.show();
+        QApplication::setActiveWindow(&window);
+        emit backend->connectionChanged(true);
+        auto *rows = findAccessible<QListWidget>(&window, QStringLiteral("Недавние чаты"));
+        QTRY_VERIFY(rows && rows->count() > 1);
+        const auto openChat = [rows](int index) {
+            QTest::mouseClick(rows->viewport(), Qt::LeftButton, Qt::NoModifier,
+                              rows->visualItemRect(rows->item(index)).center());
+        };
+        openChat(0);
+        auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
+        QVERIFY(history);
+        QTRY_COMPARE(history->count(), 3);
+        // The picture and the preview of the link are ready.
+        QTRY_COMPARE(backend->imageRequests.size(), 1);
+        QTRY_COMPARE(backend->chatLinkPreviewRequests, 1);
+        // The card of the link makes its row taller than the row of a plain message.
+        QTRY_VERIFY(history->sizeHintForRow(1) > history->sizeHintForRow(2));
+        const auto pictureHeight = history->sizeHintForRow(0);
+        const auto linkHeight = history->sizeHintForRow(1);
+        const auto imageRequests = backend->imageRequests.size();
+
+        // Another chat and back: the ready previews are shown again at once.
+        openChat(1);
+        QTRY_COMPARE(backend->chatLinkPreviewRequests, 2);
+        const auto linkRequests = backend->chatLinkPreviewRequests;
+        openChat(0);
+        QTRY_COMPARE(history->count(), 3);
+        QCOMPARE(backend->imageRequests.size(), imageRequests);
+        QCOMPARE(backend->chatLinkPreviewRequests, linkRequests);
+        QCOMPARE(history->sizeHintForRow(0), pictureHeight);
+        QCOMPARE(history->sizeHintForRow(1), linkHeight);
     }
 
     void showsExternalLinkCardInBothHistories()
@@ -1536,6 +1616,154 @@ private slots:
         QCOMPARE(backend->imageRequests.size(), requests);
         QCOMPARE(counter.updates, 0);
         QCOMPARE(counter.paints, 0);
+    }
+
+    // The preview failed and the original is loading: the row keeps the place of the picture
+    // and does not jump when the original arrives.
+    void aFailedPreviewGivesWayToTheLoadedOriginal()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->holdMessageImages = true;
+        Message message;
+        message.id = QStringLiteral("700");
+        message.author = QStringLiteral("Анна");
+        message.text = QStringLiteral("Фотография");
+        MessageFile file;
+        file.id = QStringLiteral("1");
+        file.name = QStringLiteral("photo.png");
+        file.isImage = true;
+        file.previewSize = QSize(640, 400);
+        file.previewUrl = QUrl(QStringLiteral("https://example.bitrix24.ru/preview/1"));
+        file.originalPreviewUrl = QUrl(QStringLiteral("https://example.bitrix24.ru/original/1"));
+        message.files = {file};
+        backend->messages = {message};
+
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(1000, 3000);
+        window.show();
+        auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
+        QVERIFY(history);
+        QTRY_COMPARE(history->count(), 1);
+        // The preview is asked for and fails.
+        QTRY_COMPARE(backend->imageRequests.count(file.previewUrl), 1);
+        // The size of the picture is known from the message: the row keeps the place of it.
+        const auto reserved = history->sizeHintForRow(0);
+        emit backend->messageImageLoaded(file.previewUrl, QByteArrayLiteral("broken picture"));
+        QCoreApplication::processEvents();
+        // The original takes the place of the broken preview.
+        QTRY_COMPARE(backend->imageRequests.count(file.originalPreviewUrl), 1);
+        // The broken preview does not take the place of the picture away.
+        QCOMPARE(history->sizeHintForRow(0), reserved);
+        emit backend->messageImageLoaded(file.originalPreviewUrl, previewPng());
+        QCoreApplication::processEvents();
+        // The row does not jump when the original arrives.
+        QCOMPARE(history->sizeHintForRow(0), reserved);
+        // The picture is visible in the row: the delegate has it.
+        auto *delegate = static_cast<workspace::RowPainter *>(history->itemDelegate());
+        QVERIFY2(delegate->filePreview(file) != nullptr, "the original has to be visible in the row");
+    }
+
+    // The preview failed and was asked for again: the picture is shown when it arrives.
+    void aFailedPreviewIsShownAfterTheRetry()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->holdMessageImages = true;
+        Message message;
+        message.id = QStringLiteral("700");
+        message.author = QStringLiteral("Анна");
+        message.text = QStringLiteral("Фотография");
+        MessageFile file;
+        file.id = QStringLiteral("1");
+        file.name = QStringLiteral("photo.png");
+        file.isImage = true;
+        file.previewUrl = QUrl(QStringLiteral("https://example.bitrix24.ru/preview/1"));
+        message.files = {file};
+        Message plain;
+        plain.id = QStringLiteral("701");
+        plain.author = QStringLiteral("Анна");
+        plain.text = QStringLiteral("Просто текст");
+        backend->messages = {message, plain};
+
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(1000, 3000);
+        window.show();
+        auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
+        QVERIFY(history);
+        QTRY_COMPARE(history->count(), 2);
+        QTRY_COMPARE(backend->imageRequests.count(file.previewUrl), 1);
+        // The place of the picture that is on its way.
+        const auto waiting = history->sizeHintForRow(0);
+        emit backend->messageImageLoaded(file.previewUrl, QByteArrayLiteral("broken picture"));
+        QCoreApplication::processEvents();
+        // Every candidate failed: the row keeps no place of a picture that never comes.
+        QTRY_COMPARE(history->sizeHintForRow(0), waiting);
+        // The preview is asked for again: one failure does not stick to the chat.
+        QTRY_COMPARE(backend->imageRequests.count(file.previewUrl), 2);
+        emit backend->messageImageLoaded(file.previewUrl, previewPng());
+        QCoreApplication::processEvents();
+        // The picture is shown: the row keeps the place of it.
+        QTRY_VERIFY(history->sizeHintForRow(0) > waiting);
+    }
+
+    // The preview failed and was asked for again: the place of the picture stays in the row
+    // when the pixels of the picture leave the raster cache.
+    void aFailedPreviewKeepsItsPlaceAfterTheRasterCacheEviction()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->holdMessageImages = true;
+        const auto photo = previewPng();
+        Message message;
+        message.id = QStringLiteral("700");
+        message.author = QStringLiteral("Анна");
+        message.text = QStringLiteral("Фотография");
+        MessageFile file;
+        file.id = QStringLiteral("1");
+        file.name = QStringLiteral("photo.png");
+        file.isImage = true;
+        file.previewUrl = QUrl(QStringLiteral("https://example.bitrix24.ru/preview/1"));
+        message.files = {file};
+        backend->messages = {message};
+        // The portal has the picture: the preview that is asked for again is answered.
+        backend->messageImages.insert(file.previewUrl, photo);
+
+        MainWindow window(backend.get(), bx::test::workspaceSections());
+        window.resize(1000, 3000);
+        window.show();
+        auto *history = findAccessible<QListWidget>(&window, QStringLiteral("Сообщения чата"));
+        QVERIFY(history);
+        QTRY_COMPARE(history->count(), 1);
+        QTRY_COMPARE(backend->imageRequests.count(file.previewUrl), 1);
+        emit backend->messageImageLoaded(file.previewUrl, QByteArrayLiteral("broken picture"));
+        QCoreApplication::processEvents();
+        QTRY_COMPARE(backend->imageRequests.count(file.previewUrl), 2);
+        emit backend->messageImageLoaded(file.previewUrl, photo);
+        QCoreApplication::processEvents();
+        // The picture is shown: the row keeps the place of it.
+        const auto height = history->sizeHintForRow(0);
+        QVERIFY2(height > 150, "the row has to keep the place of the picture");
+        // Seven more previews of 640x400 do not fit into the raster cache of 6 MB: the pixels
+        // of the picture leave it, but the chat still knows its size.
+        backend->holdMessageImages = false;
+        for (int index = 2; index <= 8; ++index) {
+            Message other;
+            other.id = QString::number(700 + index);
+            other.author = QStringLiteral("Анна");
+            other.text = QStringLiteral("Фотография");
+            MessageFile otherFile;
+            otherFile.id = QString::number(index);
+            otherFile.name = QStringLiteral("photo.png");
+            otherFile.isImage = true;
+            otherFile.previewUrl = QUrl(QStringLiteral("https://example.bitrix24.ru/preview/%1").arg(index));
+            other.files = {otherFile};
+            backend->messageImages.insert(otherFile.previewUrl, photo);
+            backend->messages.append(other);
+        }
+        emit backend->chatMessagesLoaded(QStringLiteral("c-1"), backend->messages);
+        for (int index = 0; index < 50; ++index)
+            QCoreApplication::processEvents();
+        static_cast<ui::HistoryList *>(history)->refreshRowSizes();
+        // The row does not collapse: the place of the picture is there.
+        QCOMPARE(history->sizeHintForRow(0), height);
     }
 
     void chatPreviewRowHeightSurvivesTheRasterCacheEviction()

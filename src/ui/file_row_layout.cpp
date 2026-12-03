@@ -115,7 +115,9 @@ RowPainter::FileGeometry RowPainter::fileGeometry(const QRect &card, const Messa
         return {{}, card};
     const auto *photo = filePreview(file);
     if (photo) {
-        const auto source = file.previewSize.isEmpty() ? photo->size() : file.previewSize;
+        // The picture that is shown and the place that is reserved for it have the same size.
+        const auto known = knownPreviewSize(file);
+        const auto source = known.isEmpty() ? photo->size() : known;
         const QRect thumbnail(card.topLeft(), ui::chatPreviewDisplaySize(source, card.width()));
         return {thumbnail, {}};
     }
@@ -131,12 +133,28 @@ RowPainter::FileGeometry RowPainter::fileGeometry(const QRect &card, const Messa
 
 QSize RowPainter::knownPreviewSize(const MessageFile &file) const
 {
-    if (!m_messagePreviewSize)
-        return {};
-    auto size = m_messagePreviewSize(file.previewUrl);
-    if (size.isEmpty() && !file.originalPreviewUrl.isEmpty())
-        size = m_messagePreviewSize(file.originalPreviewUrl);
-    return size;
+    // The size of the picture that is really there: the loaded preview or the loaded original.
+    QSize loaded;
+    if (m_messagePreviewSize) {
+        loaded = m_messagePreviewSize(file.previewUrl);
+        if (loaded.isEmpty() && !file.originalPreviewUrl.isEmpty())
+            loaded = m_messagePreviewSize(file.originalPreviewUrl);
+    }
+    // The place of a picture is not reserved when every candidate failed for good: the picture
+    // never comes and the row does not keep the space of it.
+    if (m_messagePreviewFailed) {
+        const auto previewFailed = m_messagePreviewFailed(file.previewUrl);
+        const auto originalFailed = !file.originalPreviewUrl.isEmpty()
+            && m_messagePreviewFailed(file.originalPreviewUrl);
+        if (previewFailed && (file.originalPreviewUrl.isEmpty() || originalFailed))
+            return {};
+    }
+    // The size of the picture that is loaded: the row keeps the height of it.
+    if (!loaded.isEmpty())
+        return loaded;
+    // The size from the message data is known before the picture arrives: the row reserves it
+    // right away and does not jump when the picture comes.
+    return file.previewSize;
 }
 
 int RowPainter::fileHeight(const QVector<MessageFile> &entries, int width, AttachmentSection section) const

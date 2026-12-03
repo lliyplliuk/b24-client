@@ -59,6 +59,28 @@ ChatImagePreviews::Update ChatImagePreviews::complete(const QUrl &url, const QBy
 {
     if (!m_pending.remove(url))
         return Ignored;
+    const auto update = store(url, bytes);
+    // Only a picture that was decoded is stored on the disk: a broken one is asked again. The
+    // write happens in the background: the interface is not blocked.
+    if (!m_failedUrls.contains(url))
+        m_diskCache.writeAsync(QStringLiteral("message-image:") + url.toString(QUrl::FullyEncoded), bytes);
+    return update;
+}
+
+ChatImagePreviews::Update ChatImagePreviews::restore(const QUrl &url)
+{
+    // The picture of the preview may be on the disk: it is shown at once, without a request to
+    // the backend. A damaged entry is skipped and removed by the disk cache.
+    const auto bytes = m_diskCache.read(QStringLiteral("message-image:") + url.toString(QUrl::FullyEncoded));
+    if (bytes.isEmpty())
+        return Ignored;
+    // The answer of the backend for this url is not expected any more.
+    m_pending.remove(url);
+    return store(url, bytes);
+}
+
+ChatImagePreviews::Update ChatImagePreviews::store(const QUrl &url, const QByteArray &bytes)
+{
     const auto image = bytes.size() <= 512 * 1024 ? decodeChatPreviewRaster(bytes, QSize(640, 400)) : QImage{};
     if (image.isNull())
         return fail(url);
@@ -70,6 +92,11 @@ ChatImagePreviews::Update ChatImagePreviews::complete(const QUrl &url, const QBy
     const auto pixels = qsizetype(photo->width()) * photo->height() * 4;
     const auto cost = qMax<qsizetype>(1, (pixels + 1023) / 1024);
     m_images.insert(url, photo, cost);
+    // The picture is there: the failure of the earlier attempt does not count any more. The
+    // mark of the failure is gone, so the client keeps the loaded preview and does not ask
+    // for the original file.
+    m_failedUrls.remove(url);
+    m_failures.remove(url);
     // The raster cache drops the pixels of the previews that left it. The size stays known,
     // so a repeated decode of an evicted preview does not move the chat rows again.
     const auto size = photo->size();

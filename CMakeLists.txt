@@ -297,6 +297,8 @@ add_library(bxwidgets STATIC
     src/ui/avatar_badge.cpp
     src/ui/chat_composer.cpp
     src/ui/chat_image_previews.cpp
+    src/ui/preview_disk_cache.h
+    src/ui/preview_disk_cache.cpp
     src/ui/chat_photo_canvas.cpp
     src/ui/chat_photo_dialog.cpp
     src/ui/chat_text_edit.cpp
@@ -614,7 +616,12 @@ if(Qt6Test_FOUND)
     add_test(NAME tst_ui_widget_access COMMAND tst_ui_widget_access)
     set_tests_properties(tst_ui_widget_access PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
-    target_sources(tst_public_link_preview PRIVATE src/ui/chat_image_previews.cpp)
+    target_sources(tst_public_link_preview PRIVATE src/ui/chat_image_previews.cpp src/ui/preview_disk_cache.cpp)
+    add_executable(tst_preview_disk_cache tests/tst_preview_disk_cache.cpp)
+    target_include_directories(tst_preview_disk_cache PRIVATE src)
+    target_link_libraries(tst_preview_disk_cache PRIVATE bxwidgets Qt6::Test)
+    add_test(NAME tst_preview_disk_cache COMMAND tst_preview_disk_cache)
+    set_tests_properties(tst_preview_disk_cache PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     target_link_libraries(tst_message_markup PRIVATE bxwidgets)
     add_executable(tst_signin_session src/signin/session_capture_test.cpp)
     target_link_libraries(tst_signin_session PRIVATE bxchromesignin Qt6::Test)

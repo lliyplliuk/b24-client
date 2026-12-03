@@ -5,6 +5,7 @@
 
 #include "functional_world.h"
 #include "key_text.h"
+#include "preview_cache_isolation.h"
 #include "ui/forward_dialog.h"
 
 #include <QMessageBox>
@@ -26,6 +27,9 @@ private slots:
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settings->path());
         QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, m_settings->path());
+        // Every test starts with an empty cache of the previews: the pictures of the other tests
+        // are not read.
+        test_isolation::useEmptyPreviewCache();
     }
 
     // 1. Incoming message into the open chat: shown, the feed stays at the bottom,

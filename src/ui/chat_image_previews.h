@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ui/preview_disk_cache.h"
+
 #include <QCache>
 #include <QHash>
 #include <QPixmap>
@@ -25,16 +27,23 @@ public:
 
     bool begin(const QUrl &url);
     Update complete(const QUrl &url, const QByteArray &bytes);
+    // The picture of a preview that is stored on the disk: it is shown without a request to the
+    // backend. Ignored means that there is nothing on the disk.
+    Update restore(const QUrl &url);
     QUrl requestUrl(const QUrl &preferred, const QUrl &original) const;
     bool pending(const QUrl &url) const { return m_pending.contains(url); }
     const QPixmap *photo(const QUrl &url) const { return m_images.object(url); }
+    // The preview failed and the failure was not taken back by a later answer.
     bool failed(const QUrl &url) const { return m_failures.contains(url); }
     bool known(const QUrl &url) const { return m_sizes.contains(url); }
     QSize size(const QUrl &url) const { return m_sizes.value(url); }
     void clear();
+    // The scope of the account: the entries of the disk cache belong to it.
+    void setAccountScope(const QString &scope) { m_diskCache.setAccountScope(scope); }
 
 private:
     Update fail(const QUrl &url);
+    Update store(const QUrl &url, const QByteArray &bytes);
     int failures(const QUrl &url) const;
 
     QSet<QUrl> m_pending;
@@ -49,6 +58,8 @@ private:
     // original file instead of the broken preview, a failed preview is asked once again and
     // after the cache dropped it the chat asks again as well.
     QCache<QUrl, int> m_failures{256};
+    // The pictures of the previews on the disk: they survive a restart of the client.
+    PreviewDiskCache m_diskCache;
 };
 
 } // namespace bx::ui

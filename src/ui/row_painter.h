@@ -38,6 +38,8 @@ public:
     // The size of a preview that the raster cache dropped: the layout of a row does not
     // depend on the pixels that the cache happened to keep.
     void setMessagePreviewSizeSource(std::function<QSize(const QUrl &)> source);
+    // The previews that failed for good: their place in the row is not reserved.
+    void setMessagePreviewFailedSource(std::function<bool(const QUrl &)> source);
     void setPreviewPendingSource(std::function<bool(const MessageFile &)> source);
     void setPreviewAnimation(bool active);
     bool hasVisibleLoadingPreview(const QModelIndex &index, const QRect &row, const QRect &visible) const;
@@ -119,6 +121,7 @@ private:
     std::function<void(const QString &)> m_messageLink;
     std::function<const QPixmap *(const QUrl &)> m_messagePreview;
     std::function<QSize(const QUrl &)> m_messagePreviewSize;
+    std::function<bool(const QUrl &)> m_messagePreviewFailed;
     std::function<bool(const MessageFile &)> m_previewPending;
     std::optional<PreviewAnimation> m_previewAnimation;
     std::function<const QPixmap *(const MessageFile &)> m_videoPreview;

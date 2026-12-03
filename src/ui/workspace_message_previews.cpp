@@ -9,7 +9,11 @@
 #include "ui/workspace_style.h"
 
 #include <QApplication>
+#include <QBuffer>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QMenu>
+#include <QThreadPool>
 #include <QWindow>
 
 #include <memory>
@@ -18,6 +22,16 @@
 namespace bx {
 
 namespace {
+
+QString publicMetaKey(const QUrl &target)
+{
+    return QStringLiteral("public-meta:") + target.toString(QUrl::FullyEncoded);
+}
+
+QString publicImageKey(const QUrl &target)
+{
+    return QStringLiteral("public-image:") + target.toString(QUrl::FullyEncoded);
+}
 
 QUrl resolvedChatLink(const QUrl &portal, const QString &href)
 {
@@ -48,6 +62,8 @@ WorkspaceMessagePreviews::WorkspaceMessagePreviews(Backend *backend, ui::Message
     : QObject(window), m_backend(backend), m_files(files), m_workspace(std::move(workspace)), m_window(window),
       m_publicLinkRequest(std::move(request))
 {
+    // The entries of the disk cache belong to the account of the client.
+    m_diskCache.setAccountScope(backend->settingsScope());
 }
 
 void WorkspaceMessagePreviews::connectBackend()
@@ -60,15 +76,14 @@ void WorkspaceMessagePreviews::connectBackend()
         if (m_linkPreviewAccess != available && !m_publicLinkPreviews.isEmpty())
             scheduleLinkPreviewLayout();
         m_linkPreviewAccess = available;
-        resetLinkPreviews();
+        clearLinkPreviews();
     };
     connect(m_backend, &Backend::messageLinkPreviewAccessChanged, this, resetLinkPreviewAccess);
     connect(m_backend, &Backend::accountScopeChanged, this, [this, resetLinkPreviewAccess] {
         ++m_publicLinkAccountGeneration;
-        if (!m_publicLinkPreviews.isEmpty()) {
-            m_publicLinkPreviews.clear();
-            scheduleLinkPreviewLayout();
-        }
+        // The entries of the disk cache belong to the account: the cache of another account is
+        // not read.
+        m_diskCache.setAccountScope(m_backend->settingsScope());
         resetLinkPreviewAccess(m_linkPreviewAccess);
     });
 }
@@ -94,12 +109,13 @@ void WorkspaceMessagePreviews::bindLinkCards(QListWidget *list, workspace::RowPa
         if (OriginGuard(portal).isSameOrigin(url)) {
             if (isCurrentTaskLink(list, url))
                 return {};
-            const auto *preview = m_chatLinkPreviews.object(url);
+            const auto *preview = m_chatLinkPreviews.object({scopeKey(list), url});
             return preview ? *preview : MessageLinkPreview{};
         }
-        if (m_externalLinkHistory == list) {
+        const auto scope = scopeKey(list);
+        if (!scope.isEmpty()) {
             const auto id = index.data(workspace::ReceiptMessageId).toString();
-            if (const auto *asset = m_externalLinkPreviews.object({id, url})) {
+            if (const auto *asset = m_externalLinkPreviews.object({scope, id, url})) {
                 MessageLinkPreview preview{asset->name.isEmpty() ? url.host() : asset->name, {url.host()}};
                 if (!asset->description.isEmpty())
                     preview.details.prepend(asset->description);
@@ -138,6 +154,22 @@ bool WorkspaceMessagePreviews::isCurrentTaskLink(const QListWidget *history, con
     return !currentTaskId.isEmpty() && portalTaskUrl(url).taskId == currentTaskId;
 }
 
+QString WorkspaceMessagePreviews::scopeKey(const QListWidget *history) const
+{
+    // The scope of a history: the chat or the task it belongs to. The previews of a scope are
+    // kept, so a chat shows them again at once when it comes back.
+    const auto *card = m_workspace.taskCard();
+    if (card && history == card->messageList())
+        return QStringLiteral("task:") + card->taskId();
+    if (history == m_workspace.chatMessages()) {
+        const auto chatId = m_workspace.chatId();
+        if (chatId.isEmpty())
+            return {};
+        return QStringLiteral("chat:") + chatId;
+    }
+    return {};
+}
+
 void WorkspaceMessagePreviews::refreshChatMediaRows()
 {
     const auto *card = m_workspace.taskCard();
@@ -166,6 +198,9 @@ void WorkspaceMessagePreviews::loadVisibleChatPreviews()
         const int start = first.isValid() ? qMax(0, first.row() - 3) : 0;
         const bool chatHistory = list == m_workspace.chatMessages() || (card && list == card->messageList());
         const bool taskContent = card && (list == card->descriptionList() || list == card->attachmentList());
+        const auto scope = scopeKey(list);
+        if (chatHistory && !scope.isEmpty())
+            m_externalLinkHistory = list;
         const auto portal = m_backend->portalOrigin();
         const OriginGuard guard(portal);
         qint64 newestExternalLink = 0;
@@ -188,12 +223,17 @@ void WorkspaceMessagePreviews::loadVisibleChatPreviews()
                     const auto url = resolvedChatLink(portal, href);
                     if (guard.isSameOrigin(url)) {
                         if (!isCurrentTaskLink(list, url))
-                            loadMessageLinkPreview(href);
+                            loadMessageLinkPreview(href, scope);
                     } else if (!url.isEmpty() && m_linkPreviewAccess && !id.isEmpty()) {
                         newestExternalLink = qMax(newestExternalLink, id.toLongLong());
-                        const auto *preview = m_externalLinkHistory == list
-                            ? m_externalLinkPreviews.object({id, url}) : nullptr;
-                        if (preview && m_files->imagePreviews().begin(preview->thumbnailUrl))
+                        // The ready preview of the link may be on the disk: it is shown at once,
+                        // without a request to the network.
+                        const auto target = publicLinkTarget(url);
+                        if (!m_publicLinkPreviews.contains(target))
+                            restorePublicLinkPreview(target);
+                        const auto *preview = m_externalLinkPreviews.object({scope, id, url});
+                        if (preview && m_files->imagePreviews().begin(preview->thumbnailUrl)
+                            && !m_files->restoreImagePreview(preview->thumbnailUrl))
                             m_backend->requestMessageImage(preview->thumbnailUrl);
                         if (foreground && publicCandidate.second.isEmpty() && !preview
                             && allowsAutomaticPublicPreview(list->model()->index(row, 0))
@@ -209,8 +249,12 @@ void WorkspaceMessagePreviews::loadVisibleChatPreviews()
                 const auto url = m_files->imagePreviews().requestUrl(file.previewUrl, file.originalPreviewUrl);
                 if (taskContent && url == file.downloadUrl && !bounds.intersects(visible))
                     return;
-                if (m_files->imagePreviews().begin(url))
-                    m_backend->requestMessageImage(url);
+                if (m_files->imagePreviews().begin(url)) {
+                    // The picture of the preview may be on the disk: then the backend is not
+                    // asked for it at all.
+                    if (!m_files->restoreImagePreview(url))
+                        m_backend->requestMessageImage(url);
+                }
             };
             const auto files = item->data(workspace::MessageFiles).value<QVector<MessageFile>>();
             for (const auto &file : files)
@@ -244,27 +288,27 @@ void WorkspaceMessagePreviews::loadVisibleChatPreviews()
     }
     if (const auto *events = m_workspace.events()) {
         for (const auto &href : events->visiblePreviewLinks())
-            loadMessageLinkPreview(href);
+            loadMessageLinkPreview(href, QStringLiteral("events"));
     }
 }
 
 void WorkspaceMessagePreviews::requestExternalLinkPreviews(QListWidget *history, qint64 newest)
 {
     const auto *card = m_workspace.taskCard();
-    if (!m_linkPreviewAccess || m_externalLinkPending || newest <= m_latestExternalLinkMessage)
-        return;
+    const auto scope = scopeKey(history);
     const bool task = card && history == card->messageList();
-    const auto scope = task ? card->taskId() : m_workspace.chatId();
-    if (scope.isEmpty())
+    const auto scopeId = task ? card->taskId() : m_workspace.chatId();
+    if (!m_linkPreviewAccess || scope.isEmpty() || scopeId.isEmpty() || m_externalLinkPending
+        || newest <= m_latestExternalLinkMessages.value(scope))
         return;
-    m_latestExternalLinkMessage = newest;
+    m_latestExternalLinkMessages[scope] = newest;
     for (int row = 0; row < history->count(); ++row)
-        m_latestExternalLinkMessage = qMax(m_latestExternalLinkMessage,
-                                           history->item(row)->data(workspace::ReceiptMessageId).toLongLong());
+        m_latestExternalLinkMessages[scope] = qMax(m_latestExternalLinkMessages.value(scope),
+                                                   history->item(row)->data(workspace::ReceiptMessageId).toLongLong());
     m_externalLinkPending = true;
-    m_externalLinkHistory = history;
-    m_backend->requestChatLinkPreviews(scope, task,
-        [self = QPointer<WorkspaceMessagePreviews>(this), generation = m_externalLinkGeneration](QVector<ChatAsset> assets) {
+    m_backend->requestChatLinkPreviews(scopeId, task,
+        [self = QPointer<WorkspaceMessagePreviews>(this), generation = m_externalLinkGeneration,
+         scope = std::move(scope)](QVector<ChatAsset> assets) {
             if (!self)
                 return;
             self->m_externalLinkPending = false;
@@ -272,13 +316,13 @@ void WorkspaceMessagePreviews::requestExternalLinkPreviews(QListWidget *history,
                 const OriginGuard guard(self->m_backend->portalOrigin());
                 bool added = false;
                 for (auto &asset : assets) {
-                    self->m_latestExternalLinkMessage = qMax(self->m_latestExternalLinkMessage,
-                                                             asset.messageId.toLongLong());
+                    self->m_latestExternalLinkMessages[scope] = qMax(self->m_latestExternalLinkMessages.value(scope),
+                                                                     asset.messageId.toLongLong());
                     if (asset.messageId.isEmpty() || asset.link.isEmpty() || guard.isSameOrigin(asset.link)
                         || (asset.description.isEmpty() && asset.thumbnailUrl.isEmpty()
                             && (asset.name.isEmpty() || asset.name == asset.link.toDisplayString())))
                         continue;
-                    const auto key = qMakePair(asset.messageId, asset.link);
+                    const auto key = ExternalLinkKey{scope, asset.messageId, asset.link};
                     self->m_externalLinkPreviews.insert(key, new ChatAsset(std::move(asset)));
                     added = true;
                 }
@@ -291,11 +335,13 @@ void WorkspaceMessagePreviews::requestExternalLinkPreviews(QListWidget *history,
 
 bool WorkspaceMessagePreviews::needsPublicLinkPreview(QListWidget *history, const QString &id, const QUrl &url) const
 {
+    const auto scope = scopeKey(history);
     if (!history || !m_workspace.online() || !m_linkPreviewAccess || m_backend->isDemo() || m_workspace.recovering()
-        || history != m_externalLinkHistory || !history->isVisible() || m_externalLinkPending
-        || id.toLongLong() > m_latestExternalLinkMessage || OriginGuard(m_backend->portalOrigin()).isSameOrigin(url)
+        || scope.isEmpty() || !history->isVisible() || m_externalLinkPending
+        || id.toLongLong() > m_latestExternalLinkMessages.value(scope)
+        || OriginGuard(m_backend->portalOrigin()).isSameOrigin(url)
         || !ui::PublicLinkPreviewFetcher::accepts(url, !m_publicLinkRequest)
-        || m_externalLinkPreviews.contains({id, url}))
+        || m_externalLinkPreviews.contains({scope, id, url}))
         return false;
     return !id.isEmpty() && !m_publicLinkPreviews.contains(publicLinkTarget(url));
 }
@@ -313,6 +359,8 @@ void WorkspaceMessagePreviews::requestPublicLinkPreview(QListWidget *history, co
         self->m_publicLinkPending = false;
         if (self->m_publicLinkAccountGeneration == account) {
             auto metadata = result.value_or(ui::PublicLinkMetadata{});
+            // The ready preview is stored on the disk: it survives a restart of the client.
+            self->storePublicLinkPreview(target, metadata);
             const qsizetype imageCost = (metadata.thumbnail.sizeInBytes() + 8191) / 8192;
             const bool hasContent = !metadata.title.isEmpty() || !metadata.description.isEmpty() || imageCost > 0;
             self->m_publicLinkPreviews.insert(target, new ui::PublicLinkMetadata(std::move(metadata)), 1 + imageCost);
@@ -359,7 +407,7 @@ void WorkspaceMessagePreviews::addPublicLinkPreviewActions(QMenu &menu, const QP
     }
 }
 
-void WorkspaceMessagePreviews::loadMessageLinkPreview(const QString &href)
+void WorkspaceMessagePreviews::loadMessageLinkPreview(const QString &href, const QString &scope)
 {
     constexpr qsizetype concurrentLinkPreviews = 3;
     if (!m_linkPreviewAccess)
@@ -368,7 +416,10 @@ void WorkspaceMessagePreviews::loadMessageLinkPreview(const QString &href)
     const auto url = resolvedChatLink(portal, href);
     if (url.isEmpty() || !OriginGuard(portal).isSameOrigin(url))
         return;
-    if (const auto *preview = m_chatLinkPreviews.object(url)) {
+    // The preview belongs to the scope it was asked for: the answer of one history does not
+    // paint another one.
+    const ChatLinkKey key{scope, url};
+    if (const auto *preview = m_chatLinkPreviews.object(key)) {
         if (!preview->title.isEmpty()) {
             m_workspace.requestAvatar(preview->imageUrl());
             m_workspace.requestAvatar(preview->creatorAvatarUrl);
@@ -376,23 +427,23 @@ void WorkspaceMessagePreviews::loadMessageLinkPreview(const QString &href)
         }
         return;
     }
-    if (m_linkPreviewRequests >= concurrentLinkPreviews || m_pendingLinkPreviews.contains(url)
+    if (m_linkPreviewRequests >= concurrentLinkPreviews || m_pendingLinkPreviews.contains(key)
         || !portalLinkPreviewTarget(portal, url))
         return;
     const auto request = ++m_lastLinkPreviewRequest;
-    m_pendingLinkPreviews.insert(url, request);
+    m_pendingLinkPreviews.insert(key, request);
     ++m_linkPreviewRequests;
     m_backend->requestMessageLinkPreview(url,
-        [self = QPointer<WorkspaceMessagePreviews>(this), url, request](MessageLinkPreview preview) {
+        [self = QPointer<WorkspaceMessagePreviews>(this), key, request](MessageLinkPreview preview) {
             if (!self)
                 return;
             --self->m_linkPreviewRequests;
             auto &pending = self->m_pendingLinkPreviews;
-            const auto current = pending.find(url);
+            const auto current = pending.find(key);
             if (current != pending.end() && current.value() == request) {
                 pending.erase(current);
                 const bool available = !preview.title.isEmpty();
-                self->m_chatLinkPreviews.insert(url, new MessageLinkPreview(std::move(preview)));
+                self->m_chatLinkPreviews.insert(key, new MessageLinkPreview(std::move(preview)));
                 if (available)
                     self->scheduleLinkPreviewLayout();
             }
@@ -406,13 +457,13 @@ void WorkspaceMessagePreviews::invalidateTaskLinkPreview(const QString &taskId)
         return;
     const auto refersToTask = [&taskId](const QUrl &url) { return portalTaskUrl(url).taskId == taskId; };
     const auto removedPending = m_pendingLinkPreviews.removeIf(
-        [&refersToTask](auto entry) { return refersToTask(entry.key()); });
+        [&refersToTask](auto entry) { return refersToTask(entry.key().url); });
     bool removedCached = false;
     bool removedCard = false;
-    for (const auto &url : m_chatLinkPreviews.keys()) {
-        if (!refersToTask(url))
+    for (const auto &key : m_chatLinkPreviews.keys()) {
+        if (!refersToTask(key.url))
             continue;
-        const std::unique_ptr<MessageLinkPreview> preview(m_chatLinkPreviews.take(url));
+        const std::unique_ptr<MessageLinkPreview> preview(m_chatLinkPreviews.take(key));
         removedCached = true;
         removedCard = removedCard || (preview && !preview->title.isEmpty());
     }
@@ -422,19 +473,95 @@ void WorkspaceMessagePreviews::invalidateTaskLinkPreview(const QString &taskId)
         m_workspace.scheduleAvatars();
 }
 
-void WorkspaceMessagePreviews::resetLinkPreviews()
+void WorkspaceMessagePreviews::clearLinkPreviews()
 {
+    // The account or the access to the previews changed: the ready previews are dropped and the
+    // answers that arrive late are not used any more.
     ++m_externalLinkGeneration;
-    m_latestExternalLinkMessage = 0;
+    m_latestExternalLinkMessages.clear();
+    m_externalLinkPending = false;
+    m_publicLinkDiskMisses.clear();
     m_externalLinkHistory.clear();
     m_pendingLinkPreviews.clear();
-    if (!m_chatLinkPreviews.isEmpty() || !m_externalLinkPreviews.isEmpty()) {
-        m_chatLinkPreviews.clear();
-        m_externalLinkPreviews.clear();
+    const bool had = !m_chatLinkPreviews.isEmpty() || !m_externalLinkPreviews.isEmpty()
+        || !m_publicLinkPreviews.isEmpty();
+    m_chatLinkPreviews.clear();
+    m_externalLinkPreviews.clear();
+    m_publicLinkPreviews.clear();
+    if (had)
         refreshLinkPreviewRows();
-    }
     if (m_linkPreviewAccess)
         m_workspace.scheduleAvatars();
+}
+
+void WorkspaceMessagePreviews::restorePublicLinkPreview(const QUrl &target)
+{
+    // The ready preview of the link may be on the disk: it is shown at once, without a request
+    // to the network. A damaged entry is skipped and removed by the disk cache.
+    if (m_publicLinkDiskMisses.contains(target))
+        return;
+    const auto meta = m_diskCache.read(publicMetaKey(target));
+    if (meta.isEmpty()) {
+        // There is nothing on the disk: the disk is not asked for this link again in this
+        // session.
+        m_publicLinkDiskMisses.insert(target);
+        return;
+    }
+    const auto document = QJsonDocument::fromJson(meta);
+    if (!document.isObject()) {
+        // The entry on the disk is damaged: it goes away and the link is asked for the network
+        // again.
+        m_diskCache.remove(publicMetaKey(target));
+        m_publicLinkDiskMisses.insert(target);
+        return;
+    }
+    const auto object = document.object();
+    ui::PublicLinkMetadata metadata;
+    metadata.title = object.value(QStringLiteral("title")).toString();
+    metadata.description = object.value(QStringLiteral("description")).toString();
+    const auto image = m_diskCache.read(publicImageKey(target));
+    if (!image.isEmpty()) {
+        QImage thumbnail;
+        if (thumbnail.loadFromData(image))
+            metadata.thumbnail = thumbnail;
+    }
+    const qsizetype imageCost = (metadata.thumbnail.sizeInBytes() + 8191) / 8192;
+    m_publicLinkPreviews.insert(target, new ui::PublicLinkMetadata(std::move(metadata)), 1 + imageCost);
+    scheduleLinkPreviewLayout();
+}
+
+void WorkspaceMessagePreviews::storePublicLinkPreview(const QUrl &target, const ui::PublicLinkMetadata &metadata)
+{
+    // Only a ready preview with content goes to the disk: a failed preview stays in the memory
+    // and is asked for the network again.
+    if (metadata.title.isEmpty() && metadata.description.isEmpty() && metadata.thumbnail.isNull())
+        return;
+    // The preview is on the disk now: the link is not a miss of the disk any more.
+    m_publicLinkDiskMisses.remove(target);
+    const auto root = m_diskCache.root();
+    const auto scope = m_diskCache.accountScope();
+    QJsonObject object;
+    object.insert(QStringLiteral("title"), metadata.title);
+    object.insert(QStringLiteral("description"), metadata.description);
+    const auto json = QJsonDocument(object).toJson(QJsonDocument::Compact);
+    const QImage thumbnail = metadata.thumbnail;
+    const auto metaKey = publicMetaKey(target);
+    const auto imageKey = publicImageKey(target);
+    // The picture is encoded and written in the background: the interface is not blocked.
+    QThreadPool::globalInstance()->start([root, scope, metaKey, imageKey, json, thumbnail] {
+        ui::PreviewDiskCache cache(root);
+        cache.setAccountScope(scope);
+        cache.write(metaKey, json);
+        if (thumbnail.isNull())
+            return;
+        QByteArray picture;
+        QBuffer buffer(&picture);
+        if (!buffer.open(QIODevice::WriteOnly))
+            return;
+        if (!thumbnail.save(&buffer, "PNG"))
+            return;
+        cache.write(imageKey, picture);
+    });
 }
 
 void WorkspaceMessagePreviews::scheduleLinkPreviewLayout()

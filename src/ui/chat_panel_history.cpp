@@ -106,7 +106,6 @@ void ChatPanel::openChatRow(const QListWidgetItem &item)
         return;
     }
     emit dialogChanged();
-    m_workspace.previews->resetLinkPreviews();
     m_chatComposer->dismissEmoji();
     switchDraft(m_chatComposer, m_chatDrafts, m_currentChatId, chatId);
     m_messageSearchTimer->stop();

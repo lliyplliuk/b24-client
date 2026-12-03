@@ -16,6 +16,7 @@
 #include "ui/connection_dialog.h"
 #include "ui/dialog_chrome.h"
 #include "ui/main_window.h"
+#include "ui/preview_disk_cache.h"
 #include "ui/prompt_dialogs.h"
 #include "ui/theme.h"
 #include "ui/typography.h"
@@ -48,6 +49,7 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QMessageBox>
+#include <QScopeGuard>
 #include <QPushButton>
 #include <memory>
 #endif
@@ -422,6 +424,9 @@ WorkspaceResult runWorkspace(QApplication &app, const QIcon &icon, Backend &back
                              CloudBackend *cloud, bool readOnly, bool minimized, const QUrl &logoutPortal = {},
                              ClientUpdateFeed *updates = nullptr)
 {
+    // A new session of the same process (a logout and a login again) works with the cache of
+    // the previews again.
+    ui::PreviewDiskCache::resume();
     app.setQuitOnLastWindowClosed(true);
     std::optional<bool> connectionOnline;
     QSystemTrayIcon tray(icon);
@@ -661,6 +666,11 @@ int main(int argc, char **argv) {
         qputenv("QT_QPA_PLATFORM", "xcb;wayland");
 #endif
     QApplication app(argc, argv);
+    // The cleanup of the cache of the previews does not delay the exit of the application. The
+    // flag is raised when the process really goes away: a new session of the same process (a
+    // logout and a login again) still works with the cache. The guard is destroyed before the
+    // application: the application waits for the pool of the threads on its way out.
+    const auto stopPreviewCache = qScopeGuard([] { ui::PreviewDiskCache::stop(); });
     ui::installApplicationTypography(app);
     theme::installPalette(app);
     ui::installDialogChrome(app);
