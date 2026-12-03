@@ -147,10 +147,15 @@ ForwardDialog::ForwardDialog(Backend *backend, const QVector<Chat> &chats, works
     }
 
     // The window is not wider than the window of the owner, and the buttons stay visible.
+    // The row of the filters counts too: the labels of the filters are never cut.
     const auto owner = parentWidget();
     const int buttonsWidth = buttons->minimumSizeHint().width();
-    const int wanted = qMax(420, buttonsWidth + 2 * layout->contentsMargins().left());
-    const int limit = owner ? qMax(owner->width(), buttonsWidth) : wanted;
+    const int chipsWidth = m_chips->sizeHint().width();
+    const int margins = 2 * layout->contentsMargins().left();
+    const int content = qMax(buttonsWidth, chipsWidth) + margins;
+    const int wanted = qMax(420, content);
+    // The narrow window of the owner never squeezes the buttons or the filters of the window.
+    const int limit = owner ? qMax(owner->width(), content) : wanted;
     setFixedWidth(qMin(wanted, limit));
 
     showRows();

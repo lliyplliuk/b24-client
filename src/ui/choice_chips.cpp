@@ -5,6 +5,7 @@
 #include <QButtonGroup>
 #include <QHBoxLayout>
 #include <QPushButton>
+#include <QSizePolicy>
 
 namespace bx::ui {
 
@@ -46,6 +47,9 @@ void ChoiceChips::setChoices(const QStringList &labels)
         chip->setCursor(Qt::PointingHandCursor);
         chip->setAccessibleName(labels.at(i));
         chip->setAutoDefault(false);
+        // The label of a chip is never cut: the chip keeps the width of its own text with the
+        // paddings of the style. The row of the chips grows instead of squeezing the labels.
+        chip->setSizePolicy(QSizePolicy::Fixed, chip->sizePolicy().verticalPolicy());
         m_group->addButton(chip, i);
         row->addWidget(chip);
         m_chips.append(chip);

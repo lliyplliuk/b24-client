@@ -3080,6 +3080,15 @@ private slots:
         QCOMPARE(chips->chip(3)->text(), QStringLiteral("Проекты"));
         QCOMPARE(chips->chip(4)->text(), QStringLiteral("Каналы"));
         QVERIFY(chips->chip(0)->isChecked());
+        // The label of every filter is whole: the chip is as wide as its own text.
+        for (int index = 0; index < chips->count(); ++index) {
+            auto *chip = chips->chip(index);
+            QVERIFY2(chip->width() >= chip->sizeHint().width(),
+                     qPrintable(QStringLiteral("chip %1: width %2, sizeHint %3")
+                                    .arg(chip->text())
+                                    .arg(chip->width())
+                                    .arg(chip->sizeHint().width())));
+        }
         // The header of the list names the chosen filter.
         auto *section = findAccessible<QLabel>(dialog, QStringLiteral("Заголовок списка чатов"));
         QVERIFY(section);
@@ -3272,6 +3281,37 @@ private slots:
         QTest::keyClick(chips->chip(0), Qt::Key_Return);
         QTRY_COMPARE(backend->forwarded.count(), 1);
         QCOMPARE(backend->forwarded.at(0).value(2), markedId);
+    }
+
+    // The filters of the kinds of the chats keep their labels whole even when the window of the
+    // owner is narrow: the window of the forward grows past the narrow owner.
+    void forwardPickerKeepsFilterLabelsWholeInNarrowOwner()
+    {
+        std::unique_ptr<FixtureBackend> backend(makeFixture());
+        backend->demoMode = false;
+        Chat chat;
+        chat.id = QStringLiteral("chat91");
+        chat.title = QStringLiteral("Команда разработки");
+        chat.kind = QStringLiteral("chat");
+        backend->chats = {chat};
+        // The window of the owner is narrow: the filters of the kinds still show their labels.
+        QWidget owner;
+        owner.resize(300, 400);
+        owner.show();
+        ui::ForwardDialog dialog(backend.get(), backend->chats, {}, &owner);
+        dialog.show();
+        QTRY_VERIFY(dialog.isVisible());
+        auto *chips = dialog.findChild<ui::ChoiceChips *>();
+        QVERIFY(chips);
+        QCOMPARE(chips->count(), 5);
+        for (int index = 0; index < chips->count(); ++index) {
+            auto *chip = chips->chip(index);
+            QVERIFY2(chip->width() >= chip->sizeHint().width(),
+                     qPrintable(QStringLiteral("chip %1: width %2, sizeHint %3")
+                                    .arg(chip->text())
+                                    .arg(chip->width())
+                                    .arg(chip->sizeHint().width())));
+        }
     }
 };
 
