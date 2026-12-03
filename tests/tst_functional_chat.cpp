@@ -759,10 +759,14 @@ private slots:
         ws.panel()->openLinkedChat({NotificationTargetKind::Chat, QStringLiteral("chat91"),
                                     oldest, {}, {}});
         QVERIFY(!ws.atBottom());
-        ws.deliverVisibleRead();
+        // The feed settles after the jump: the read is delivered until the store reads the
+        // message we jumped to. The instant of the delivery is not what the test is about.
+        QTRY_VERIFY_WITH_TIMEOUT([&] {
+            ws.deliverVisibleRead();
+            return !world.reads.isEmpty();
+        }(), 5000);
 
         // The message we jumped to is read, the unseen tail is not.
-        QTRY_VERIFY(!world.reads.isEmpty());
         QVERIFY(world.reads.last().second.contains(oldest));
         QVERIFY(!world.reads.last().second.contains(QStringLiteral("730")));
         QTRY_COMPARE(ws.chatCount(QStringLiteral("chat91")), unreadBefore - 1);
@@ -807,10 +811,18 @@ private slots:
         QTRY_VERIFY(ws.messageRow(id));
         QTRY_COMPARE(ws.chatCount(QStringLiteral("chat91")), 1);
 
-        // The first read fails on the portal.
+        // The first read fails on the portal, and its answer comes late: the ids of the
+        // failed read must not be lost while the answer is on the way.
+        world.fixture.hold(QStringLiteral("im.v2.Chat.Message.read"));
         ws.deliverVisibleRead();
         QTRY_VERIFY(attempts >= 1);
+        QVERIFY(world.fixture.isHeld(QStringLiteral("im.v2.Chat.Message.read")));
         QTRY_COMPARE(ws.chatCount(QStringLiteral("chat91")), 1);
+
+        // The answer of the portal arrives: the ids of the failed read wait for the next
+        // trigger of the read.
+        world.fixture.release(QStringLiteral("im.v2.Chat.Message.read"));
+        QTRY_VERIFY(!CloudTestAccess::pendingReadIds(*ws.backend, QStringLiteral("chat91")).isEmpty());
 
         // The message leaves the screen: the feed is scrolled up.
         ws.scrollHistoryUp();

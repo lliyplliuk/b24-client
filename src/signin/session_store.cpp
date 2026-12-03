@@ -17,7 +17,6 @@ namespace bx::signin {
 namespace {
 
 constexpr qsizetype payloadLimit = 64 * 1024;
-constexpr int keyringDeadlineMs = 3000;
 
 QString restoreBlockKey(const QUrl &origin)
 {
@@ -131,6 +130,18 @@ private:
 #endif
 
 } // namespace
+
+bool keyringAvailable()
+{
+#if defined(Q_OS_LINUX)
+    // The same library the store uses for the keyring: where it cannot be loaded, the store
+    // keeps nothing and answers at once.
+    static const auto api = std::make_shared<SecretApi>();
+    return api->available();
+#else
+    return false;
+#endif
+}
 
 bool blockSessionRestore(QSettings &settings, const QUrl &portal)
 {

@@ -91,7 +91,9 @@ void TestSessionStore::unreachableKeyringAnswersEveryOperation()
 
     store.forget(kPortal);
     QTRY_COMPARE(forgotten.size(), 1);
-    QVERIFY(!forgotten.first().first().toBool());
+    // With a keyring that cannot answer, the forget is refused. Where the platform keeps no
+    // session at all, there is nothing to forget and the answer is a success.
+    QCOMPARE(!forgotten.first().first().toBool(), keyringAvailable());
 
     QTest::qWait(50);
     QCOMPARE(loaded.size() + saved.size() + forgotten.size(), 3);
@@ -192,6 +194,10 @@ void TestSessionStore::keyringDeadlineCancelsASilentBus()
 {
     if (!qEnvironmentVariableIsSet("BX_TEST_SILENT_BUS"))
         QSKIP("Runs as its own ctest entry: the bus address must be set before the first keyring call.");
+    // The deadline belongs to the keyring of the session bus. Where the platform keeps no
+    // session in a keyring, the store answers at once and there is no deadline to wait for.
+    if (!keyringAvailable())
+        QSKIP("The platform has no system keyring: the store answers at once.");
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QLocalServer bus;
@@ -210,7 +216,10 @@ void TestSessionStore::keyringDeadlineCancelsASilentBus()
     clock.start();
     store.load(kPortal);
     QVERIFY(loaded.wait(10000));
-    QVERIFY(clock.elapsed() >= 2500); // the deadline, not an answer of the bus
+    // The answer came from the deadline of the store and not from the bus, which never
+    // answers: the tolerance covers the coarse resolution of the timer and the thread.
+    constexpr int toleranceMs = 500;
+    QVERIFY(clock.elapsed() >= keyringDeadlineMs - toleranceMs);
     QVERIFY(loaded.first().first().toByteArray().isEmpty());
 
     // The cancelled call ends afterwards and is not answered a second time.

@@ -12,6 +12,15 @@ namespace bx::signin {
 
 inline constexpr char lastPortalPreferenceKey[] = "connection/lastPortal";
 
+// The keyring call runs in a thread of its own: it is given this long to answer before the
+// store gives it up. The number belongs to the store, the tests read it from here.
+inline constexpr int keyringDeadlineMs = 3000;
+
+// The portal session is kept in the system keyring where there is one: the Secret Service of
+// the session bus on Linux. Where there is no keyring the store keeps nothing and answers at
+// once: there is no deadline to wait for there.
+bool keyringAvailable();
+
 bool blockSessionRestore(QSettings &settings, const QUrl &portal);
 bool isSessionRestoreBlocked(QSettings &settings, const QUrl &portal);
 void clearSessionRestoreBlock(QSettings &settings, const QUrl &portal);
