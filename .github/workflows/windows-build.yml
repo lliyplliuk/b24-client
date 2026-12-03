@@ -192,7 +192,9 @@ jobs:
           printf '%s  %s\n' "$LINUXDEPLOY_SHA256" "$tools/linuxdeploy-x86_64.AppImage" \
             "$LINUXDEPLOY_QT_SHA256" "$tools/linuxdeploy-plugin-qt-x86_64.AppImage" | sha256sum --strict -c -
           chmod +x "$tools"/*.AppImage
-          export PATH="$tools:$PATH" APPIMAGE_EXTRACT_AND_RUN=1 QMAKE="$QT_ROOT_DIR/bin/qmake"
+          # install-qt-action@v3 puts Qt's bin on PATH but does not set QT_ROOT_DIR.
+          qmake=$(command -v qmake)
+          export PATH="$tools:$PATH" APPIMAGE_EXTRACT_AND_RUN=1 QMAKE="$qmake"
           # cmake --install already placed the executable, bitrix24-client.desktop and the hicolor icons;
           # linuxdeploy deploys their dependencies and links the desktop file and icon into the AppDir root.
           linuxdeploy-x86_64.AppImage --appdir "$appdir" --plugin qt
