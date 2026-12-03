@@ -69,6 +69,11 @@ bool hasReadableWidth(const QPushButton &button)
     return button.width() >= button.sizeHint().boundedTo(button.maximumSize()).width();
 }
 
+// A wide window leaves the sidebar room to spare: a few pixels above the width the section needs,
+// so that the sidebar opens for good instead of exactly on the border, where a pixel of rounding
+// would fold it again.
+constexpr int kWideWindowMargin = 8;
+
 CalendarSection own(const QString &id, const QString &name)
 {
     return {id, name, QStringLiteral("#215c70"), QStringLiteral("user"), QStringLiteral("1"), CalendarOwnership::Own,
@@ -354,8 +359,10 @@ private slots:
 
         // A wide window: the sidebar unfolds again. The width follows the toolbar's own need, the way
         // the section decides it, so that the font does not decide whether the sidebar fits beside it.
+        // The margin keeps the window clear of the threshold the section folds at.
         const auto wide = ui::CalendarSidebar::expandedWidth()
-            + qMax(section.panel()->minimumSizeHint().width(), section.panel()->wholeToolbarWidth());
+            + qMax(section.panel()->minimumSizeHint().width(), section.panel()->wholeToolbarWidth())
+            + kWideWindowMargin;
         host.resize(wide, 600);
         QTRY_VERIFY(!section.sidebar()->isCollapsed());
         QVERIFY(readable());

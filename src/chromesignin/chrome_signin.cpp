@@ -194,7 +194,6 @@ private:
     void finish();
     void closeChannels();
     bool commandPipeClosed() const;
-    bool browserDiedBeforeAnyAnswer() const;
 
     QProcess m_browser;
     QNetworkAccessManager m_http;
@@ -425,12 +424,14 @@ void ChromeSignin::Impl::flush()
             m_writer->setEnabled(true);
             return;
         } else {
+            const auto failure = errno; // the send error, before anything else touches errno
             m_writer->setEnabled(false);
-            // The browser died before it answered: the finished handler names the reason then,
-            // a broken pipe would only blame the connection.
-            const bool died = browserDiedBeforeAnyAnswer();
+            // EPIPE and ECONNRESET are the browser's side of the command pipe closing. Nothing came
+            // from Chrome yet, so the finished handler names the reason then; any other send error is
+            // a broken connection, not the browser's closed pipe, and keeps the old reason.
+            const bool pipeClosedBeforeAnswer = (failure == EPIPE || failure == ECONNRESET) && !m_gotAnswer;
             closeFd(m_writeFd);
-            if (!m_closing && !died)
+            if (!m_closing && !pipeClosedBeforeAnswer)
                 stop(QStringLiteral("Соединение с окном Chrome прервано."));
             return;
         }
@@ -458,10 +459,13 @@ void ChromeSignin::Impl::receive()
             return;
         } else {
             m_reader->setEnabled(false);
-            // The browser died before it answered: the finished handler names the reason then.
-            const bool died = browserDiedBeforeAnyAnswer();
+            // The reply pipe ended. What is checked is the command pipe closed from the browser's
+            // side, not the death of the process: with nothing from Chrome yet, the finished handler
+            // names the reason then. A browser that closed the channel itself is still there to
+            // answer for it.
+            const bool pipeClosedBeforeAnswer = !m_gotAnswer && commandPipeClosed();
             closeFd(m_readFd);
-            if (!m_closing && !died)
+            if (!m_closing && !pipeClosedBeforeAnswer)
                 stop(QStringLiteral("Chrome закрыл канал входа. Если окно уже открыто, закройте его и повторите."));
         }
     }
@@ -653,8 +657,9 @@ void ChromeSignin::Impl::closeChannels()
     m_outgoing.clear();
 }
 
-// The command pipe has no peer left once the browser is gone: Chrome closes it when it exits.
-// The reply pipe alone cannot tell a dead browser from one that closed the channel itself.
+// The command pipe has no peer left when the other side closed it: the browser closes the pipe when
+// it exits. The check sees that closed pipe, not the death of the process. The reply pipe alone
+// cannot tell a closed pipe from one the browser closed on its own.
 bool ChromeSignin::Impl::commandPipeClosed() const
 {
     if (m_writeFd == -1)
@@ -664,12 +669,6 @@ bool ChromeSignin::Impl::commandPipeClosed() const
     if (count == 0)
         return true;
     return count < 0 && errno != EAGAIN && errno != EWOULDBLOCK;
-}
-
-// The browser died before it answered anything: the finished handler names the reason then.
-bool ChromeSignin::Impl::browserDiedBeforeAnyAnswer() const
-{
-    return !m_gotAnswer && commandPipeClosed();
 }
 #endif
 
