@@ -40,6 +40,11 @@ struct Chat {
     bool projectChat = false;
     // The chat is a channel of the portal: the type of the chat in the answer of the portal says so.
     bool channelChat = false;
+    // The author of the last message: the preview of a group chat shows "Имя: текст".
+    // The author id is 0 for a system message; an empty name means the author is unknown.
+    QString lastMessageAuthor{};
+    qint64 lastMessageAuthorId = 0;
+    bool lastMessageAuthorOwn = false;
 };
 
 struct ChatFolder {

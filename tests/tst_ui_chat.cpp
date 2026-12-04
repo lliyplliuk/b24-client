@@ -1973,6 +1973,41 @@ private slots:
         }
     }
 
+    void showsTheAuthorInThePreviewOfAGroupChat()
+    {
+        QListWidget chats;
+        Chat group;
+        group.title = QStringLiteral("Отдел");
+        group.kind = QStringLiteral("chat");
+        group.lastMessage = QStringLiteral("Счёт за август");
+        group.lastMessageAuthor = QStringLiteral("Ирина");
+        group.lastMessageAuthorId = 22;
+        auto *groupRow = ui::addChatRow(&chats, group);
+
+        Chat own = group;
+        own.lastMessageAuthor = QString();
+        own.lastMessageAuthorOwn = true;
+        auto *ownRow = ui::addChatRow(&chats, own);
+
+        Chat personal = group;
+        personal.kind = QStringLiteral("im");
+        auto *personalRow = ui::addChatRow(&chats, personal);
+
+        Chat system = group;
+        system.lastMessageAuthor = QString();
+        system.lastMessageAuthorId = 0;
+        auto *systemRow = ui::addChatRow(&chats, system);
+
+        QCOMPARE(groupRow->data(workspace::Detail).toString(), QStringLiteral("Счёт за август"));
+        QCOMPARE(ownRow->data(workspace::Detail).toString(), QStringLiteral("Счёт за август"));
+        QCOMPARE(personalRow->data(workspace::Detail).toString(), QStringLiteral("Счёт за август"));
+        QCOMPARE(systemRow->data(workspace::Detail).toString(), QStringLiteral("Счёт за август"));
+        QCOMPARE(groupRow->data(workspace::ChatPreviewPrefix).toString(), QStringLiteral("Ирина: "));
+        QCOMPARE(ownRow->data(workspace::ChatPreviewPrefix).toString(), QStringLiteral("Вы: "));
+        QVERIFY(personalRow->data(workspace::ChatPreviewPrefix).toString().isEmpty());
+        QVERIFY(systemRow->data(workspace::ChatPreviewPrefix).toString().isEmpty());
+    }
+
     void exposesDistinctBadgesInChatRows()
     {
         QListWidget chats;

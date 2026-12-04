@@ -1,5 +1,6 @@
 #include "ui/special_message_painter.h"
 #include "ui/workspace_presentation.h"
+#include "core/chat_preview.h"
 #include "ui/chat_widgets.h"
 #include "ui/workspace_viewed_by_line.h"
 
@@ -403,9 +404,12 @@ void setChatRowBadges(QListWidgetItem *item, const Chat &chat)
 
 QListWidgetItem *addChatRow(QListWidget *list, const Chat &chat)
 {
+    // The detail of the row is the text of the last message; the author is the prefix role.
+    const auto prefix = bx::chatPreviewPrefix(chat);
     auto *item = workspace::addRow(list, chat.title, workspace::markupPlainText(chat.lastMessage),
                                    clockLabel(chat.updated), chat.id);
     item->setData(workspace::ChatMessagePreview, true);
+    item->setData(workspace::ChatPreviewPrefix, prefix);
     item->setData(workspace::AvatarUrl, chat.avatarUrl);
     item->setData(workspace::AvatarType, int(!chat.taskChat && chat.kind == QStringLiteral("im")
         ? workspace::AvatarKind::Person : workspace::AvatarKind::Chat));

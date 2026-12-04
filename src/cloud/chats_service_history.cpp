@@ -202,7 +202,10 @@ void ChatsService::rememberRecentHistoryPreview(const QString &dialog, const QJs
         && (latestId < previous.messageId
             || (latestId == previous.messageId && text == previous.text && updated == previous.updated)))
         return;
-    live.historyPreview = {expectedChatId, latestId, text, updated};
+    const auto authorId = explicitMessageAuthorId(latest).value_or(0);
+    const auto authorName = messageAuthorName(history, authorId);
+    live.historyPreview = {expectedChatId, latestId, text, updated, authorName, authorId,
+                           authorId > 0 && authorId == m_directory.currentUserId().toLongLong()};
     const bool recoverRecent = live.rejectedRecentPreviewChatId == expectedChatId;
     const bool recoverTask = live.rejectedTaskPreviewChatId == expectedChatId;
     if (recoverRecent)

@@ -38,6 +38,12 @@ bool isRecentTaskChat(bool metadataTaskChat, bool listedTask, const QJsonArray &
 std::optional<bool> dismissedPersonalUser(const QString &dialog, const QJsonObject &row, const QJsonObject &user);
 bool isPersonalMetadata(const QString &dialog, const QString &type);
 QString userName(const QJsonObject &user);
+// The name of the author of a message for the preview of a chat: the short name (the name
+// without the surname) when the portal gives one, the name of the employee otherwise.
+QString previewAuthorName(const QJsonObject &user);
+// The preview name of the author with this id among the users of an answer or of a pull event
+// (usersShort and users, a list of rows or a map by id); empty when the author is not there.
+QString messageAuthorName(const QJsonObject &payload, qint64 authorId);
 
 std::optional<int> chatUnreadCount(const QJsonValue &value);
 

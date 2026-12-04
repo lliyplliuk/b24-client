@@ -159,7 +159,10 @@ DemoBackend::DemoBackend(QObject *parent) : Backend(parent)
         {{}, QStringLiteral("Вы"),
          QStringLiteral("Добрый день! Счёт подготовлю до конца дня."), ago(9), true, {}},
         {{}, QStringLiteral("Ирина Соколова"), QStringLiteral("Спасибо, жду."), ago(4), false, {}}};
-    for (const auto &chat : m_chats) {
+    for (auto &chat : m_chats) {
+        // The last message of the demo history is written by the first person of the history.
+        chat.lastMessageAuthor = QStringLiteral("Ирина");
+        chat.lastMessageAuthorId = 1;
         auto messages = chatMessages;
         for (auto &message : messages)
             message.id = QString::number(++m_nextMessageId);
@@ -316,6 +319,9 @@ void DemoBackend::publishChatHistory(const QString &dialog, bool task, bool appe
         if (appended) {
             chat.lastMessage = messages.last().text;
             chat.updated = messages.last().createdAt;
+            chat.lastMessageAuthor = messages.last().author.section(QLatin1Char(' '), 0, 0);
+            chat.lastMessageAuthorId = 1;
+            chat.lastMessageAuthorOwn = messages.last().outgoing;
         }
         break;
     }

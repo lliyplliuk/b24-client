@@ -74,6 +74,8 @@ constexpr int MessageReactionAvatars = Qt::UserRole + 61;
 constexpr int ChatMuted = Qt::UserRole + 62;
 // The read receipt under the last message of the feed: MessageViewersInfo of the message.
 constexpr int MessageViewersLine = Qt::UserRole + 63;
+// The prefix of the preview of a chat row: "Имя: " or "Вы: " before the text of the last message.
+constexpr int ChatPreviewPrefix = Qt::UserRole + 64;
 
 struct NoticeRow {
     QString day;

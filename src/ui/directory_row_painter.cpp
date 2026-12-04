@@ -89,9 +89,26 @@ void paintDirectory(QPainter &p, const QStyleOptionViewItem &option, const QMode
     paintRowTime(p, QRect(right - metaWidth, r.top() + 5, metaWidth, 21), meta, Muted);
     const int badgesWidth = unreadWidth + anchorWidth + (pinned && !projectPin ? 15 : 0);
     const QRect preview(textLeft, r.top() + 26, qMax(1, right - textLeft - badgesWidth), 20);
-    if (index.data(ChatMessagePreview).toBool())
-        messagePreviewLine(p, preview, detail.simplified(), Muted);
-    else
+    if (index.data(ChatMessagePreview).toBool()) {
+        // The prefix of the preview names the author of the last message: it keeps the main text
+        // colour, the text of the message keeps the muted one, the ellipsis covers the whole line.
+        const auto prefix = index.data(ChatPreviewPrefix).toString();
+        if (prefix.isEmpty()) {
+            messagePreviewLine(p, preview, detail.simplified(), Muted);
+        } else {
+            const auto metrics = QFontMetrics(rowFont(ui::secondaryTextPixels));
+            const int prefixWidth = qMin(metrics.horizontalAdvance(prefix), preview.width());
+            line(p, QRect(preview.left(), preview.top(), prefixWidth, preview.height()),
+                 metrics.elidedText(prefix, Qt::ElideRight, prefixWidth),
+                 ui::secondaryTextPixels, Ink);
+            const QRect textRect(preview.left() + prefixWidth, preview.top(),
+                                 qMax(0, preview.width() - prefixWidth), preview.height());
+            if (textRect.width() > 0) {
+                const auto text = detail.simplified();
+                messagePreviewLine(p, textRect, text, Muted);
+            }
+        }
+    } else
         line(p, preview, detail.simplified(), ui::secondaryTextPixels, Muted);
     int anchorRight = right - unreadWidth;
     const auto paintAnchor = [&](const QString &symbol, const QColor &color) {

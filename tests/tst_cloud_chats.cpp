@@ -1,3 +1,4 @@
+#include "core/chat_preview.h"
 #include "cloud_fixture.h"
 #include "cloud/cloud_rows.h"
 #include "core/chat_categories.h"
@@ -78,6 +79,7 @@ private slots:
     void taskPushUpdatesOnlyMessageTotal();
     void deduplicatesRecentFallbackAndKeepsPushNewerThanTheSnapshot();
     void guardsRecentPreviewMessageScope();
+    void namesTheAuthorInThePreviewOfGroupChats();
     void loadsAndClearsPersonalAnchorsIndependentlyOfUnreadCounts();
     void marksOnlyTheVisibleDialogAfterConfirmedRead();
     void delayedRecentReplyDoesNotUndoConfirmedReadAfterSending_data();
@@ -534,6 +536,73 @@ void TestCloudChats::guardsRecentPreviewMessageScope()
                     {"message", QJsonObject{{"id", 5412595}, {"chatId", 86761}, {"senderId", 22},
                                              {"text", "Valid push"}}}});
     QTRY_COMPARE(chat(QStringLiteral("chat86761")).lastMessage, QStringLiteral("Valid push"));
+}
+
+void TestCloudChats::namesTheAuthorInThePreviewOfGroupChats()
+{
+    CloudFixture fixture;
+    fixture.ordinaryRecentBadgeFixture = R"({"userId":11,
+        "recentItems":[
+            {"dialogId":"chat91","chatId":91,"messageId":9101},
+            {"dialogId":"chat92","chatId":92,"messageId":9201},
+            {"dialogId":"chat93","chatId":93,"messageId":9301},
+            {"dialogId":"chat94","chatId":94,"messageId":9401},
+            {"dialogId":"22","chatId":301,"messageId":30101},
+            {"dialogId":"chat86762","messageId":5380997}],
+        "chats":[{"id":91,"dialogId":"chat91","type":"chat","name":"Группа"},
+                 {"id":92,"dialogId":"chat92","type":"chat","name":"Своя группа"},
+                 {"id":93,"dialogId":"chat93","type":"chat","name":"Системная группа"},
+                 {"id":94,"dialogId":"chat94","type":"chat","name":"Чужой автор"},
+                 {"id":301,"dialogId":"22","type":"private"}],
+        "users":[{"id":22,"name":"Ирина Соколова","firstName":"Ирина","lastName":"Соколова"},
+                 {"id":11,"name":"Я Сам","firstName":"Я"}],
+        "messages":[{"id":9101,"chatId":91,"authorId":22,"text":"Счёт за август"},
+                    {"id":9201,"chatId":92,"authorId":11,"text":"Отправил"},
+                    {"id":9301,"chatId":93,"authorId":0,"text":"Чат создан"},
+                    {"id":9401,"chatId":94,"authorId":77,"text":"Кто это"},
+                    {"id":30101,"chatId":301,"authorId":22,"text":"Привет"},
+                    {"id":5380997,"chatId":153707,"authorId":22,"text":"Other group content"}]})";
+    fixture.recentHistoryFixture = R"({"chatId":86762,"messages":[
+        {"id":5412593,"chatId":86762,"authorId":22,"text":"Restored from open history","date":"2026-11-23T10:21:00+03:00"}],
+        "users":[{"id":22,"name":"Ирина Соколова","firstName":"Ирина"}]})";
+    QVERIFY(fixture.start());
+    CloudBackend backend(fixture.session(), true);
+    backend.setForeground(false);
+    QSignalSpy recent(&backend, &Backend::recentChatsLoaded);
+    QSignalSpy history(&backend, &Backend::chatMessagesLoaded);
+    QSignalSpy online(&backend, &Backend::connectionChanged);
+    backend.start();
+    backend.requestRecentChats();
+    QTRY_VERIFY(!recent.isEmpty());
+    const auto preview = [&recent](const QString &id) {
+        const auto chats = recent.last().first().value<QVector<Chat>>();
+        for (const auto &entry : chats)
+            if (entry.id == id)
+                return bx::chatPreviewPrefix(entry) + entry.lastMessage;
+        return QStringLiteral("<no chat %1>").arg(id);
+    };
+    QCOMPARE(preview(QStringLiteral("chat91")), QStringLiteral("Ирина: Счёт за август"));
+    QCOMPARE(preview(QStringLiteral("chat92")), QStringLiteral("Вы: Отправил"));
+    QCOMPARE(preview(QStringLiteral("chat93")), QStringLiteral("Чат создан"));
+    // The author is not among the users of the answer: no prefix.
+    QCOMPARE(preview(QStringLiteral("chat94")), QStringLiteral("Кто это"));
+    QCOMPARE(preview(QStringLiteral("22")), QStringLiteral("Привет"));
+
+    // The preview recovered from the open history names its author too.
+    backend.requestChatMessages(QStringLiteral("chat86762"));
+    QTRY_VERIFY(!history.isEmpty());
+    QCOMPARE(preview(QStringLiteral("chat86762")), QStringLiteral("Ирина: Restored from open history"));
+
+    // A live pull of a new message names its author (the pull keeps own messages out of the preview).
+    QTRY_VERIFY(!online.isEmpty());
+    const auto push = [&](const QString &mid, int author, const QString &text, qint64 id) {
+        fixture.pushIm(mid, QStringLiteral("messageChat"),
+                       {{"dialogId", "chat91"}, {"chatId", 91}, {"counter", 1},
+                        {"users", QJsonObject{{"22", QJsonObject{{"id", 22}, {"name", "Ирина Соколова"}, {"firstName", "Ирина"}}}}},
+                        {"message", QJsonObject{{"id", id}, {"chatId", 91}, {"senderId", author}, {"text", text}}}});
+    };
+    push(QStringLiteral("pull-other"), 22, QStringLiteral("Новое от Ирины"), 9102);
+    QTRY_COMPARE(preview(QStringLiteral("chat91")), QStringLiteral("Ирина: Новое от Ирины"));
 }
 
 void TestCloudChats::loadsAndClearsPersonalAnchorsIndependentlyOfUnreadCounts()

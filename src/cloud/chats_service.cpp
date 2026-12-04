@@ -368,6 +368,11 @@ void ChatsService::loadRecentChats(bool task, bool badgesOnly)
                     messageId = recentMessageId(preview);
             }
             chat.lastMessage = field(preview, {"text"});
+            // The preview of a group chat names the author of the last message.
+            chat.lastMessageAuthorId = explicitMessageAuthorId(preview).value_or(0);
+            chat.lastMessageAuthor = messageAuthorName(root, chat.lastMessageAuthorId);
+            chat.lastMessageAuthorOwn = chat.lastMessageAuthorId > 0
+                && chat.lastMessageAuthorId == currentUser;
             const auto updated = oneOf(object, {"dateLastActivity", "dateUpdate", "updated"});
             const auto previewDate = date(preview.value(QStringLiteral("date")));
             chat.updated = (useChatMessage && previewDate.isValid()) || updated.isUndefined()
@@ -504,6 +509,9 @@ void ChatsService::publishRecentChats(QVector<Chat> chats, bool task)
         const bool recoveredPreview = rejectedChatId > 0 && rejectedChatId == history.chatId;
         if (recoveredPreview) {
             chat.lastMessage = history.text;
+            chat.lastMessageAuthor = history.author;
+            chat.lastMessageAuthorId = history.authorId;
+            chat.lastMessageAuthorOwn = history.authorOwn;
             if (history.updated.isValid())
                 chat.updated = history.updated;
             hasLivePreview = true;
@@ -511,6 +519,9 @@ void ChatsService::publishRecentChats(QVector<Chat> chats, bool task)
         if (live->preview.updated.isValid() && (!chat.updated.isValid() || live->preview.updated >= chat.updated)
             && (!recoveredPreview || live->messageId >= history.messageId)) {
             chat.lastMessage = live->preview.lastMessage;
+            chat.lastMessageAuthor = live->preview.lastMessageAuthor;
+            chat.lastMessageAuthorId = live->preview.lastMessageAuthorId;
+            chat.lastMessageAuthorOwn = live->preview.lastMessageAuthorOwn;
             chat.updated = live->preview.updated;
             hasLivePreview = true;
         }
@@ -731,6 +742,10 @@ void ChatsService::applyRecentPull(const QString &command, const QString &dialog
             if (candidate.title.isEmpty())
                 candidate.title = recentTitle(dialog, QStringLiteral("Диалог %1").arg(dialog));
             candidate.lastMessage = field(message, {"text", "message"}).left(2000);
+            candidate.lastMessageAuthorId = explicitMessageAuthorId(message).value_or(0);
+            candidate.lastMessageAuthor = messageAuthorName(params, candidate.lastMessageAuthorId);
+            candidate.lastMessageAuthorOwn = candidate.lastMessageAuthorId > 0
+                && candidate.lastMessageAuthorId == m_directory.currentUserId().toLongLong();
             candidate.updated = date(message.value(QStringLiteral("date")));
             if (!candidate.updated.isValid())
                 candidate.updated = date(extra.value(QStringLiteral("server_time_unix")));

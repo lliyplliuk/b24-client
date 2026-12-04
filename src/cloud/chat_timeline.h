@@ -27,6 +27,10 @@ public:
             qint64 messageId = 0;
             QString text;
             QDateTime updated;
+            // The author of the recovered message: the preview of a group chat names him.
+            QString author;
+            qint64 authorId = 0;
+            bool authorOwn = false;
         } historyPreview;
         qint64 rejectedRecentPreviewChatId = 0;
         qint64 rejectedTaskPreviewChatId = 0;

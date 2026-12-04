@@ -157,6 +157,42 @@ QString userName(const QJsonObject &user)
             + field(user, {"lastName", "LAST_NAME"})).trimmed();
 }
 
+QString previewAuthorName(const QJsonObject &user)
+{
+    if (const QString first = field(user, {"firstName", "FIRST_NAME"}); !first.isEmpty())
+        return first.trimmed();
+    if (const QString name = field(user, {"name", "NAME"}); !name.isEmpty())
+        return name.trimmed();
+    return userName(user);
+}
+
+QString messageAuthorName(const QJsonObject &payload, qint64 authorId)
+{
+    if (authorId <= 0)
+        return {};
+    QJsonObject merged;
+    for (const auto *key : {"usersShort", "users"}) {
+        const auto value = payload.value(QLatin1String(key));
+        QJsonObject found;
+        if (value.isObject()) { // the pull keeps the users in a map by id
+            found = value.toObject().value(QString::number(authorId)).toObject();
+        } else {
+            for (const auto row : value.toArray()) {
+                const auto user = row.toObject();
+                if (numericId(field(user, {"id", "ID"})).toLongLong() == authorId) {
+                    found = user;
+                    break;
+                }
+            }
+        }
+        for (auto it = found.constBegin(); it != found.constEnd(); ++it) {
+            if (!it.value().isNull() && (!it.value().isString() || !it.value().toString().isEmpty()))
+                merged.insert(it.key(), it.value());
+        }
+    }
+    return merged.isEmpty() ? QString() : previewAuthorName(merged);
+}
+
 std::optional<int> chatUnreadCount(const QJsonValue &value)
 {
     bool parsed = true;
